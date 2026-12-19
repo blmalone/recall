@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Undo2, X, ArrowRight, Check } from "lucide-react";
 import { queue, interval, type Item } from "../lib/model";
 import { go, type Props } from "./client";
@@ -40,7 +40,7 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
       window.scrollTo(0, 0);
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || busy) return;
       if (e.key === "Escape") go("today");

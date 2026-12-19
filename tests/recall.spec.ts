@@ -130,6 +130,12 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(page.getByText("Review drafts")).toHaveCount(0);
     await nav("Today");
     await click("Start review");
+    await expect(page.getByText("Show answer")).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "How can a proxy distort incentives?",
+      }),
+    ).toBeVisible();
     await fits();
     await expect(page.getByText(sample.cards[0].answer)).toHaveCount(0);
     await page.keyboard.press("Space");
@@ -146,6 +152,7 @@ test("private selection, structured generation, approval, scheduling, export and
     await page.getByText("Show answer").click();
     await page.getByText("Good", { exact: true }).click();
     await click("Back to Today");
+    await expect(page.getByText("All caught up")).toBeVisible();
     await page.reload();
     await expect(page.getByText("All caught up")).toBeVisible();
     const state = await snapshot();

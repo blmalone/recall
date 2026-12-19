@@ -6,7 +6,7 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 
 ![The daily review and weekly study history, using synthetic data](docs/today.png)
 
-[Run locally](#run-locally) · [Generate cards in ChatGPT](docs/prompt.txt) · [Example deck](docs/cards.json) · [Deploy your own](#deploy-your-own) · [Phone layout](docs/iphone.png)
+[Run locally](#run-locally) · [Generate cards in ChatGPT](docs/prompt.txt) · [Example deck](docs/cards.json) · [Deploy your own](#deploy-your-own) · [Phone layout](docs/iphone.png) · [Dark mode review](docs/review.png)
 
 ## A first session
 
