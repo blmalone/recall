@@ -5,10 +5,18 @@ import type { Props } from "./client";
 
 type Chat = { title: string; text: string };
 type Stage =
-  "connecting" | "generating" | "unavailable" | "failed" | "complete";
+  | "preview"
+  | "connecting"
+  | "generating"
+  | "unavailable"
+  | "failed"
+  | "complete";
 
 export function ChatImport({ data, run, id }: { id?: string } & Props) {
   const [stage, setStage] = useState<Stage>("connecting");
+  const [page, setPage] = useState<Chat>();
+  const [kind, setKind] = useState("Chrome");
+  const [issue, setIssue] = useState("");
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
   const retry = useRef<Chat | null>(null);
@@ -59,6 +67,11 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
       // Remove the spent, opaque handoff ID from the browser history.
       history.replaceState(history.state, "", "#import/extension");
       const payload = event.data.payload;
+      if (payload?.error) {
+        setIssue(pageError(payload.error));
+        setStage("unavailable");
+        return;
+      }
       if (
         !payload ||
         typeof payload.title !== "string" ||
@@ -69,6 +82,17 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
         setStage("unavailable");
         return;
       }
+      if (payload.kind === "page" || payload.kind === "selection") {
+        setKind(payload.kind === "selection" ? "Selected text" : "Webpage");
+        setPage({ title: payload.title, text: payload.text });
+        setStage("preview");
+        return;
+      }
+      if (payload.kind && payload.kind !== "chat") {
+        setStage("unavailable");
+        return;
+      }
+      setKind("ChatGPT");
       void submit(payload);
     }
     window.addEventListener("message", receive);
@@ -78,12 +102,63 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
       window.removeEventListener("message", receive);
     };
   }, [id, data.ai]);
+  if (stage === "preview" && page)
+    return (
+      <section className="narrow">
+        <span className="meta">{kind} · Preview</span>
+        <h1>Import from the web</h1>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!page.text.trim()) return;
+            setPage(undefined);
+            void submit(page);
+          }}
+        >
+          <label>
+            Source title
+            <input
+              value={page.title}
+              maxLength={140}
+              onChange={(e) => setPage({ ...page, title: e.target.value })}
+            />
+          </label>
+          <label>
+            Text to study
+            <textarea
+              value={page.text}
+              rows={10}
+              maxLength={90000}
+              onChange={(e) => setPage({ ...page, text: e.target.value })}
+            />
+          </label>
+          <p>
+            Remove anything private. Only when you generate questions will this
+            text be sent to Recall and OpenAI. Recall keeps the title and short
+            excerpts.
+          </p>
+          <div className="actions">
+            <button
+              type="submit"
+              className="primary"
+              disabled={!page.text.trim()}
+            >
+              Generate questions <ArrowRight />
+            </button>
+            <a className="link" href="#import">
+              Cancel
+            </a>
+          </div>
+        </form>
+      </section>
+    );
   const cards = data.cards.filter((c) => c.source === source);
   const drafts = cards.filter((c) => c.status === "draft");
   const busy = stage === "connecting" || stage === "generating";
   return (
     <section className="narrow">
-      <span className="meta">From ChatGPT</span>
+      <span className="meta">From {kind}</span>
       <h1>
         {stage === "complete"
           ? drafts.length
@@ -99,24 +174,25 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
           <div className="row" role="status">
             <p>
               {stage === "connecting"
-                ? "Connecting to the open conversation…"
-                : "Creating questions from the loaded messages. Recall will keep only short excerpts."}
+                ? "Connecting to Chrome…"
+                : "Creating questions from your text. Recall will keep only short excerpts."}
             </p>
             <LoaderCircle className="spin" />
           </div>
         )}
         {stage === "unavailable" && (
           <p>
-            {data.ai
-              ? "The transfer expired or the extension couldn’t connect. Check site access for both sites, then tap Import to Recall again in ChatGPT."
-              : "Generation is disabled on this Recall server. Add an OpenAI key or use JSON cards."}
+            {issue ||
+              (data.ai
+                ? "The transfer expired or the extension couldn’t connect. Check site access and try the Recall button again."
+                : "Generation is disabled on this Recall server. Add an OpenAI key or use JSON cards.")}
           </p>
         )}
         {stage === "failed" && (
           <>
             <p>
-              Check the message above. If this conversation was already
-              imported, its questions are in your library.
+              Check the message above. If this source was already imported, its
+              questions are in your library.
             </p>
             <div className="actions">
               <a className="primary" href="#library">
@@ -139,7 +215,7 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
               {drafts.length
                 ? drafts.length +
                   " pending · Check each answer before approving."
-                : cards.length + " approved from this conversation."}
+                : cards.length + " approved from this source."}
             </p>
             {drafts.map((card) => (
               <QuestionRow key={card.id} card={card} data={data} run={run} />
@@ -159,4 +235,19 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
       </div>
     </section>
   );
+}
+
+function pageError(reason: string) {
+  switch (reason) {
+    case "reload":
+      return "Refresh your ChatGPT tab and click the Recall icon again.";
+    case "selection":
+      return "Select a passage outside a form or editor, then click the Recall icon again.";
+    case "long":
+      return "This page exceeds 90,000 characters. Highlight a shorter passage and click the Recall icon again.";
+    case "empty":
+      return "No readable text found. Highlight a passage and try again, or paste the text in Import.";
+    default:
+      return "Chrome can't read this page. Try a regular webpage or paste text in Import.";
+  }
 }

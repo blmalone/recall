@@ -33,11 +33,12 @@ const manifest = {
   manifest_version: 3,
   name: local ? "Import to Recall (local)" : "Import to Recall",
   description:
-    "Send the open ChatGPT conversation to " +
+    "Import a ChatGPT conversation, selected passage or webpage into " +
     target.origin +
     " for draft study questions.",
-  version: "1.0.2",
-  action: { default_title: "Show Import to Recall on ChatGPT" },
+  version: "1.1.0",
+  permissions: ["activeTab", "scripting"],
+  action: { default_title: "Import to Recall" },
   icons,
   background: { service_worker: "background.js" },
   content_scripts: [
@@ -54,7 +55,8 @@ await writeFile(
   resolve(folder, "manifest.json"),
   JSON.stringify(manifest, null, 2) + "\n",
 );
-await copyFile("extension/chat.js", resolve(folder, "chat.js"));
+for (const file of ["chat.js", "page.js"])
+  await copyFile(resolve("extension", file), resolve(folder, file));
 for (const file of ["receive.js", "background.js"]) {
   const script = await readFile(resolve("extension", file), "utf8");
   await writeFile(

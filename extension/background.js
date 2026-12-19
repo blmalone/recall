@@ -1,6 +1,22 @@
 // A short-lived, single-use handoff. Nothing is written to extension storage.
 const destination = "RECALL_ORIGIN";
 const pending = new Map();
+async function openRecall(payload) {
+  const id = crypto.randomUUID();
+  const tab = chrome.tabs.create({
+    url: destination + "/#import/extension/" + id,
+    active: true,
+  });
+  pending.set(id, { payload, expires: Date.now() + 60000, tab });
+  setTimeout(() => pending.delete(id), 60000);
+  try {
+    await tab;
+  } catch (error) {
+    pending.delete(id);
+    throw error;
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!sender.url || sender.frameId > 0) return false;
   const origin = new URL(sender.url).origin;
@@ -13,24 +29,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       message.title.length > 140
     )
       return false;
-    const id = crypto.randomUUID();
-    const tab = chrome.tabs.create({
-      url: destination + "/#import/extension/" + id,
-      active: true,
-    });
-    pending.set(id, {
-      text: message.text,
-      title: message.title,
-      expires: Date.now() + 60000,
-      tab,
-    });
-    setTimeout(() => pending.delete(id), 60000);
-    tab.then(
+    openRecall({ kind: "chat", title: message.title, text: message.text }).then(
       () => respond({ ok: true }),
-      () => {
-        pending.delete(id);
-        respond({ ok: false });
-      },
+      () => respond({ ok: false }),
     );
     return true;
   }
@@ -46,7 +47,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
           respond(null);
           return;
         }
-        respond({ text: entry.text, title: entry.title });
+        respond(entry.payload);
       },
       () => respond(null),
     );
@@ -55,16 +56,35 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return false;
 });
 
-// Clicking the pinned icon locates the page button. It never imports a chat.
-chrome.action.onClicked.addListener(async (tab) => {
+// Chrome grants temporary access to this tab on a deliberate user click.
+// Page imports always stop at a preview before the server receives any text.
+async function importTab(tab) {
   if (tab.id === undefined) return;
-  try {
-    await chrome.tabs.sendMessage(tab.id, { type: "reveal" }, { frameId: 0 });
-  } catch {
-    await chrome.action.setTitle({
-      tabId: tab.id,
-      title: "Open or refresh a conversation on chatgpt.com",
-    });
-    await chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
+  const origin = tab.url && new URL(tab.url).origin;
+  if (origin === "https://chatgpt.com") {
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: "reveal" }, { frameId: 0 });
+    } catch {
+      await openRecall({ kind: "page", error: "reload" });
+    }
+    return;
   }
-});
+  if (origin === destination) {
+    await chrome.tabs.create({ url: destination + "/#import" });
+    return;
+  }
+  let page;
+  if (tab.url && /^https?:/.test(tab.url)) {
+    try {
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["page.js"],
+      });
+      page = result?.result;
+    } catch {
+      // Chrome blocks access to internal pages, the Web Store and some viewers.
+    }
+  }
+  await openRecall(page || { kind: "page", error: "restricted" });
+}
+chrome.action.onClicked.addListener(importTab);

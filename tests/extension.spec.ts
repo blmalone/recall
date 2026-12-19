@@ -1,3 +1,4 @@
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { chromium, expect, test } from "@playwright/test";
 import { empty, type Action } from "../lib/model";
@@ -8,17 +9,29 @@ type ChromeTabs = {
   sendMessage(id: number, message: { type: string }): Promise<unknown>;
 };
 
-for (const layout of ["roles", "transcript"]) {
+for (const layout of ["roles", "transcript", "web"]) {
   test(
     "the extension transfers only loaded messages once using " + layout,
-    async ({ baseURL }) => {
+    async ({ baseURL }, testInfo) => {
       if (!baseURL || new URL(baseURL).hostname !== "127.0.0.1")
         throw Error("Local tests only");
-      const folder = execFileSync(
+      const build = execFileSync(
         process.execPath,
         ["scripts/build-extension.mjs", baseURL],
         { encoding: "utf8" },
       ).trim();
+      const folder = testInfo.outputPath("extension");
+      cpSync(build, folder, { recursive: true });
+      if (layout === "web") {
+        // Automation can't press Chrome's toolbar. Give only this test copy
+        // access to the intercepted article instead of the activeTab gesture.
+        const file = folder + "/manifest.json";
+        const manifest = JSON.parse(readFileSync(file, "utf8"));
+        expect(manifest.host_permissions).toBeUndefined();
+        expect(manifest.permissions).toEqual(["activeTab", "scripting"]);
+        manifest.host_permissions = ["https://example.invalid/*"];
+        writeFileSync(file, JSON.stringify(manifest));
+      }
       const context = await chromium.launchPersistentContext("", {
         channel: "chromium",
         executablePath: process.env.EXTENSION_CHROMIUM,
@@ -50,6 +63,17 @@ for (const layout of ["roles", "transcript"]) {
         await context.route("**/*", async (route) => {
           const request = route.request();
           const url = new URL(request.url());
+          if (url.origin === "https://example.invalid") {
+            return route.fulfill({
+              contentType: "text/html",
+              body: `<title>How prices work</title>
+              <header>Menu</header><main><nav>News</nav><article>
+              <h1>Prices</h1><p>Supply and <b>demand</b> matter.</p>
+              <aside>Related pages</aside><div hidden>Invisible</div><button>Send</button>
+              <form><textarea>Private draft</textarea></form><footer>Footer</footer>
+              </article></main>`,
+            });
+          }
           if (url.origin === "https://chatgpt.com") {
             return route.fulfill({
               contentType: "text/html",
@@ -108,6 +132,63 @@ for (const layout of ["roles", "transcript"]) {
           });
         });
         const chat = await context.newPage();
+        if (layout === "web") {
+          await chat.goto("https://example.invalid/story?private=1");
+          const clickIcon = async () => {
+            const worker =
+              context.serviceWorkers()[0] ??
+              (await context.waitForEvent("serviceworker"));
+            const [preview] = await Promise.all([
+              context.waitForEvent("page"),
+              worker.evaluate(async () => {
+                const api = globalThis as typeof globalThis & {
+                  chrome: { tabs: ChromeTabs };
+                  importTab: (tab: { id: number }) => Promise<void>;
+                };
+                const [tab] = await api.chrome.tabs.query({ active: true });
+                await api.importTab(tab);
+              }),
+            ]);
+            await expect(
+              preview.getByRole("heading", { name: "Import from the web" }),
+            ).toBeVisible();
+            return preview;
+          };
+          const preview = await clickIcon();
+          await expect(preview.getByLabel("Source title")).toHaveValue(
+            "How prices work",
+          );
+          await expect(preview.getByLabel("Text to study")).toHaveValue(
+            "Prices\n\nSupply and demand matter.",
+          );
+          expect(actions).toHaveLength(0);
+          await preview.getByText("Cancel").click();
+          await preview.close();
+          await chat.bringToFront();
+          await chat.getByText("demand", { exact: true }).selectText();
+          const selected = await clickIcon();
+          await expect(selected.getByLabel("Text to study")).toHaveValue(
+            "demand",
+          );
+          expect(actions).toHaveLength(0);
+          await selected.getByLabel("Text to study").fill("Edited selection");
+          await selected
+            .getByRole("button", { name: "Generate questions" })
+            .click();
+          await expect(
+            selected.getByText(card.question, { exact: true }),
+          ).toBeVisible();
+          expect(actions).toEqual([
+            {
+              op: "generate",
+              text: "Edited selection",
+              title: "How prices work",
+              link: false,
+              store: false,
+            },
+          ]);
+          return;
+        }
         await chat.goto("https://chatgpt.com/c/synthetic");
         const button = chat.getByRole("button", { name: "Import to Recall" });
         await expect(button).toBeVisible();

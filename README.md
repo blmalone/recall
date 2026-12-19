@@ -34,6 +34,7 @@ For a shortcut, create an [Apple Shortcut that receives text from the share shee
 | --- | --- |
 | JSON cards | Paste or choose a file. The browser and server validate it. No OpenAI API call. |
 | Text | Paste private chat excerpts, notes or article text. Generation requires the optional key. |
+| [Webpage or selection](#import-from-a-webpage) | In desktop Chrome, click the Recall icon to preview the page or a highlighted passage. Edit it before generating drafts. |
 | [Open chat](#import-from-an-open-chat) | Click **Import to Recall** on chatgpt.com to generate drafts from the conversation loaded in that tab. Requires desktop Chrome, the optional extension and a server API key. |
 | ChatGPT export | [Request your export](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data), unzip it, and choose `conversations.json`. The browser reads the active branch of visible user and assistant text. Select specific conversations before generation. Only selections are transmitted, one at a time. |
 | Shared link | Best effort for an **already public** ChatGPT share URL. Recall requests the public HTML without cookies, redirects or script execution. If messages are unavailable, paste text. [Anyone with a personal share link may be able to read it](https://help.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt). |
@@ -64,6 +65,12 @@ npm run dev
 ```
 
 Visit [127.0.0.1:3127](http://127.0.0.1:3127). The development server binds only to that address. The seed contains 20 synthetic questions and a fictional review history across formal verification, Ethereum, reinforcement learning, philosophy and economics. Use a dedicated development database. Never expose the development server through a tunnel or reverse proxy.
+
+## Import from a webpage
+
+[Install and pin the Chrome extension](#chrome-on-desktop). On a regular webpage, highlight a passage or leave nothing selected for the main text, then click Recall in the toolbar. Review the title and text in Recall. **Generate questions** sends the edited text to your Recall server and OpenAI. Cancel to discard the preview. Recall keeps the title and short card excerpts. The page URL is omitted.
+
+Chrome grants [temporary access to the current tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) when you click. The extension reads rendered text locally, skipping forms, editors, embedded frames and hidden sections. Check the preview for private material and missing passages. For long pages, select up to 90,000 characters. Chrome can block internal pages, extension stores and PDF viewers. On iPhone, copy a passage and tap **Import → Paste from clipboard**.
 
 ## Import from an open chat
 

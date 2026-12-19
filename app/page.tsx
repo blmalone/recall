@@ -140,7 +140,8 @@ export default function Home() {
                 )}
                 {page.startsWith("import/extension/") && (
                   <p>
-                    After signing in, tap Import to Recall again in ChatGPT.
+                    After signing in, return to the source tab and click the
+                    Recall button again.
                   </p>
                 )}
                 <a className="primary" href="/auth/login">
