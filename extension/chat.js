@@ -10,19 +10,20 @@
  :host{position:fixed;top:calc(65px + env(safe-area-inset-top));right:16px;z-index:2147483646;display:block;color-scheme:light dark}
  :host([hidden]){display:none}
  button,output{font:500 14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
- button{display:flex;align-items:center;gap:8px;min-height:42px;background:#305ed8;color:white;box-shadow:0 2px 7px #11295b29;border:1px solid #ffffff3b;border-radius:12px;padding:9px 14px;cursor:pointer;margin-left:auto}
- button:hover{background:#254fc1}
+ button{display:flex;align-items:center;gap:8px;min-height:42px;background:#263fa9;color:white;box-shadow:0 2px 7px #11295b29;border:1px solid #ffffff3b;border-radius:4px;padding:9px 14px;cursor:pointer;margin-left:auto}
+ button:hover{background:#1e3180}
  button:focus-visible{outline:3px solid #8db9ff}
  button:disabled{cursor:wait}
- output{display:block;color:#24344b;background:white;padding:12px 14px;border:1px solid #dce3f1;box-shadow:0 3px 12px #11295b16;border-radius:12px;margin-top:8px;max-width:min(280px,75vw)}
+ output{display:block;color:#24344b;background:white;padding:12px 14px;border:1px solid #dce3f1;box-shadow:0 3px 12px #11295b16;border-radius:4px;margin-top:8px;max-width:min(280px,75vw)}
  output:empty{display:none}
  @media(prefers-color-scheme:dark){output{color:#eff4ff;background:#202632;border-color:#394055}}
  @media(max-width:650px){:host{top:calc(55px + env(safe-area-inset-top));right:10px}button{font-size:13px;min-height:44px}}
  `;
+  const destination = new URL("RECALL_ORIGIN").host;
   const button = document.createElement("button");
   button.type = "button";
   button.title =
-    "Send loaded messages to Recall and OpenAI for study questions. The original text won’t be saved in Recall.";
+    `Send loaded messages to ${destination} and OpenAI for study questions. Recall keeps only the title and short excerpts.`;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [name, value] of Object.entries({
     width: 18,
@@ -129,13 +130,17 @@
     button.focus({ preventScroll: true });
     report(
       count
-        ? `${count} loaded messages. Click Import to Recall to send this chat to Recall and OpenAI.`
+        ? `${count} loaded messages. Click Import to Recall to send this chat to ${destination} and OpenAI.`
         : "Open a conversation on chatgpt.com and wait for messages to finish loading.",
     );
     respond({ ok: true });
   });
   button.addEventListener("click", async (event) => {
     if (!event.isTrusted || button.disabled) return;
+    if (!chrome.runtime?.id)
+      return report(
+        "This button is out of date. Refresh this ChatGPT tab and try again.",
+      );
     if (document.querySelector('[data-testid="stop-button"]'))
       return report("Wait until ChatGPT finishes answering, then try again.");
     const text = capture();
@@ -162,7 +167,7 @@
       report("Opened Recall. Check the new tab for drafts.");
     } catch {
       report(
-        "Couldn’t open Recall. Reload this page and check your extension permissions.",
+        "Refresh this ChatGPT tab and try again. If the problem continues, check that only one Recall extension is enabled.",
       );
     } finally {
       setTimeout(() => {

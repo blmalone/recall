@@ -83,7 +83,7 @@ Chrome grants [temporary access to the current tab](https://developer.chrome.com
 
 ## Import from an open chat
 
-The optional [Chrome extension](extension) adds **Import to Recall** on chatgpt.com in desktop Chrome. Sign in to Recall in the same browser first. Open a chat, wait for the answer to finish and click the blue **Import to Recall** button on the page. If you pinned the extension, click its toolbar icon to locate the button and check how many messages are loaded. That count stays in the browser. Recall opens in a new tab with drafts to review. If the transfer expires, return to the chat and try again.
+The optional [Chrome extension](extension) adds **Import to Recall** on chatgpt.com in desktop Chrome. Sign in to Recall in the same browser first. Open a chat, wait for the answer to finish and click the blue **Import to Recall** button on the page. If you pinned the extension, click its toolbar icon to check the destination and loaded message count before sending. The count stays in the browser. Only rendered text is included. Images and file attachments are skipped. Recall opens in a new tab with drafts to review. If the transfer expires, return to the chat and try again.
 
 **What leaves your browser?** Clicking the button sends the page title and loaded user and assistant text to your Recall server. Generation uses your server's OpenAI API key and may incur costs. Recall saves the title, a duplicate detection hash, questions and short excerpts. The full conversation is excluded from the database. If you want to send only part of a conversation, use manual text import instead.
 

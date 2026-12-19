@@ -202,7 +202,9 @@ for (const layout of ["roles", "transcript", "web"]) {
           const [tab] = await chrome.tabs.query({ active: true });
           await chrome.tabs.sendMessage(tab.id, { type: "reveal" });
         });
-        await expect(chat.getByText(/2 loaded messages/)).toBeVisible();
+        await expect(chat.getByText(/2 loaded messages/)).toContainText(
+          new URL(baseURL).host,
+        );
         expect(actions).toHaveLength(0);
         await button.click();
         await expect(chat.getByText(/Wait until ChatGPT/)).toBeVisible();
