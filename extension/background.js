@@ -54,3 +54,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   return false;
 });
+
+// Clicking the pinned icon locates the page button. It never imports a chat.
+chrome.action.onClicked.addListener(async (tab) => {
+  if (tab.id === undefined) return;
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "reveal" }, { frameId: 0 });
+  } catch {
+    await chrome.action.setTitle({
+      tabId: tab.id,
+      title: "Open or refresh a conversation on chatgpt.com",
+    });
+    await chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
+  }
+});

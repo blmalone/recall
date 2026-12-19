@@ -7,7 +7,7 @@
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
- :host{position:fixed;top:calc(65px + env(safe-area-inset-top));right:16px;z-index:1000;display:block;color-scheme:light dark}
+ :host{position:fixed;top:calc(65px + env(safe-area-inset-top));right:16px;z-index:2147483646;display:block;color-scheme:light dark}
  :host([hidden]){display:none}
  button,output{font:500 14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
  button{display:flex;align-items:center;gap:8px;min-height:42px;background:#305ed8;color:white;box-shadow:0 2px 7px #11295b29;border:1px solid #ffffff3b;border-radius:12px;padding:9px 14px;cursor:pointer;margin-left:auto}
@@ -45,9 +45,13 @@
   const status = document.createElement("output");
   root.append(style, button, status);
   const selector =
-    'main [data-message-author-role="user"],main [data-message-author-role="assistant"]';
+    '[data-message-author-role="user"],[data-message-author-role="assistant"]';
+  // Some ChatGPT layouts omit <main> and use accessible speaker headings.
   function update() {
-    host.hidden = !document.querySelector(selector);
+    host.hidden = !(
+      /\/c\/[^/]+/.test(location.pathname) ||
+      document.querySelector("main [data-message-author-role]")
+    );
     if (!host.isConnected) document.body.append(host);
   }
   // ChatGPT switches between chats without a full page reload.
@@ -65,15 +69,77 @@
     return (
       node.getClientRects().length > 0 &&
       !node.closest(
-        '[hidden],[inert],[aria-hidden="true"],nav,aside,form,[contenteditable="true"]',
+        '[hidden],[inert],[aria-hidden="true"],nav,aside,form,dialog,[role="dialog"],[role="navigation"],[contenteditable="true"]',
       ) &&
       getComputedStyle(node).visibility === "visible"
     );
   }
+  // A heading alone isn't enough. Bound every fallback range by the turn's
+  // own copy control and never extend it into the composer or a later turn.
+  function speakerTurns() {
+    const turns = [];
+    let start;
+    for (const node of document.querySelectorAll(
+      'h4,[role="heading"][aria-level="4"],button[aria-label="Copy message"],button[aria-label="Copy"],button[data-testid="copy-turn-action-button"],form,[contenteditable="true"]',
+    )) {
+      if (node.matches("form,[contenteditable=true]")) {
+        start = undefined;
+        continue;
+      }
+      if (!readable(node)) continue;
+      if (node.matches('h4,[role="heading"]')) {
+        if (node.closest(".markdown")) continue;
+        const label = node.textContent.trim();
+        if (label === "You said:" || label === "ChatGPT said:") start = node;
+      } else if (start) {
+        const scope = start.closest(
+          'article,section[data-testid^="conversation-turn"]',
+        );
+        if (!scope || scope.contains(node)) turns.push({ start, end: node });
+        start = undefined;
+      }
+    }
+    return turns;
+  }
+
+  function messages() {
+    const nodes = Array.from(document.querySelectorAll(selector)).filter(
+      readable,
+    );
+    return nodes.length ? nodes : speakerTurns();
+  }
+
+  function readTurn({ start, end }) {
+    const range = document.createRange();
+    range.setStartAfter(start);
+    range.setEndBefore(end);
+    const walker = document.createTreeWalker(
+      range.commonAncestorContainer,
+      NodeFilter.SHOW_TEXT,
+    );
+    const parts = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!range.intersectsNode(node)) continue;
+      const parent = node.parentElement;
+      if (
+        !parent ||
+        parent.closest(
+          'button,script,style,[role="button"],.sr-only,[data-message-author-role="tool"]',
+        ) ||
+        !readable(parent)
+      )
+        continue;
+      if (node.textContent.trim()) parts.push(node.textContent.trim());
+    }
+    const role =
+      start.textContent.trim() === "You said:" ? "User: " : "Assistant: ";
+    return parts.length ? role + parts.join(" ") : "";
+  }
+
   function capture() {
-    return Array.from(document.querySelectorAll(selector))
-      .filter(readable)
+    return messages()
       .map((node) => {
+        if (node.start) return readTurn(node);
         const assistant = node.dataset.messageAuthorRole === "assistant";
         const parts = Array.from(
           node.querySelectorAll(
@@ -99,6 +165,18 @@
       status.textContent = "";
     }, 6500);
   }
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== chrome.runtime.id || message.type !== "reveal") return;
+    const count = messages().length;
+    host.hidden = false;
+    button.focus({ preventScroll: true });
+    report(
+      count
+        ? `${count} loaded messages. Click Import to Recall to send this chat to Recall and OpenAI.`
+        : "Open a conversation on chatgpt.com and wait for messages to finish loading.",
+    );
+    respond({ ok: true });
+  });
   button.addEventListener("click", async (event) => {
     if (!event.isTrusted || button.disabled) return;
     if (document.querySelector('[data-testid="stop-button"]'))

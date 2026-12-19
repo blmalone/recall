@@ -36,7 +36,8 @@ const manifest = {
     "Send the open ChatGPT conversation to " +
     target.origin +
     " for draft study questions.",
-  version: "1.0.0",
+  version: "1.0.1",
+  action: { default_title: "Show Import to Recall on ChatGPT" },
   icons,
   background: { service_worker: "background.js" },
   content_scripts: [
