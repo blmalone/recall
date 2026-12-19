@@ -20,3 +20,5 @@ conversations*.json
 recall*.json
 exports/
 private/
+
+dist/

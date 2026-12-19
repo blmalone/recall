@@ -1,7 +1,24 @@
 {
   "files": {
-    "includes": ["app/**", "lib/**", "scripts/**", "tests/**", "!!**/.local"]
+    "includes": [
+      "app/**",
+      "lib/**",
+      "scripts/**",
+      "tests/**",
+      "!!**/.local",
+      "extension/**"
+    ]
   },
-  "css": { "parser": { "tailwindDirectives": true } },
-  "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        "noDescendingSpecificity": "off"
+      }
+    }
+  }
 }

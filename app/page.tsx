@@ -14,6 +14,7 @@ import { day, type Snapshot, type Action } from "../lib/model";
 import { request, go } from "./client";
 import { Today, Progress } from "./overview";
 import { Review } from "./review";
+import { ChatImport } from "./chat-import";
 import { Import } from "./import";
 import { Library } from "./library";
 import { Preferences } from "./preferences";
@@ -137,6 +138,11 @@ export default function Home() {
                 {location.search.includes("denied") && (
                   <p>Sign-in failed or this account does not have access.</p>
                 )}
+                {page.startsWith("import/extension/") && (
+                  <p>
+                    After signing in, tap Import to Recall again in ChatGPT.
+                  </p>
+                )}
                 <a className="primary" href="/auth/login">
                   Continue with Google <ArrowRight />
                 </a>
@@ -149,7 +155,7 @@ export default function Home() {
       </main>
     );
   const props = { data, run };
-  const [view, filter] = page.split("/");
+  const [view, filter, transfer] = page.split("/");
   return (
     <>
       {view !== "review" && (
@@ -200,6 +206,8 @@ export default function Home() {
           <Library {...props} filter={filter} />
         ) : view === "progress" ? (
           <Progress data={data} />
+        ) : view === "import" && filter === "extension" ? (
+          <ChatImport key={transfer} {...props} id={transfer} />
         ) : view === "import" ? (
           <Import {...props} />
         ) : view === "settings" ? (

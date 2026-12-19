@@ -1,0 +1,122 @@
+import { execFileSync } from "node:child_process";
+import { chromium, expect, test } from "@playwright/test";
+import { empty, type Action } from "../lib/model";
+import sample from "../docs/cards.json";
+
+test("the extension only transfers loaded messages after a click, once", async ({
+  baseURL,
+}) => {
+  if (!baseURL || new URL(baseURL).hostname !== "127.0.0.1")
+    throw Error("Local tests only");
+  const folder = execFileSync(
+    process.execPath,
+    ["scripts/build-extension.mjs", baseURL],
+    { encoding: "utf8" },
+  ).trim();
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    executablePath: process.env.EXTENSION_CHROMIUM,
+    viewport: { width: 390, height: 844 },
+    args: [
+      "--disable-extensions-except=" + folder,
+      "--load-extension=" + folder,
+    ],
+  });
+  try {
+    // Intercept both sites. Never contact a real chat account or generate real cards.
+    const actions: Action[] = [];
+    const now = new Date().toISOString();
+    const source = {
+      id: crypto.randomUUID(),
+      title: sample.title,
+      created: now,
+      count: 1,
+      stored: false,
+    };
+    const card = {
+      ...sample.cards[0],
+      id: crypto.randomUUID(),
+      source: source.id,
+      status: "draft",
+      memory: { reps: 0 },
+      added: now,
+    };
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === "https://chatgpt.com") {
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<title>ChatGPT - Markets and incentives</title>
+          <nav>Other chats</nav><main>
+          <aside><div data-message-author-role="user">Sidebar</div></aside>
+          <div data-message-author-role="user"><div class="whitespace-pre-wrap">What changes?</div></div>
+          <div data-message-author-role="tool">Tool output</div>
+          <div hidden data-message-author-role="assistant">Hidden</div>
+          <div data-message-author-role="assistant"><div class="markdown">${sample.cards[0].excerpt}</div></div>
+          <form><div data-message-author-role="user">Unsent</div></form>
+          <button data-testid="stop-button">Stop</button></main>`,
+        });
+      }
+      if (url.origin !== baseURL) return route.abort();
+      if (url.pathname !== "/api/recall") return route.continue();
+      if (request.method() === "POST") {
+        const action = request.postDataJSON();
+        actions.push(action);
+        if (action.op === "approve") card.status = "active";
+      }
+      return route.fulfill({
+        json: {
+          ...empty("UTC"),
+          now,
+          email: "test@example.org",
+          local: true,
+          ai: true,
+          intervals: {},
+          history: [],
+          revision: String(actions.length),
+          cards: actions.length ? [card] : [],
+          sources: actions.length ? [source] : [],
+        },
+      });
+    });
+    const chat = await context.newPage();
+    await chat.goto("https://chatgpt.com/c/synthetic");
+    const button = chat.getByRole("button", { name: "Import to Recall" });
+    await button.click();
+    await expect(chat.getByText(/Wait until ChatGPT/)).toBeVisible();
+    await chat.getByTestId("stop-button").evaluate((el) => el.remove());
+    await button.evaluate((el) => (el as HTMLButtonElement).click());
+    const before = context.pages().length;
+    const [recall] = await Promise.all([
+      context.waitForEvent("page"),
+      button.click(),
+    ]);
+    await expect(
+      recall.getByText(card.question, { exact: true }),
+    ).toBeVisible();
+    expect(context.pages()).toHaveLength(before + 1);
+    expect(actions).toEqual([
+      {
+        op: "generate",
+        text: "User: What changes?\n\nAssistant: " + card.excerpt,
+        title: sample.title,
+        store: false,
+        link: false,
+      },
+    ]);
+    expect(recall.url()).toBe(baseURL + "/#import/extension");
+    expect(
+      await recall.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await recall.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(recall.getByText("Review complete")).toBeVisible();
+    await recall.reload();
+    await expect(recall.getByText("Import paused")).toBeVisible();
+    expect(actions.map((a) => a.op)).toEqual(["generate", "approve"]);
+  } finally {
+    await context.close();
+  }
+});

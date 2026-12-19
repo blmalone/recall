@@ -34,10 +34,11 @@ For a shortcut, create an [Apple Shortcut that receives text from the share shee
 | --- | --- |
 | JSON cards | Paste or choose a file. The browser and server validate it. No OpenAI API call. |
 | Text | Paste private chat excerpts, notes or article text. Generation requires the optional key. |
+| [Open chat](#import-from-an-open-chat) | Click **Import to Recall** on chatgpt.com to generate drafts from the conversation loaded in that tab. Requires the optional extension and server API key. |
 | ChatGPT export | [Request your export](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data), unzip it, and choose `conversations.json`. The browser reads the active branch of visible user and assistant text. Select specific conversations before generation. Only selections are transmitted, one at a time. |
 | Shared link | Best effort for an **already public** ChatGPT share URL. Recall requests the public HTML without cookies, redirects or script execution. If messages are unavailable, paste text. [Anyone with a personal share link may be able to read it](https://help.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt). |
 
-The [OpenAI Conversations API](https://developers.openai.com/api/docs/guides/conversation-state) manages API conversations. Recall has no ChatGPT history permissions. A [custom ChatGPT integration](https://developers.openai.com/api/docs/guides/custom-mcp-server) could offer a send-to-Recall action with separate authentication. This version avoids another public endpoint and works with copy and paste.
+The [OpenAI Conversations API](https://developers.openai.com/api/docs/guides/conversation-state) manages API conversations. Recall has no ChatGPT history permissions. Use the export for a searchable list of past conversations, or open a specific conversation on the web to import it directly.
 
 Imports of text are limited to 90,000 characters per selection. Files are parsed in browser memory, so large archives may need a desktop. Other export shapes, attachments and private chat URLs are unsupported. Duplicate checks compare normalized text and question wording. Rephrased duplicates may still need manual review.
 
@@ -63,6 +64,34 @@ npm run dev
 ```
 
 Visit [127.0.0.1:3127](http://127.0.0.1:3127). The development server binds only to that address. The seed contains 20 synthetic questions and a fictional review history across formal verification, Ethereum, reinforcement learning, philosophy and economics. Use a dedicated development database. Never expose the development server through a tunnel or reverse proxy.
+
+## Import from an open chat
+
+The optional [browser extension](extension) adds **Import to Recall** on chatgpt.com. Sign in to Recall in the same browser first. Open a chat, wait for the answer to finish and click the button. Recall opens in a new tab with drafts to review. If the transfer expires, return to the chat and try again.
+
+**What leaves your browser?** Clicking the button sends the page title and loaded user and assistant text to your Recall server. Generation uses your server's OpenAI API key and may incur costs. Recall saves the title, a duplicate detection hash, questions and short excerpts. The full conversation is excluded from the database. If you want to send only part of a conversation, use manual text import instead.
+
+The extension reads the rendered chat page on click. It doesn't request cookies, use private endpoints or scan your chat list. Only the new Recall tab can collect the text from extension memory, once, within a minute. The URL contains a random identifier. Long chats may have earlier messages unloaded, and site layout changes can break extraction. Check the drafts and use a ChatGPT export for complete saved threads.
+
+### Chrome on desktop
+
+1. After `npm ci`, run `npm run extension` for local development or `npm run extension -- https://your-host.example` for your own trusted HTTPS deployment. The build prints a folder path. Check the destination in its manifest before installing.
+2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select that folder. Enable only one Recall extension at a time.
+3. Reload chatgpt.com. If you change the code, rebuild and reload both the extension and the tab. To remove the button, remove the extension.
+
+### Safari on iPhone
+
+Use Safari on chatgpt.com. Extensions cannot add controls inside the native ChatGPT app. Your iPhone needs access to your deployed HTTPS site. With Xcode installed on a Mac, replace the host and bundle identifier below with your own.
+
+```sh
+npm run extension -- https://your-host.example
+xcrun safari-web-extension-packager "$PWD/dist/recall-your-host.example" \
+  --project-location "$PWD/dist/safari" --app-name "Recall Import" \
+  --bundle-identifier com.example.Recall-Import --ios-only --swift --copy-resources
+```
+
+In Xcode, select your signing team for both targets. Check that the extension identifier is the containing app's identifier with `.Extension` appended. [Run the signed package on your iPhone](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension), enable it in Safari's extension settings and grant access to chatgpt.com and your Recall site. The generated Xcode project stays in the ignored `dist` folder. Repackage after changing the web extension.
+
 
 ## Deploy your own
 
@@ -137,7 +166,7 @@ npx playwright install chromium
 TEST_DATABASE_URL='postgresql://recall_app:REPLACE_ME@127.0.0.1:5432/recall_test' npm run test:e2e
 ```
 
-GitHub Actions runs lint, type checks, tests, a disposable PostgreSQL instance, browser tests and a production build on pull requests and pushes to main. The browser suite uses a local synthetic OpenAI response through the real SDK. It checks selection privacy, generation, regeneration, editing, approval, review, undo, persistence, export, deletion and duplicate handling. It does not assess live model quality or Google consent.
+GitHub Actions runs lint, type checks, tests, a disposable PostgreSQL instance, browser tests and a production build on pull requests and pushes to main. The browser suite uses a local synthetic OpenAI response through the real SDK. It checks selection privacy, generation, regeneration, editing, approval, review, undo, persistence, export, deletion and duplicate handling. A separate test loads the actual extension in Chromium against synthetic chat markup and a simulated Recall API. Browser tests do not assess live model quality, real chat markup, iPhone Safari or Google consent.
 
 All sample data is synthetic. Please use invented examples in issues and pull requests. Keep personal exports, credentials and screenshots of real study material outside the repository.
 
