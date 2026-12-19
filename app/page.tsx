@@ -13,6 +13,7 @@ import {
 import { day, type Snapshot, type Action } from "../lib/model";
 import { request, go } from "./client";
 import { Today, Progress } from "./overview";
+import { Quiz } from "./quiz";
 import { Review } from "./review";
 import { ChatImport } from "./chat-import";
 import { Import } from "./import";
@@ -157,9 +158,10 @@ export default function Home() {
     );
   const props = { data, run };
   const [view, filter, transfer] = page.split("/");
+  const focus = view === "review" || view === "quiz";
   return (
     <>
-      {view !== "review" && (
+      {!focus && (
         <header>
           <div className="bar">
             <Brand />
@@ -196,12 +198,10 @@ export default function Home() {
           Working…
         </div>
       )}
-      <main
-        key={view}
-        className={view === "review" ? "focus" : ""}
-        aria-busy={busy}
-      >
-        {view === "review" ? (
+      <main key={view} className={focus ? "focus" : ""} aria-busy={busy}>
+        {view === "quiz" ? (
+          <Quiz data={data} />
+        ) : view === "review" ? (
           <Review {...props} busy={busy} />
         ) : view === "library" ? (
           <Library {...props} filter={filter} />

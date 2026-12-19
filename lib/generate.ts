@@ -1,6 +1,5 @@
-import { Context, Effect, Schedule } from "effect";
-import OpenAI from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
+import { Context, Effect } from "effect";
+import { ask } from "./ai";
 import { z } from "zod";
 import {
   question,
@@ -92,77 +91,31 @@ type Generator = (
 
 export const CardGenerator = Context.Service<Generator>("recall/CardGenerator");
 
-function failure(error: unknown) {
-  if (error instanceof OpenAI.APIError) {
-    if (error.status === 429) return "quota" as const;
-    if (error.status && error.status >= 500) return "temporary" as const;
-  }
-  return "failed" as const;
-}
-
 export const generate: Generator = Effect.fnUntraced(function* (
   text: string,
   items: Item[],
   replace?: Item,
 ) {
-  if (!process.env.OPENAI_API_KEY)
-    return yield* Effect.fail(
-      new Problem("API generation is off. Use the free JSON import instead."),
-    );
-  // Only Effect retries. Never repeat a request for rejected input or quota errors.
-  const client = new OpenAI({ maxRetries: 0 });
-  const failed = () =>
-    new Problem(
-      "Generation failed. Check the API key and model, or try a shorter selection.",
-    );
-  const response = yield* Effect.tryPromise({
-    try: (signal) =>
-      client.responses.parse(
-        {
-          model: process.env.OPENAI_MODEL || "gpt-5.4-mini",
-          store: false,
-          max_output_tokens: 6500,
-          instructions:
-            rules +
-            " Give the source a short, descriptive title. " +
-            (replace
-              ? "Return one improved question on the target concept with a different formulation."
-              : ""),
-          input: JSON.stringify({
-            source: text,
-            previous: related(text, items),
-            target: replace?.question,
-            avoid:
-              replace &&
-              items
-                .filter((c) => c.source === replace.source)
-                .map((c) => c.question),
-          }),
-          text: { format: zodTextFormat(result, "study_cards") },
-        },
-        { signal },
-      ),
-    catch: failure,
-  }).pipe(
-    Effect.timeout("48 seconds"),
-    Effect.retry({
-      times: 1,
-      schedule: Schedule.spaced("500 millis"),
-      while: (error) => error === "temporary",
-    }),
-    Effect.mapError((error) =>
-      error === "quota"
-        ? new Problem(
-            "OpenAI quota or rate limit reached. Try later or use JSON cards.",
-          )
-        : failed(),
-    ),
+  const { title, cards } = yield* ask(
+    result,
+    "study_cards",
+    rules +
+      " Give the source a short, descriptive title. " +
+      (replace
+        ? "Return one improved question on the target concept with a different formulation."
+        : ""),
+    {
+      source: text,
+      previous: related(text, items),
+      target: replace?.question,
+      avoid:
+        replace &&
+        items.filter((c) => c.source === replace.source).map((c) => c.question),
+    },
+    6500,
   );
   return yield* Effect.try({
     try: () => {
-      if (response.status !== "completed" || !response.output_parsed)
-        throw Error();
-      const { title, cards } = response.output_parsed;
       return {
         title: title.trim().slice(0, 140),
         cards: cards.slice(0, replace ? 1 : 8).map((raw) => {
@@ -181,6 +134,6 @@ export const generate: Generator = Effect.fnUntraced(function* (
         }),
       };
     },
-    catch: failed,
+    catch: () => new Problem("Generation failed. Try a shorter selection."),
   });
 });

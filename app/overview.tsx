@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Plus,
   ArrowUpRight,
+  ListChecks,
 } from "lucide-react";
 import { day, queue, type Snapshot } from "../lib/model";
 import { fmt, days } from "./client";
@@ -60,6 +61,11 @@ export function Today({
   const { due, fresh, all } = queue(d, d.history, new Date(d.now)),
     zone = d.settings.zone;
   const recent = activity(d).slice(0, 4);
+  const quiz = d.cards.some((c) => c.status === "active") && (
+    <a className="quiz-link" href="#quiz">
+      <ListChecks /> Quiz me
+    </a>
+  );
   const week = days(d, 7),
     totals = counts(d),
     values = week.map((date) => totals.get(date) || 0);
@@ -106,9 +112,12 @@ export function Today({
                 Estimated time
               </div>
             </div>
-            <button type="button" className="primary start" onClick={start}>
-              Start review <ArrowRight />
-            </button>
+            <div className="study-actions">
+              <button type="button" className="primary start" onClick={start}>
+                Start review <ArrowRight />
+              </button>
+              {quiz}
+            </div>
           </>
         ) : (
           <>
@@ -127,9 +136,12 @@ export function Today({
                       "."
                     : "No questions due right now."}
             </p>
-            <a className="primary" href="#import">
-              {drafts ? "Review drafts" : "Import questions"} <Plus />
-            </a>
+            <div className="study-actions">
+              <a className="primary" href="#import">
+                {drafts ? "Review drafts" : "Import questions"} <Plus />
+              </a>
+              {quiz}
+            </div>
           </>
         )}
       </section>

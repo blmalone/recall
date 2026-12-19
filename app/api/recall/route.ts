@@ -9,6 +9,7 @@ import {
   type Item,
   type Question,
 } from "../../../lib/model";
+import { quiz } from "../../../lib/quiz";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
 import { transaction, append, load, save } from "../../../lib/db";
 import { local, configured, identity, origin } from "../../../lib/auth";
@@ -73,6 +74,14 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
         "Your library changed in another tab. Reload before continuing.",
       );
   };
+  if (a.op === "choices" || a.op === "assess") {
+    const cards = yield* transaction(owner, async (sql) => {
+      const { data, revision } = await load(sql, zone);
+      check(revision);
+      return data.cards;
+    });
+    return json(yield* quiz(a, cards));
+  }
   let imported: Prepared | undefined;
   let replacement: Question | undefined;
   // Keep network calls outside transactions. Check the revision again before committing.

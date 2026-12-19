@@ -97,6 +97,8 @@ export const action = z.discriminatedUnion("op", [
     id: z.uuid(),
     grade: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   }),
+  z.object({ op: z.literal("choices"), ids: z.array(z.uuid()).min(1).max(5) }),
+  z.object({ op: z.literal("assess"), id: z.uuid(), answer: line(2400) }),
   z.object({ op: z.literal("undo"), id: z.uuid() }),
   z.object({ op: z.literal("edit"), id: z.uuid(), card: question }),
   z.object({

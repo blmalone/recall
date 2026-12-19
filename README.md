@@ -22,6 +22,15 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 | Z | Undo the last rating in this session, including from the summary |
 | Esc | Leave the session. Saved answers stay saved |
 
+### Practice quizzes
+
+Choose **Quiz me** on Today, pick a topic and practise up to five approved cards. Practice is separate from daily scheduling and review history.
+
+- **Multiple choice** uses one OpenAI request per round to create plausible alternatives. Tap an option for immediate feedback and compare it with the original answer.
+- **Written answer** lets you explain your reasoning. **Check answer** sends the question, reference, key points and your response to OpenAI for feedback. AI evaluations can be wrong. **Reveal answer** skips the API call. Without an API key, written practice uses self-comparison only.
+
+Recall keeps quiz responses in the open tab only. Generation and grading can incur API charges.
+
 ### On iPhone
 
 Open your deployed HTTPS site in Chrome, choose [Share → Add to Home Screen](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS&hl=en), then open Recall from its icon. The installed app needs a network connection. The [Chrome extension runs on desktop](https://support.google.com/chrome/answer/2664769), so you can import a chat on your computer and review the cards on your phone using the same Recall account. For a private chat, copy the relevant passage or use the JSON prompt above. **Paste from clipboard** only reads when tapped.

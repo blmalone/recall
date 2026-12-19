@@ -4,10 +4,15 @@ export type Props = { data: Snapshot; run: Run };
 export const go = (page: string) => {
   location.hash = page;
 };
-export async function request(action?: Action, revision?: string) {
+export async function request(
+  action?: Action,
+  revision?: string,
+  signal?: AbortSignal,
+) {
   const res = await fetch("/api/recall", {
     method: action ? "POST" : "GET",
     cache: "no-store",
+    signal,
     headers: {
       "Content-Type": "application/json",
       "If-Match": revision || "",

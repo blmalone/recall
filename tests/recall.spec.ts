@@ -28,13 +28,43 @@ test("private selection, structured generation, approval, scheduling, export and
     let body = "";
     for await (const chunk of req) body += chunk;
     calls.push(body);
-    const { input } = JSON.parse(body);
+    const { input, text } = JSON.parse(body);
     const card = {
       ...sample.cards[0],
       question: JSON.parse(input).target
         ? "Why can a target distort incentives?"
         : "How do incentives affect behavior?",
     };
+    const output =
+      text.format.name === "quiz_feedback"
+        ? {
+            grade: "partial",
+            feedback: "Explain why prevention receives less attention.",
+          }
+        : text.format.name === "quiz_choices"
+          ? {
+              questions: [
+                {
+                  index: 0,
+                  correct: "The proxy rewards measurable work.",
+                  alternatives: [
+                    {
+                      text: "All defects get fixed.",
+                      why: "This assumes every bug is equally easy.",
+                    },
+                    {
+                      text: "Prevention becomes more attractive.",
+                      why: "Prevention reduces the count.",
+                    },
+                    {
+                      text: "Quality cannot change.",
+                      why: "The allocation of effort can change.",
+                    },
+                  ],
+                },
+              ],
+            }
+          : { title: "Incentives", cards: [card] };
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify({
@@ -47,7 +77,7 @@ test("private selection, structured generation, approval, scheduling, export and
             content: [
               {
                 type: "output_text",
-                text: JSON.stringify({ title: "Incentives", cards: [card] }),
+                text: JSON.stringify(output),
                 annotations: [],
               },
             ],
@@ -176,6 +206,30 @@ test("private selection, structured generation, approval, scheduling, export and
         })
       ).status(),
     ).toBe(400);
+    await page.getByRole("link", { name: "Quiz me" }).click();
+    await page.getByRole("button", { name: /Multiple choice/ }).click();
+    await page.getByText("All defects get fixed.").click();
+    await expect(page.getByText("Not quite")).toBeVisible();
+    await expect(
+      page.getByText("This assumes every bug is equally easy."),
+    ).toBeVisible();
+    await fits();
+    await click("Finish quiz");
+    await click("New quiz");
+    await page.getByRole("button", { name: /Written answer/ }).click();
+    await page
+      .getByLabel("Your answer")
+      .fill("Targets change how people work.");
+    await click("Check answer");
+    await expect(page.getByText("Partly correct")).toBeVisible();
+    await fits();
+    await click("Finish quiz");
+    await page.getByRole("link", { name: "Back to Today" }).click();
+    expect((await snapshot()).revision).toEqual(state.revision);
+    expect((await snapshot()).history).toEqual(state.history);
+    expect(calls).toHaveLength(4);
+    expect(JSON.parse(calls[3]).store).toBe(false);
+    expect(calls[3]).not.toContain(source);
     await nav("Library");
     await page.locator("summary").click();
     page.once("dialog", (d) => d.accept());

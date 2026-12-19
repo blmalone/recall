@@ -60,7 +60,7 @@ test("generation retries a temporary failure once, skips quota and input errors 
     stub.mock.resetCalls();
     const error = await Effect.runPromise(program);
     assert.equal(stub.mock.callCount(), attempts);
-    assert.match(error.message, code === 429 ? /quota/ : /Generation failed/);
+    assert.match(error.message, code === 429 ? /quota/ : /AI request failed/);
     assert.doesNotMatch(error.message, /SYNTHETIC_PROVIDER_DETAIL/);
   }
 });

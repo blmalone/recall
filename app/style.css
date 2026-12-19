@@ -1115,3 +1115,148 @@ aside button {
     transition-duration: 0s;
   }
 }
+
+.study-actions,
+.quiz-link,
+.quiz-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.quiz-link {
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-height: 46px;
+  border-radius: 9px;
+  gap: 7px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 520;
+}
+.quiz-link:hover {
+  color: var(--accent);
+}
+.quiz-setup {
+  max-width: 510px;
+  width: 100%;
+  margin: 4vh auto;
+}
+.quiz-setup h1 {
+  margin-bottom: 0;
+}
+.quiz-mode,
+.choices-grid button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 17px;
+  gap: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.quiz-mode svg {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+}
+.quiz-mode svg:last-child {
+  margin-left: auto;
+  width: 18px;
+}
+.quiz-mode small {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.choices-grid {
+  display: grid;
+  gap: 10px;
+}
+.choices-grid button {
+  align-items: baseline;
+  padding: 14px;
+  font-weight: 430;
+  overflow-wrap: anywhere;
+}
+.choices-grid button:disabled {
+  opacity: 1;
+}
+.choices-grid button[data-mark="right"] {
+  background: var(--mint);
+  border-color: var(--green);
+  color: var(--green);
+}
+.choices-grid button[data-mark="wrong"] {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.choices-grid button[data-mark="other"] {
+  color: var(--muted);
+}
+.choices-grid b {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+.quiz-item {
+  padding: 12px 0;
+}
+.quiz-item h1 {
+  font-size: clamp(25px, 4vw, 32px);
+  margin-bottom: 24px;
+}
+.quiz-feedback {
+  margin-top: 24px;
+  outline: none;
+  scroll-margin-bottom: 105px;
+}
+.quiz-feedback h2 {
+  margin-bottom: 6px;
+}
+.quiz-feedback .answer {
+  border: 0;
+  padding: 0;
+}
+.quiz-feedback small {
+  display: block;
+  margin-top: 18px;
+}
+.quiz-footer {
+  justify-content: center;
+  flex-direction: column;
+}
+.quiz-footer .link {
+  min-height: 44px;
+  justify-content: center;
+}
+.summary .link {
+  display: flex;
+  width: fit-content;
+  margin: 12px auto;
+}
+@media (max-width: 440px) {
+  .study-actions {
+    gap: 8px;
+  }
+  .study-actions .primary {
+    min-width: 0;
+    padding-inline: 13px;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .quiz-link {
+    padding-inline: 11px;
+  }
+  .quiz-setup {
+    margin-top: 0;
+  }
+  .quiz-mode {
+    padding: 14px;
+  }
+}
