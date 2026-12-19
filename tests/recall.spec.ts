@@ -48,6 +48,28 @@ test("private selection, structured generation, approval, scheduling, export and
       explanation: "A limited resource forces a choice.",
     };
     const chapter = JSON.parse(input).currentChapter;
+    const lessonReplies: Record<string, unknown> = {
+      beginner_plan: { chapters: ["Scarcity", "Limited space", "Decisions"] },
+      tutor_reply: {
+        reply: JSON.parse(input).discussion?.length
+          ? "A shelf can hold only so many books."
+          : "A shelf is a simple example of a limit.",
+      },
+      discussion_quiz: {
+        questions: [
+          {
+            ...check,
+            question: "Why is shelf space scarce?",
+            concept: "Space",
+          },
+          {
+            ...check,
+            question: "What makes the number of seats in a theatre scarce?",
+            concept: "Capacity",
+          },
+        ],
+      },
+    };
     const output =
       text.format.name === "more_practice"
         ? {
@@ -130,7 +152,7 @@ test("private selection, structured generation, approval, scheduling, export and
             content: [
               {
                 type: "output_text",
-                text: JSON.stringify(output),
+                text: JSON.stringify(lessonReplies[text.format.name] ?? output),
                 annotations: [],
               },
             ],
@@ -347,6 +369,7 @@ test("private selection, structured generation, approval, scheduling, export and
     await page
       .getByLabel("What would you like to understand?")
       .fill("Opportunity cost");
+    await page.getByRole("radio", { name: /Test my understanding/ }).check();
     await click("Create plan");
     await expect(page.getByText("What does scarcity mean?")).toBeVisible();
     await fits();
@@ -366,6 +389,7 @@ test("private selection, structured generation, approval, scheduling, export and
     };
     await aboveNav("Start lesson");
     await click("Start lesson");
+    await click("Quiz me");
     await expect(page.getByText("Question 1 of 2")).toBeVisible();
     const beforeLesson = await snapshot();
     const beforePractice = calls.length;
@@ -373,6 +397,7 @@ test("private selection, structured generation, approval, scheduling, export and
       JSON.parse(JSON.parse(calls.at(-1) ?? "").input).warmup.correct,
     ).toBe(true);
     await page.reload();
+    await click("Quiz me");
     await expect(page.getByText("Question 1 of 2")).toBeVisible();
     await correct.click();
     await page.getByLabel("Add this question to daily review").uncheck();
@@ -413,6 +438,7 @@ test("private selection, structured generation, approval, scheduling, export and
     await click("Done");
     expect((await snapshot()).revision).toEqual(afterLesson.revision);
     await click("Next lesson");
+    await click("Quiz me");
     await expect(page.getByText("Question 1 of 2")).toBeVisible();
     const nextRequest = JSON.parse(calls.at(-1) ?? "");
     expect(nextRequest.store).toBe(false);
@@ -445,6 +471,67 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(dialog).not.toBeVisible();
     await expect(page.getByText("Session complete")).toBeVisible();
     expect((await snapshot()).revision).toEqual(finished.revision);
+    await click("Back to Today");
+    await page.getByRole("link", { name: "Learn a topic" }).click();
+    await expect(
+      page.getByRole("radio", { name: /Teach me from scratch/ }),
+    ).toBeChecked();
+    await page
+      .getByLabel("What would you like to understand?")
+      .fill("Scarcity in economics");
+    await click("Create plan");
+    await expect(page.getByText("Start lesson")).toBeVisible();
+    const latestInput = () => JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
+    expect(latestInput()).toEqual({ topic: "Scarcity in economics" });
+    await expect(page.getByText("Warm-up")).toHaveCount(0);
+    await click("Start lesson");
+    await expect(page.getByText("Ask your tutor")).toBeVisible();
+    expect(latestInput()).not.toHaveProperty("library");
+    await expect(page.getByText("Question 1 of 2")).toHaveCount(0);
+    await fits();
+    const startChat = await snapshot();
+    await click("Show me an example");
+    await expect(
+      page.getByText("A shelf is a simple example of a limit."),
+    ).toBeVisible();
+    const followUp = "How does that work with books?";
+    await page.getByRole("textbox", { name: "Ask your tutor" }).fill(followUp);
+    await click("Send question");
+    await expect(
+      page.getByText("A shelf can hold only so many books."),
+    ).toBeVisible();
+    expect(latestInput().discussion).toEqual([
+      {
+        question: "Show me an example",
+        reply: "A shelf is a simple example of a limit.",
+      },
+    ]);
+    expect(latestInput().question).toBe(followUp);
+    expect(JSON.parse(calls.at(-1) ?? "").store).toBe(false);
+    expect((await snapshot()).revision).toBe(startChat.revision);
+    await fits();
+    await click("Quiz me");
+    await expect(page.getByText("Why is shelf space scarce?")).toBeVisible();
+    expect(latestInput().discussion).toHaveLength(2);
+    expect(JSON.stringify(await snapshot())).not.toContain(followUp);
+    await correct.click();
+    await click("Next question");
+    await correct.click();
+    await click("Finish & save 2 questions");
+    await expect(page.getByText(/2 of 2 correct/)).toBeVisible();
+    const learned = await snapshot();
+    expect(learned.history).toEqual(finished.history);
+    expect(learned.cards.at(-2).question).toEqual("Why is shelf space scarce?");
+    await page.locator(".chapters summary").click();
+    await expect(page.getByText(followUp)).toHaveCount(0);
+    await click("Explain more simply");
+    await expect(
+      page.getByText("A shelf is a simple example of a limit."),
+    ).toBeVisible();
+    await click("Clear chat");
+    await expect(
+      page.getByText("A shelf is a simple example of a limit."),
+    ).toHaveCount(0);
   } finally {
     server.closeAllConnections();
     server.close();

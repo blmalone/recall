@@ -54,7 +54,7 @@ export type Plan = {
   id: string;
   topic: string;
   chapters: string[];
-  warmup: Challenge;
+  warmup?: Challenge; // Absent for plans that start from scratch.
   completed: {
     text: string;
     missed: string[];
@@ -113,6 +113,9 @@ export function empty(zone: string): Collection {
     sources: [],
   };
 }
+const exchange = z.object({ question: line(1200), reply: line(2400) });
+export type Exchange = z.infer<typeof exchange>;
+const discussion = z.array(exchange).max(4);
 const pick = z.number().int().min(0).max(3);
 export const action = z.discriminatedUnion("op", [
   z.object({
@@ -124,7 +127,23 @@ export const action = z.discriminatedUnion("op", [
     recent: z.array(line(800)).max(8),
     missed: z.array(line(48)).max(2),
   }),
-  z.object({ op: z.literal("plan"), topic: line(180) }),
+  z.object({
+    op: z.literal("plan"),
+    topic: line(180),
+    beginner: z.boolean().optional(),
+  }),
+  z.object({
+    op: z.literal("askTutor"),
+    id: z.uuid(),
+    chapter: z.int().min(0).max(4),
+    question: line(1200),
+    discussion,
+  }),
+  z.object({
+    op: z.literal("lessonQuiz"),
+    id: z.uuid(),
+    discussion: discussion.min(1),
+  }),
   z.object({ op: z.literal("lesson"), id: z.uuid(), warmup: pick.optional() }),
   z.object({
     op: z.literal("finishLesson"),

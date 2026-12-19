@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import type { Plan } from "../lib/model";
 import { go, type Props, type Run } from "./client";
 import { More } from "./more";
+import { Tutor } from "./tutor";
 import { Practice } from "./choices";
 
 type Controls = { busy: boolean; run: Run };
@@ -13,6 +14,7 @@ export function Learn({
   id,
 }: Props & { id?: string; busy: boolean }) {
   const [topic, setTopic] = useState("");
+  const [beginner, setBeginner] = useState(true);
   const plan = data.plans.find((p) => p.id === id);
   return (
     <div className="narrow learn">
@@ -25,6 +27,8 @@ export function Learn({
             <Lesson
               key={plan.completed.length}
               plan={plan}
+              revision={data.revision}
+              ai={data.ai}
               lesson={plan.lesson}
               run={run}
               busy={busy}
@@ -63,7 +67,7 @@ export function Learn({
               className="stack"
               onSubmit={async (e) => {
                 e.preventDefault();
-                const result = await run({ op: "plan", topic });
+                const result = await run({ op: "plan", topic, beginner });
                 if (result && location.hash === "#learn")
                   go("learn/" + result.plans[0].id);
               }}
@@ -79,10 +83,33 @@ export function Learn({
                   placeholder="Why do markets have bubbles?"
                 />
               </label>
-              <p>
-                Start with a quick check, then work through 3–5 short lessons at
-                your own pace.
-              </p>
+              <fieldset className="starting-level">
+                <legend>Where should we start?</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="level"
+                    checked={beginner}
+                    onChange={() => setBeginner(true)}
+                  />
+                  <span>
+                    Teach me from scratch
+                    <small>Start with the basics. No opening quiz.</small>
+                  </span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="level"
+                    checked={!beginner}
+                    onChange={() => setBeginner(false)}
+                  />
+                  <span>
+                    Test my understanding
+                    <small>Use a warm-up question to set the pace.</small>
+                  </span>
+                </label>
+              </fieldset>
               <button
                 type="submit"
                 className="primary"
@@ -91,9 +118,9 @@ export function Learn({
                 Create plan <ArrowRight />
               </button>
               <small>
-                OpenAI uses your topic, related questions you’ve studied and
-                practice results. Plans and lessons use API credit. AI can make
-                mistakes.
+                Your plan includes 3–5 short lessons. OpenAI uses your topic
+                {!beginner && ", related questions you’ve studied"} and practice
+                results. AI can make mistakes and uses API credit.
               </small>
             </form>
           )}
@@ -154,6 +181,14 @@ function Outline({
                     {title} · {lesson.score}/2
                   </summary>
                   <p className="reading">{lesson.text}</p>
+                  {ai && (
+                    <Tutor
+                      id={plan.id}
+                      chapter={i}
+                      revision={revision}
+                      busy={busy}
+                    />
+                  )}
                 </details>
               ) : (
                 title
@@ -177,7 +212,7 @@ function Outline({
         </a>
       ) : ai ? (
         <>
-          {!index && (
+          {!index && plan.warmup && (
             <Practice
               label="Warm-up"
               item={plan.warmup}
@@ -196,7 +231,7 @@ function Outline({
           >
             {index
               ? "Next lesson"
-              : pick === undefined
+              : plan.warmup && pick === undefined
                 ? "Skip warm-up and start"
                 : "Start lesson"}{" "}
             <ArrowRight />
@@ -212,10 +247,18 @@ function Outline({
 
 function Lesson({
   plan,
+  revision,
+  ai,
   lesson,
   run,
   busy,
-}: Controls & { plan: Plan; lesson: NonNullable<Plan["lesson"]> }) {
+}: Controls & {
+  plan: Plan;
+  revision: string;
+  ai: boolean;
+  lesson: NonNullable<Plan["lesson"]>;
+}) {
+  const [quizzing, setQuizzing] = useState(false);
   const [first, setFirst] = useState<{ pick: number; keep: boolean }>();
   const [pick, setPick] = useState<number>();
   const [keep, setKeep] = useState(true);
@@ -229,13 +272,34 @@ function Lesson({
       </span>
       <h1>{plan.chapters[chapter]}</h1>
       <p className="reading">{lesson.text}</p>
-      <Practice
-        advance={!!first}
-        label={"Question " + (index + 1) + " of 2"}
-        item={lesson.questions[index]}
-        pick={pick}
-        onPick={setPick}
-      />
+      {ai && (
+        <Tutor
+          id={plan.id}
+          chapter={chapter}
+          revision={revision}
+          busy={busy}
+          start={
+            quizzing
+              ? undefined
+              : async (discussion) => {
+                  if (
+                    !discussion.length ||
+                    (await run({ op: "lessonQuiz", id: plan.id, discussion }))
+                  )
+                    setQuizzing(true);
+                }
+          }
+        />
+      )}
+      {(quizzing || !ai) && (
+        <Practice
+          advance={quizzing || !!first}
+          label={"Question " + (index + 1) + " of 2"}
+          item={lesson.questions[index]}
+          pick={pick}
+          onPick={setPick}
+        />
+      )}
       {pick !== undefined && (
         <>
           <label className="check">

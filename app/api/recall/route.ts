@@ -11,7 +11,13 @@ import {
   type Question,
 } from "../../../lib/model";
 import { quiz } from "../../../lib/quiz";
-import { teach, finishLesson, practice } from "../../../lib/learn";
+import {
+  teach,
+  finishLesson,
+  practice,
+  askTutor,
+  lessonQuiz,
+} from "../../../lib/learn";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
 import { transaction, append, load, save } from "../../../lib/db";
 import { local, configured, identity } from "../../../lib/auth";
@@ -76,12 +82,18 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
         "Your library changed in another tab. Reload before continuing.",
       );
   };
-  if (a.op === "choices" || a.op === "assess" || a.op === "practice") {
+  if (
+    a.op === "choices" ||
+    a.op === "assess" ||
+    a.op === "practice" ||
+    a.op === "askTutor"
+  ) {
     const collection = yield* transaction(owner, async (sql) => {
       const { data, revision } = await load(sql, zone);
       check(revision);
       return data;
     });
+    if (a.op === "askTutor") return json(yield* askTutor(a, collection));
     if (a.op === "practice") return json(yield* practice(a, collection));
     return json(yield* quiz(a, collection.cards));
   }
@@ -94,7 +106,8 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
     a.op === "cards" ||
     a.op === "regenerate" ||
     a.op === "plan" ||
-    a.op === "lesson"
+    a.op === "lesson" ||
+    a.op === "lessonQuiz"
   ) {
     const { data, body } = yield* transaction(owner, async (sql) => {
       const { data, revision } = await load(sql, zone);
@@ -107,6 +120,7 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
       return { data, body };
     });
     if (a.op === "plan" || a.op === "lesson") plan = yield* teach(a, data);
+    else if (a.op === "lessonQuiz") plan = yield* lessonQuiz(a, data);
     else if (a.op === "regenerate")
       replacement = yield* regenerate(a.id, data, body);
     else if (a.op === "generate" || a.op === "cards")

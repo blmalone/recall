@@ -106,7 +106,9 @@ export default function Home() {
         ? "Planning lessons…"
         : action.op === "lesson"
           ? "Writing lesson…"
-          : "Working…",
+          : action.op === "lessonQuiz"
+            ? "Preparing your questions…"
+            : "Working…",
     );
     notify("");
     try {

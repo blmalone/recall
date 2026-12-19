@@ -24,11 +24,16 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 
 ### Learn a topic
 
-Open **Today → Learn a topic** or **Import → Learn a topic** and enter something you want to understand. Recall creates a plan of 3–5 lessons. Answer the optional warm-up to set the starting level. Each lesson has a worked example and two multiple-choice questions with instant feedback. The next lesson can revisit ideas you missed.
+Open **Today → Learn a topic** or **Import → Learn a topic** and enter something you want to understand. Recall creates 3–5 short lessons.
 
-Choose which questions to keep as you go. **Finish & save** approves those questions for daily review under your usual new-card limit. Practice itself leaves review history and scheduling alone. Resume from Today or reopen a completed lesson to read it again. Unfinished answers reset on reload.
+- **Teach me from scratch** starts with everyday examples and introduces new terms as you go. This is the default. There’s no opening quiz and the plan and lessons don’t use your existing library.
+- **Test my understanding** uses an optional warm-up and up to six related questions and tags from studied cards to set the starting level.
 
-This optional feature uses one OpenAI request for the plan and one per new lesson. Recall sends the topic, up to six related questions and tags from studied cards, and for lessons the outline and either your warm-up response or the previous score and missed concepts. Check important claims. Plans, lesson text and progress are included in your export. Deleting a plan leaves saved cards and their source labels intact.
+Read the lesson, then ask a question in **Ask your tutor**. You can request a simpler explanation, an analogy, an example or more depth with one tap. You can also reopen completed lessons and ask questions there.
+
+When you’re ready, choose **Quiz me**. If you’ve chatted, Recall uses that discussion to replace the two lesson questions. Choose **Use existing questions instead** to skip this extra request. Select which questions to keep. **Finish & save** approves those for daily review under your usual new-card limit. Practice leaves review history and scheduling alone. Later lessons can revisit concepts you missed.
+
+Each plan, lesson, tutor reply and chat-based quiz uses an OpenAI request. Lessons use your topic, outline and any warm-up result or previous score and missed concepts. Chat requests include the current lesson and up to four recent exchanges. Check important claims. Recall keeps the chat in memory while you’re in the lesson. Clear it anytime with **Clear chat**. Leaving or reloading clears the chat and unfinished answers. The generated quiz can reflect details from the chat, so keep sensitive details out. Your export includes plans, lesson text, open quiz questions and progress. Deleting a plan leaves saved cards and their source labels intact.
 
 ### Practice quizzes
 

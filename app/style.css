@@ -1450,3 +1450,112 @@ dialog .row {
 dialog .practice [role="status"] {
   scroll-margin-bottom: 94px;
 }
+
+.starting-level legend {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.starting-level label {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.starting-level label + label {
+  margin-top: 8px;
+}
+.starting-level label:has(:checked) {
+  background: var(--wash);
+  border-color: var(--accent);
+}
+.starting-level small {
+  display: block;
+  font-weight: 400;
+}
+.starting-level input[type="radio"] {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.tutor {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding: 20px 0 6px;
+  gap: 12px;
+}
+.tutor .row {
+  margin: 0;
+  align-items: center;
+}
+.tutor h2 {
+  font-size: 22px;
+}
+.conversation:empty {
+  display: none;
+}
+.conversation > div {
+  scroll-margin-block: 14px 180px;
+  margin-bottom: 12px;
+}
+.conversation p {
+  white-space: pre-line;
+  color: var(--ink);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.conversation .utterance {
+  margin: 12px 0 14px auto;
+  padding: 9px 14px;
+  width: fit-content;
+  max-width: 88%;
+  background: var(--wash);
+  border-radius: 14px 14px 3px 14px;
+}
+.tutor form {
+  position: relative;
+}
+.tutor form textarea {
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 13px 62px 13px 14px;
+  min-height: 76px;
+  border-radius: 8px;
+  scroll-margin-bottom: 110px;
+}
+.tutor form .primary {
+  position: absolute;
+  right: 9px;
+  bottom: 10px;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  padding: 0;
+}
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.suggestions button {
+  flex: 1 1 auto;
+  padding: 0 10px;
+  font-size: 13px;
+  min-height: 44px;
+}
+.tutor > .primary {
+  margin-top: 10px;
+}
+.quiz-note {
+  text-align: center;
+}
+.quiz-note small {
+  display: block;
+}
