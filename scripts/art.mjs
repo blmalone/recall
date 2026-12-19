@@ -14,13 +14,13 @@ const svg = (w, h, body) =>
 const w = 1800,
   h = 800;
 let body = `<defs>
-<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ccdef6"/><stop offset=".5" stop-color="#fff4e3"/><stop offset="1" stop-color="#a3c7e8"/></linearGradient>
-<linearGradient id="water" x2="0" y2="1"><stop stop-color="#ebf3fb"/><stop offset="1" stop-color="#94bbdf"/></linearGradient>
-</defs><rect width="100%" height="100%" fill="url(#sky)"/><circle cx="1150" cy="236" r="82" fill="#f4aa70"/>`;
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#263fa9"/><stop offset=".5" stop-color="#8195d9"/><stop offset="1" stop-color="#263fa9"/></linearGradient>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#d7e0ff"/><stop offset="1" stop-color="#4860b8"/></linearGradient>
+</defs><rect width="100%" height="100%" fill="url(#sky)"/><circle cx="1150" cy="236" r="82" fill="#fcfcff"/>`;
 body += range(
   60,
   () =>
-    `<ellipse cx="${rand() * w}" cy="${rand() * 265 + 105}" rx="${rand() * 280}" ry="${rand() * 6}" fill="#fff8ee" opacity=".12"/>`,
+    `<ellipse cx="${rand() * w}" cy="${rand() * 265 + 105}" rx="${rand() * 280}" ry="${rand() * 6}" fill="#d4dffd" opacity=".12"/>`,
 );
 function tree(x, y, size) {
   let d = "M0 0";
@@ -80,7 +80,7 @@ ridge(
     [1620, 195],
     [1800, 250],
   ],
-  "#afc5e2",
+  "#9bade5",
   600,
   62,
   0,
@@ -97,7 +97,7 @@ ridge(
     [1480, 335],
     [1800, 251],
   ],
-  "#87a9d1",
+  "#607aca",
   597,
   55,
   0,
@@ -114,7 +114,7 @@ ridge(
     [1580, 290],
     [1800, 203],
   ],
-  "#678ebf",
+  "#4e64b5",
   598,
   44,
   10,
@@ -131,7 +131,7 @@ ridge(
     [1370, 572],
     [1800, 539],
   ],
-  "#517eb5",
+  "#374fad",
   597,
   32,
   17,
@@ -147,7 +147,7 @@ ridge(
     [1615, 370],
     [1800, 339],
   ],
-  "#365f99",
+  "#243b97",
   600,
   40,
   24,
@@ -170,7 +170,7 @@ ridge(
     [1340, 697],
     [1800, 730],
   ],
-  "#3d6ba2",
+  "#263fa9",
   634,
   30,
   35,
@@ -187,7 +187,7 @@ ridge(
     [1724, 440],
     [1800, 423],
   ],
-  "#24518a",
+  "#1e3180",
   657,
   30,
   53,
@@ -203,7 +203,7 @@ ridge(
     [1250, 808],
     [1800, 960],
   ],
-  "#254e82",
+  "#1e3180",
   840,
   38,
   67,
@@ -220,14 +220,14 @@ ridge(
     [1690, 589],
     [1800, 531],
   ],
-  "#193f71",
+  "#14255f",
   900,
   40,
   105,
   0.2,
 );
 body +=
-  '<g fill="#183c68">' +
+  '<g fill="#0f1c4c">' +
   [1592, 1635, 1670, 1715, 1760, 1795]
     .map((x, i) => tree(x, 708 - i * 21, 130 + rand() * 157))
     .join("") +
@@ -239,24 +239,32 @@ for (const [x, y, s] of [
   [791, 188, 0.71],
   [888, 247, 0.55],
 ]) {
-  body += `<path transform="translate(${x},${y}) scale(${s}) rotate(-12)" d="M-20 -6Q-9 -9 0 1Q8 -9 21 -6Q10 -6 0 6Q-10 -5 -20 -6Z" fill="#25476e"/>`;
+  body += `<path transform="translate(${x},${y}) scale(${s}) rotate(-12)" d="M-20 -6Q-9 -9 0 1Q8 -9 21 -6Q10 -6 0 6Q-10 -5 -20 -6Z" fill="#fefefe"/>`;
 }
+// Use a small ordered dither to suggest a printed landscape, even at phone sizes.
+const width = w / 2,
+  height = h / 2;
 const pixels = await sharp(svg(w, h, body))
+  .resize(width, height)
   .removeAlpha()
   .raw()
   .toBuffer();
-for (let i = 0; i < pixels.length; i += 3) {
-  const n = (rand() + rand() - 1) * 26;
-  for (let j = 0; j < 3; j++)
-    pixels[i + j] = Math.min(255, Math.max(0, pixels[i + j] + n));
+const screen = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+for (let y = 0; y < height; y++) {
+  for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 3;
+    const grain = (screen[(y % 4) * 4 + (x % 4)] - 7.5) * 3;
+    for (let j = 0; j < 3; j++)
+      pixels[i + j] = Math.min(255, Math.max(0, pixels[i + j] + grain));
+  }
 }
-await sharp(pixels, { raw: { width: w, height: h, channels: 3 } })
-  .webp({ quality: 89 })
+await sharp(pixels, { raw: { width, height, channels: 3 } })
+  .webp({ quality: 92 })
   .toFile("public/lake.webp");
 const logo = svg(
   512,
   512,
-  `<rect width="512" height="512" rx="116" fill="#335fd9"/><g stroke="#fff" stroke-width="28" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M95 302L256 394L417 302M95 232L256 324L417 232M95 162L256 254L417 162L256 74Z" transform="translate(0 20)"/></g>`,
+  `<rect width="512" height="512" rx="76" fill="#263fa9"/><g stroke="#fff" stroke-width="28" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M95 302L256 394L417 302M95 232L256 324L417 232M95 162L256 254L417 162L256 74Z" transform="translate(0 20)"/></g>`,
 );
 await writeFile("public/mark.svg", logo);
 for (const size of [180, 192, 512])

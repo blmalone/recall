@@ -255,7 +255,7 @@ export function Library({ data, run, filter }: { filter?: string } & Props) {
           type="search"
           value={query}
           onChange={(e) => search(e.target.value)}
-          placeholder="Search questions, answers and topics"
+          placeholder="Search your library"
           aria-label="Search library"
         />
       </label>

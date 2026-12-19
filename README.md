@@ -187,4 +187,4 @@ All sample data is synthetic. Please use invented examples in issues and pull re
 
 ## License
 
-[MIT](LICENSE). The original artwork can be regenerated with `npm run art`. Bundled Inter and Source Serif 4 fonts retain their upstream licenses.
+[MIT](LICENSE). The original artwork can be regenerated with `npm run art`. Bundled Funnel Display, Inter and IBM Plex Mono fonts retain their upstream licenses.
