@@ -44,13 +44,19 @@
   button.append(svg, "Import to Recall");
   const status = document.createElement("output");
   root.append(style, button, status);
-  const selector =
-    '[data-message-author-role="user"],[data-message-author-role="assistant"]';
-  // Some ChatGPT layouts omit <main> and use accessible speaker headings.
+  // ChatGPT renders some conversations as a virtualized list of turns.
+  // Only include the user bubble and final answer, never intermediate activity.
+  const userSelector =
+    '[data-message-author-role="user"],[data-user-message-bubble="true"]';
+  const selector = [
+    userSelector,
+    '[data-message-author-role="assistant"]',
+    "[data-final-response] [data-response-body]",
+    '[data-turn-response="answer"] [data-response-body]',
+  ].join(",");
   function update() {
     host.hidden = !(
-      /\/c\/[^/]+/.test(location.pathname) ||
-      document.querySelector("main [data-message-author-role]")
+      /\/c\/[^/]+/.test(location.pathname) || document.querySelector(selector)
     );
     if (!host.isConnected) document.body.append(host);
   }
@@ -66,93 +72,44 @@
   }).observe(document.body, { childList: true, subtree: true });
   update();
   function readable(node) {
+    if (
+      node.closest(
+        '[hidden],[inert],[aria-hidden="true"],nav,aside,form,dialog,[role="dialog"],[role="navigation"],[contenteditable="true"],[data-message-author-role="tool"]',
+      )
+    )
+      return false;
+    const style = getComputedStyle(node);
+    // Wrappers with display:contents have no layout box of their own.
     return (
-      node.getClientRects().length > 0 &&
-      !node.closest(
-        '[hidden],[inert],[aria-hidden="true"],nav,aside,form,dialog,[role="dialog"],[role="navigation"],[contenteditable="true"]',
-      ) &&
-      getComputedStyle(node).visibility === "visible"
+      style.visibility === "visible" &&
+      (node.getClientRects().length > 0 ||
+        (style.display === "contents" &&
+          Array.from(node.children).some(readable)))
     );
-  }
-  // A heading alone isn't enough. Bound every fallback range by the turn's
-  // own copy control and never extend it into the composer or a later turn.
-  function speakerTurns() {
-    const turns = [];
-    let start;
-    for (const node of document.querySelectorAll(
-      'h4,[role="heading"][aria-level="4"],button[aria-label="Copy message"],button[aria-label="Copy"],button[data-testid="copy-turn-action-button"],form,[contenteditable="true"]',
-    )) {
-      if (node.matches("form,[contenteditable=true]")) {
-        start = undefined;
-        continue;
-      }
-      if (!readable(node)) continue;
-      if (node.matches('h4,[role="heading"]')) {
-        if (node.closest(".markdown")) continue;
-        const label = node.textContent.trim();
-        if (label === "You said:" || label === "ChatGPT said:") start = node;
-      } else if (start) {
-        const scope = start.closest(
-          'article,section[data-testid^="conversation-turn"]',
-        );
-        if (!scope || scope.contains(node)) turns.push({ start, end: node });
-        start = undefined;
-      }
-    }
-    return turns;
   }
 
   function messages() {
-    const nodes = Array.from(document.querySelectorAll(selector)).filter(
-      readable,
+    return Array.from(document.querySelectorAll(selector)).filter(
+      (node) => !node.parentElement?.closest(selector) && readable(node),
     );
-    return nodes.length ? nodes : speakerTurns();
-  }
-
-  function readTurn({ start, end }) {
-    const range = document.createRange();
-    range.setStartAfter(start);
-    range.setEndBefore(end);
-    const walker = document.createTreeWalker(
-      range.commonAncestorContainer,
-      NodeFilter.SHOW_TEXT,
-    );
-    const parts = [];
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!range.intersectsNode(node)) continue;
-      const parent = node.parentElement;
-      if (
-        !parent ||
-        parent.closest(
-          'button,script,style,[role="button"],.sr-only,[data-message-author-role="tool"]',
-        ) ||
-        !readable(parent)
-      )
-        continue;
-      if (node.textContent.trim()) parts.push(node.textContent.trim());
-    }
-    const role =
-      start.textContent.trim() === "You said:" ? "User: " : "Assistant: ";
-    return parts.length ? role + parts.join(" ") : "";
   }
 
   function capture() {
     return messages()
       .map((node) => {
-        if (node.start) return readTurn(node);
-        const assistant = node.dataset.messageAuthorRole === "assistant";
-        const parts = Array.from(
-          node.querySelectorAll(
-            assistant ? ".markdown" : ".whitespace-pre-wrap",
-          ),
+        const user = node.matches(userSelector);
+        const content = user
+          ? ".whitespace-pre-wrap"
+          : "[data-dil-response],.markdown";
+        const parts = Array.from(node.querySelectorAll(content)).filter(
+          (part) => !part.parentElement?.closest(content) && readable(part),
         );
         const text = (parts.length ? parts : [node])
-          .filter(readable)
           // biome-ignore lint/performance/useDomNodeTextContent: Read rendered text only.
-          .map((p) => p.innerText.trim())
+          .map((part) => part.innerText.trim())
           .filter(Boolean)
           .join("\n\n");
-        return text ? (assistant ? "Assistant: " : "User: ") + text : "";
+        return text ? (user ? "User: " : "Assistant: ") + text : "";
       })
       .filter(Boolean)
       .join("\n\n");

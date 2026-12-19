@@ -8,7 +8,7 @@ type ChromeTabs = {
   sendMessage(id: number, message: { type: string }): Promise<unknown>;
 };
 
-for (const layout of ["roles", "headings"]) {
+for (const layout of ["roles", "transcript"]) {
   test(
     "the extension transfers only loaded messages once using " + layout,
     async ({ baseURL }) => {
@@ -56,12 +56,22 @@ for (const layout of ["roles", "headings"]) {
               body: `<title>ChatGPT - Markets and incentives</title>
           <nav>Other chats</nav><div>
           ${
-            layout === "headings"
+            layout === "transcript"
               ? `
-            <section><h4>You said:</h4><div>What changes?</div><button aria-label="Copy message"></button></section>
-            <section><h4>ChatGPT said:</h4><button>Tools</button><div hidden>Hidden</div><p>${sample.cards[0].excerpt}</p><button aria-label="Copy"></button></section>
-            <form><h4>You said:</h4>Unsent<button aria-label="Copy message"></button></form>
-            <aside><h4>ChatGPT said:</h4>Sidebar<button aria-label="Copy"></button></aside>
+            <div data-virtualized-turn>
+              <h4>You said:</h4>
+              <div data-user-message-bubble="true"><div class="whitespace-pre-wrap">What changes?</div></div>
+              <div data-turn-response="analysis"><div data-response-body>Intermediate</div></div>
+              <div data-turn-response="answer"><div data-final-response>
+                <h4>ChatGPT said:</h4>
+                <div data-response-body style="display:contents">
+                  <div data-dil-response><p>${sample.cards[0].excerpt}</p><div hidden>Hidden</div></div>
+                </div>
+              </div></div>
+              <div inert><div data-user-message-bubble="true">Old branch</div></div>
+            </div>
+            <form><div data-user-message-bubble="true">Unsent</div></form>
+            <aside><div data-user-message-bubble="true">Sidebar</div></aside>
           `
               : `
           <aside><div data-message-author-role="user">Sidebar</div></aside>
