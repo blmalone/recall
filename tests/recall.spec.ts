@@ -232,6 +232,10 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(calls[3]).not.toContain(source);
     await nav("Library");
     await page.locator("summary").click();
+    await expect(
+      page.getByRole("button", { name: "Memory palace Coming soon" }),
+    ).toBeDisabled();
+    await fits();
     page.once("dialog", (d) => d.accept());
     await click("Delete source text");
     await expect(

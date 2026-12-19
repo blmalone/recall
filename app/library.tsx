@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Landmark,
   ChevronDown,
   Search,
   RotateCw,
@@ -212,6 +213,13 @@ export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
               <Trash2 />
               {draft ? "Discard" : "Delete"}
             </button>
+            {!draft && (
+              <button type="button" className="palace" disabled>
+                <Landmark aria-hidden="true" />
+                Memory palace
+                <span>Coming soon</span>
+              </button>
+            )}
           </div>
         </>
       )}
