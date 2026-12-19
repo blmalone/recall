@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
+import { randomBytes } from "node:crypto";
+
+test("production rejects local mode, missing sessions, unverified and non-owner accounts", async () => {
+  Object.assign(process.env, {
+    NODE_ENV: "production",
+    APP_URL: "https://example.org",
+    ALLOWED_EMAIL: "learner@example.org",
+    GOOGLE_CLIENT_ID: "fixture",
+    GOOGLE_CLIENT_SECRET: "fixture",
+    DATABASE_URL: "unused",
+    SESSION_SECRET: randomBytes(32).toString("hex"),
+    RECALL_LOCAL: "true",
+  });
+  delete process.env.GOOGLE_SUB;
+  const auth = await import("../lib/auth");
+  const req = (token = "", host = "example.org") =>
+    new NextRequest("https://example.org/", {
+      headers: { host, cookie: auth.cookie + "=" + token },
+    });
+  assert.equal(auth.local, false);
+  assert.equal(auth.permitted("learner@example.org", false), false);
+  assert.equal(auth.permitted("other@example.org", true), false);
+  assert.equal(auth.permitted("learner@example.org", true, "example.org"), true);
+  assert.equal(await auth.identity(req()), undefined);
+  const token = await auth.sign("learner@example.org", "student");
+  assert.equal(
+    await auth.identity(req(token, "unexpected.example.org")),
+    undefined,
+  );
+  assert.equal((await auth.identity(req(token)))?.owner, "student");
+  assert.equal(
+    await auth.identity(req(await auth.sign("other@example.org", "other"))),
+    undefined,
+  );
+});

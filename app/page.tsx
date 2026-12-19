@@ -1,0 +1,213 @@
+"use client";
+import { useState, useEffect, useRef, useCallback } from "react";
+import {
+  BookOpen,
+  ChartNoAxesColumn,
+  Settings,
+  Sun,
+  Plus,
+  LoaderCircle,
+  X,
+  ArrowRight,
+} from "lucide-react";
+import { day, type Snapshot, type Action } from "../lib/model";
+import { request, go } from "./client";
+import { Today, Progress } from "./overview";
+import { Review } from "./review";
+import { Import } from "./import";
+import { Library } from "./library";
+import { Preferences } from "./preferences";
+
+function Brand() {
+  return (
+    <a className="brand" href="#today">
+      <span />
+      Recall
+    </a>
+  );
+}
+const nav = [
+  ["today", "Today", Sun],
+  ["library", "Library", BookOpen],
+  ["progress", "Progress", ChartNoAxesColumn],
+  ["import", "Import", Plus],
+  ["settings", "Settings", Settings],
+] as const;
+export default function Home() {
+  const [page, setPage] = useState("today"),
+    [data, setData] = useState<Snapshot>(),
+    [message, notify] = useState(""),
+    [auth, setAuth] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const snapshot = useRef<Snapshot | undefined>(undefined),
+    waiting = useRef(false);
+  const update = useCallback((s: Snapshot) => {
+    setData(s);
+    snapshot.current = s;
+    document.documentElement.dataset.theme = s.settings.theme;
+  }, []);
+  useEffect(() => {
+    function navigate() {
+      setPage(location.hash.slice(1) || "today");
+      window.scrollTo(0, 0);
+      notify("");
+    }
+    navigate();
+    async function refresh() {
+      if (waiting.current || document.hidden) return;
+      const last = snapshot.current;
+      try {
+        const res = await request();
+        if (waiting.current || snapshot.current !== last) return;
+        if ("configured" in res) {
+          setAuth(res.configured);
+          setData(undefined);
+          snapshot.current = undefined;
+        } else if (!last || last.revision === res.revision) update(res);
+        else notify("Changes saved elsewhere. Reload to continue.");
+      } catch {
+        notify("Unable to reach Recall. Check your connection and reload.");
+      }
+    }
+    refresh();
+    const timer = setInterval(() => {
+      const last = snapshot.current;
+      if (!last || document.hidden) return;
+      const now = new Date();
+      const zone = last.settings.zone;
+      const due = last.cards.some(
+        (c) =>
+          c.status === "active" &&
+          c.memory.reps &&
+          new Date(c.memory.dueAt) <= now &&
+          new Date(c.memory.dueAt) > new Date(last.now),
+      );
+      if (due || day(now, zone) !== day(last.now, zone)) refresh();
+    }, 30000);
+    window.addEventListener("hashchange", navigate);
+    document.addEventListener("visibilitychange", refresh);
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("hashchange", navigate);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [update]);
+  async function run(action: Action) {
+    if (waiting.current) return;
+    waiting.current = true;
+    setBusy(true);
+    notify("");
+    try {
+      const result = await request(action, snapshot.current?.revision);
+      if (result.cleared) {
+        location.replace("/");
+        return;
+      }
+      if (result.revision) {
+        update(result);
+        return result as Snapshot;
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Unable to save. Please retry.");
+    } finally {
+      waiting.current = false;
+      setBusy(false);
+    }
+  }
+  if (!data)
+    return (
+      <main className="welcome">
+        <Brand />
+        {message ? (
+          <>
+            <p>{message}</p>
+            <button type="button" onClick={() => location.reload()}>
+              Reload
+            </button>
+          </>
+        ) : auth === undefined ? (
+          <LoaderCircle className="spin" />
+        ) : (
+          <div className="hero">
+            <h1>Welcome back</h1>
+            {auth ? (
+              <>
+                {location.search.includes("denied") && (
+                  <p>Sign-in failed or this account does not have access.</p>
+                )}
+                <a className="primary" href="/auth/login">
+                  Continue with Google <ArrowRight />
+                </a>
+              </>
+            ) : (
+              <p>This private instance needs configuration before sign-in.</p>
+            )}
+          </div>
+        )}
+      </main>
+    );
+  const props = { data, run };
+  const [view, filter] = page.split("/");
+  return (
+    <>
+      {view !== "review" && (
+        <header>
+          <div className="bar">
+            <Brand />
+            <nav>
+              {nav.map(([id, label, Icon]) => (
+                <a
+                  key={id}
+                  aria-label={label}
+                  aria-current={view === id ? "page" : undefined}
+                  href={"#" + id}
+                  className={"nav-" + id}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                  {id === "import" &&
+                    data.cards.some((c) => c.status === "draft") && <i />}
+                </a>
+              ))}
+            </nav>
+          </div>
+        </header>
+      )}
+      {message && (
+        <aside role="alert">
+          {message}
+          <button type="button" aria-label="Dismiss" onClick={() => notify("")}>
+            <X />
+          </button>
+        </aside>
+      )}
+      {busy && (
+        <div role="status" className="loading">
+          <LoaderCircle className="spin" />
+          Working…
+        </div>
+      )}
+      <main
+        key={view}
+        className={view === "review" ? "focus" : ""}
+        aria-busy={busy}
+      >
+        {view === "review" ? (
+          <Review {...props} busy={busy} />
+        ) : view === "library" ? (
+          <Library {...props} filter={filter} />
+        ) : view === "progress" ? (
+          <Progress data={data} />
+        ) : view === "import" ? (
+          <Import {...props} />
+        ) : view === "settings" ? (
+          <Preferences {...props} />
+        ) : (
+          <Today data={data} start={() => go("review")} />
+        )}
+      </main>
+    </>
+  );
+}

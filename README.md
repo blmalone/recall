@@ -1,0 +1,146 @@
+# Recall
+
+A private, single-user spaced repetition app for the ideas you want to explain again six months from now.
+
+Bring in a conversation or a passage, choose which questions deserve a place in your library, then work through a short daily review. Recall runs on your own infrastructure. **No OpenAI API key is required** to import, edit or study a set of questions.
+
+![The daily review and weekly study history, using synthetic data](docs/today.png)
+
+[Run locally](#run-locally) · [Generate cards in ChatGPT](docs/prompt.txt) · [Example deck](docs/cards.json) · [Deploy your own](#deploy-your-own) · [Phone layout](docs/iphone.png)
+
+## A first session
+
+1. Open **Import → JSON cards** and copy the prompt. Paste it into an existing ChatGPT conversation. Copy the resulting JSON back into Recall, or try the [synthetic example](docs/cards.json).
+2. Inspect each answer, the required points and the source excerpt. Edit, discard or approve. Only approved questions enter the review queue.
+3. On **Today**, start your review. Try to explain the answer before revealing it. Use **Again** for a miss, **Hard** for a correct answer with effort, **Good** for a comfortable answer or **Easy** for immediate recall.
+4. **Library** searches questions, answers, key points, tags and excerpts. Filter by source, topic or type. Suspending a question preserves its schedule. **Progress** shows activity, repeat-review accuracy, estimated retention, workload and topics.
+
+| Key | Action |
+| --- | --- |
+| Space | Show answer |
+| 1 / 2 / 3 / 4 | Again / Hard / Good / Easy |
+| Z | Undo the last rating in this session, including from the summary |
+| Esc | Leave the session. Saved answers stay saved |
+
+### On iPhone
+
+Open the HTTPS site in Safari, use Share → Add to Home Screen, then open Recall from its icon. The installed app needs a network connection. For a private chat, copy the relevant passage or use the JSON prompt above. **Paste from clipboard** only reads when tapped.
+
+For a shortcut, create an [Apple Shortcut that receives text from the share sheet](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios). Use *Copy to Clipboard* on Shortcut Input, then *Open URLs* with `https://your-host.example/#import`. From apps offering Share on selected text, run the shortcut and tap Paste. The text stays out of the URL. If an app offers only a link, copy the text instead.
+
+### Choosing an import path
+
+| Input | What happens |
+| --- | --- |
+| JSON cards | Paste or choose a file. The browser and server validate it. No OpenAI API call. |
+| Text | Paste private chat excerpts, notes or article text. Generation requires the optional key. |
+| ChatGPT export | [Request your export](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data), unzip it, and choose `conversations.json`. The browser reads the active branch of visible user and assistant text. Select specific conversations before generation. Only selections are transmitted, one at a time. |
+| Shared link | Best effort for an **already public** ChatGPT share URL. Recall requests the public HTML without cookies, redirects or script execution. If messages are unavailable, paste text. [Anyone with a personal share link may be able to read it](https://help.openai.com/en/articles/7925741-sharing-conversations-and-scheduled-tasks-in-chatgpt). |
+
+The [OpenAI Conversations API](https://developers.openai.com/api/docs/guides/conversation-state) manages API conversations. Recall has no ChatGPT history permissions. A [custom ChatGPT integration](https://developers.openai.com/api/docs/guides/custom-mcp-server) could offer a send-to-Recall action with separate authentication. This version avoids another public endpoint and works with copy and paste.
+
+Imports of text are limited to 90,000 characters per selection. Files are parsed in browser memory, so large archives may need a desktop. Other export shapes, attachments and private chat URLs are unsupported. Duplicate checks compare normalized text and question wording. Rephrased duplicates may still need manual review.
+
+## Run locally
+
+Use Node.js **24.x**, npm, PostgreSQL (tested on 18), and an empty database on a development cluster where you can create roles. No cloud account is necessary. A PostgreSQL role is a database login with specific permissions.
+
+```sh
+git clone https://github.com/blmalone/recall.git
+cd recall
+npm ci
+cp .env.example .env.local
+createdb recall
+psql -v ON_ERROR_STOP=1 -d recall -f migrations/001_recall.sql
+psql -d recall -c '\password recall_app'
+```
+
+Choose a random password at the prompt. Set `DATABASE_URL` in `.env.local` to the connection URL for **recall_app**. URL-encode special characters. Adjust the port for your installation. Leave the Google and OpenAI fields empty to start.
+
+```sh
+npm run seed     # optional, refuses to overwrite an existing library
+npm run dev
+```
+
+Visit [127.0.0.1:3127](http://127.0.0.1:3127). The development server binds only to that address. The seed contains 20 synthetic questions and a fictional review history across formal verification, Ethereum, reinforcement learning, philosophy and economics. Use a dedicated development database. Never expose the development server through a tunnel or reverse proxy.
+
+## Deploy your own
+
+Fork the repository and use a dedicated database and deployment project. No part of the application depends on the original author's website or accounts.
+
+1. **PostgreSQL.** Create a dedicated Supabase Free project or use your own PostgreSQL host. Run [001_recall.sql](migrations/001_recall.sql) once as an administrator in the SQL editor or with psql. Set a strong password for `recall_app` with the psql command above over an administrator connection. The migration creates the role once per cluster. Keep the `recall` schema out of exposed Data API schemas.
+2. **Connection.** For Vercel, copy the transaction pooler connection from Supabase's Connect dialog. Use [the custom role username](https://supabase.com/kb/troubleshooting/tenant-or-user-not-found) `recall_app.PROJECT_REF` and its password with the exact host from the dashboard. For example, `postgresql://recall_app.PROJECT_REF:PASSWORD@POOLER_HOST:6543/postgres?sslmode=verify-full`. Use a trusted certificate chain. The runtime refuses the administrator role.
+3. **Google.** Create a web OAuth client in a dedicated Google Cloud project. Request only email and OpenID. If the consent screen is in testing, add your own address as a test user. Register the exact redirect URI `https://your-host.example/auth/callback`. Set the single verified address in `ALLOWED_EMAIL`. Optionally pin the account's stable Google identifier with `GOOGLE_SUB`. This is required for a [non-Gmail address outside Google Workspace](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+4. **Hosting.** For personal use, select a Vercel Hobby workspace and import your GitHub fork as a new Next.js project. Use Node 24 and the default build command. Add secrets to **Production only**. Keep preview environments separate from production data and review outside contributions before deploying. Select `main` as the production branch under project settings. [Vercel's Git integration](https://vercel.com/docs/git) redeploys when that branch changes.
+5. **Domain.** Add only the intended hostname to this project. Follow the dashboard's verification and DNS instructions for that hostname. Set `APP_URL` to its final HTTPS origin without a trailing slash. Update the Google callback to match and redeploy after environment changes.
+6. **Verify.** In a private window, `/api/recall` should return HTTP 401. Confirm an unrelated Google account cannot open the collection. Sign in with the owner account, import the example deck, approve one card, rate it and reload. Export the result and inspect the saved schedule. Test real AI generation with a synthetic passage before using sensitive data.
+
+For a standalone Node server, run `npm ci`, `npm run build`, then `npm start` behind HTTPS with the original host header preserved. Production always requires login, including when the local development flag is accidentally enabled.
+
+### Environment
+
+All values are server-side. Copy [.env.example](.env.example) for development. Keep real values out of source control and CI logs.
+
+| Name | Purpose |
+| --- | --- |
+| `APP_URL` | Exact trusted origin including scheme and port if applicable |
+| `RECALL_LOCAL` | Set to `false` in production. Local bypass also requires Next development mode and a loopback hostname |
+| `DATABASE_URL` | Restricted PostgreSQL login. Use TLS for remote connections |
+| `ALLOWED_EMAIL` | The single Google account authorized to sign in |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Web application credentials |
+| `GOOGLE_SUB` | Optional additional account ID check as described above |
+| `SESSION_SECRET` | Generate with `openssl rand -hex 32`. Rotate to invalidate all sessions |
+| `OPENAI_API_KEY` | Optional. Leave blank to disable paid generation and regeneration |
+| `OPENAI_MODEL` | Defaults to `gpt-5.4-mini`. Requires Responses API and Structured Outputs support |
+
+Hosting and database plans have usage limits. Check eligibility and quotas before deploying. API generation incurs provider charges. Keep the key unset for the no-API workflow. There are no scheduled workers, vector database or background model calls.
+
+## Card format
+
+Use [this reusable prompt](docs/prompt.txt) or produce JSON with another tool. A deck has a `title` (1–140 characters) and `cards` (1–100 objects). All fields are required and extra fields are rejected. See the [validator](lib/model.ts) and [valid example](docs/cards.json).
+
+| Card field | Meaning |
+| --- | --- |
+| `question` | Standalone question, up to 800 characters |
+| `answer` | Explanatory model answer, up to 2,400 characters |
+| `keyPoints` | 1–8 strings, each up to 400 characters |
+| `type` | Exactly `Recall`, `Reasoning`, `Application` or `Connections` |
+| `tags` | 1–6 strings, each up to 48 characters |
+| `excerpt` | Source quotation up to 600 characters. Use an empty string to omit it |
+| `warning` | Claim or assumption to verify, up to 500 characters. Use an empty string if none |
+
+## Architecture and privacy
+
+- **Client.** Next.js App Router, TypeScript, React and Tailwind CSS. The installable web app uses locally served fonts and original artwork. The service worker keeps study data out of offline caches. Answer first, reveal, then rate. The browser never supplies its own schedule.
+- **Authentication.** The server validates Google's signed identity response, the verified email and the login request's state. A signed, HTTP-only cookie lasts 14 days. API mutations check the request origin and the library revision so a stale tab cannot overwrite a newer change.
+- **Storage.** PostgreSQL stores per-owner settings, source metadata and cards in a JSON document. Original text and ordered review events live separately. Every transaction uses the signed-in owner's ID. [Row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security) restricts the rows visible to the application role. This trusts the server to set the owner, so protect the database login. The app reads the current library and compact history into memory, a deliberate tradeoff for small personal collections.
+- **Generation.** The server sends selected text and up to six relevant studied questions and their tags to OpenAI. Word overlap ranks concepts locally. [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) constrain the shape. The prompt treats input as untrusted, limits ordinary output to eight questions, permits zero and favors reasoning, transfer and connections. Unsupported quotations are removed and flagged. Review facts yourself. Regeneration uses a retained original or excerpt and sibling questions. Requests use `store: false`, which does not guarantee zero provider retention.
+- **Scheduling.** [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) runs FSRS-7 with a 90% target. Each session starts with all currently due reviews followed by up to five new questions per local day. Later arrivals appear on Today. The time estimate uses 25 seconds for a repeat and 40 seconds for a new question. Each rating records the algorithm's review log and complete before/after state in one transaction. Undo restores that state and removes the event. Historical accuracy excludes first encounters. Estimated retention averages predicted recall probability over active studied questions.
+- **Data control.** Full original text is opt-in. Deleting the source removes the title, excerpts and saved original, retaining the duplicate fingerprint and generated material. Check generated answers for sensitive wording too. Deleting a question deletes its history. Deleting the final question from a source also removes the source. Settings → Export all data downloads `recall-v1` JSON including settings, drafts, sources, retained originals, schedules and full history. This archive is separate from the card import format. Keep private backups outside the checkout. Settings → Delete all data clears the collection. Provider backups and external copies have independent retention.
+
+## Development and testing
+
+```sh
+npm run lint
+npm run check
+npm test
+npm run build
+```
+
+For browser tests, use a disposable local database named **recall_test**. Tests clear its local development collection. On a separate PostgreSQL cluster, apply the full migration. On a cluster where the role already exists, skip only the role creation statement.
+
+```sh
+createdb recall_test
+sed '/^create role recall_app/d' migrations/001_recall.sql | psql -v ON_ERROR_STOP=1 -d recall_test
+npx playwright install chromium
+# Stop npm run dev before using the same Next.js build directory.
+TEST_DATABASE_URL='postgresql://recall_app:REPLACE_ME@127.0.0.1:5432/recall_test' npm run test:e2e
+```
+
+GitHub Actions runs lint, type checks, tests, a disposable PostgreSQL instance, browser tests and a production build on pull requests and pushes to main. The browser suite uses a local synthetic OpenAI response through the real SDK. It checks selection privacy, generation, regeneration, editing, approval, review, undo, persistence, export, deletion and duplicate handling. It does not assess live model quality or Google consent.
+
+All sample data is synthetic. Please use invented examples in issues and pull requests. Keep personal exports, credentials and screenshots of real study material outside the repository.
+
+## License
+
+[MIT](LICENSE). The original artwork can be regenerated with `npm run art`. Bundled Inter and Source Serif 4 fonts retain their upstream licenses.

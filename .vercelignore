@@ -1,0 +1,10 @@
+.local
+.env*
+test-results
+playwright-report
+.git
+*.tsbuildinfo
+*.dump
+*.bak
+conversations*.json
+*.zip

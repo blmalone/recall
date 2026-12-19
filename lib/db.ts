@@ -1,0 +1,50 @@
+import postgres from "postgres";
+import { empty, type Collection, type RecordEntry, type Event } from "./model";
+
+let pool: ReturnType<typeof postgres> | undefined;
+export async function transaction<T>(
+  owner: string,
+  work: (sql: postgres.TransactionSql) => Promise<T>,
+) {
+  if (!process.env.DATABASE_URL) throw Error("Missing database URL");
+  pool ??= postgres(process.env.DATABASE_URL, {
+    prepare: false,
+    max: 3,
+    idle_timeout: 10,
+    connect_timeout: 10,
+  });
+  return (await pool.begin(async (sql) => {
+    const [role] =
+      await sql`select current_user as name,set_config('recall.owner',${owner},true)`;
+    if (role.name !== "recall_app")
+      throw Error("Use the restricted recall_app role");
+    return work(sql);
+  })) as T;
+}
+export async function load(
+  sql: postgres.TransactionSql,
+  zone: string,
+  lock = false,
+) {
+  await sql`insert into recall.collections(data) values (${JSON.stringify(empty(zone))}::text::jsonb) on conflict do nothing`;
+  const [row] =
+    await sql`select data,revision from recall.collections ${lock ? sql`for update` : sql``}`;
+  const events =
+    await sql`select event - 'before' - 'after' - 'log' as entry from recall.reviews order by seq`;
+  return {
+    data: row.data as Collection,
+    revision: row.revision as string,
+    history: events.map((e) => e.entry as Event),
+  };
+}
+export async function save(sql: postgres.TransactionSql, data: Collection) {
+  const [row] =
+    await sql`update recall.collections set data=${JSON.stringify(data)}::text::jsonb, revision=gen_random_uuid() returning revision`;
+  return row.revision as string;
+}
+export async function append(sql: postgres.TransactionSql, e: RecordEntry) {
+  await sql`insert into recall.reviews(card_id,event) values (${e.card},${JSON.stringify(e)}::text::jsonb)`;
+}
+export async function close() {
+  await pool?.end();
+}
