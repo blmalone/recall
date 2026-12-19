@@ -14,8 +14,10 @@ export async function request(
     cache: "no-store",
     signal,
     headers: {
-      "Content-Type": "application/json",
-      "If-Match": revision || "",
+      ...(action && {
+        "Content-Type": "application/json",
+        "X-Recall-Revision": revision || "",
+      }),
       "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
     body: action && JSON.stringify(action),

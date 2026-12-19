@@ -69,7 +69,7 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
     );
   const a = parsed.data;
   const check = (rev: string) => {
-    if (req.headers.get("if-match") !== rev)
+    if (req.headers.get("x-recall-revision") !== rev)
       throw new Problem(
         "Your library changed in another tab. Reload before continuing.",
       );

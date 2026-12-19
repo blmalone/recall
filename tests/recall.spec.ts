@@ -94,7 +94,10 @@ test("private selection, structured generation, approval, scheduling, export and
       await (await request.get("/api/recall")).json();
     const initial = await snapshot();
     expect(initial.local).toBe(true);
-    const headers = { Origin: baseURL || "", "If-Match": initial.revision };
+    const headers = {
+      Origin: baseURL || "",
+      "X-Recall-Revision": initial.revision,
+    };
     expect(
       (
         await request.post("/api/recall", {
@@ -105,7 +108,12 @@ test("private selection, structured generation, approval, scheduling, export and
     ).toBe(403);
     await request.post("/api/recall", { headers, data: { op: "clear" } });
     await page.setViewportSize({ width: 390, height: 844 });
+    // A platform can reject even an empty If-Match header with HTTP 412.
+    const firstRead = page.waitForRequest("**/api/recall");
     await page.goto("/#import");
+    const readHeaders = (await firstRead).headers();
+    expect(readHeaders).not.toHaveProperty("if-match");
+    expect(readHeaders).not.toHaveProperty("x-recall-revision");
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).click();
     const nav = (name: string) =>
