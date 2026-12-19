@@ -402,7 +402,11 @@ test("private selection, structured generation, approval, scheduling, export and
     await dialog.getByText("Resources are limited.").click();
     await dialog.getByRole("button", { name: "Keep going" }).click();
     await expect(dialog.getByText("Question 1 of 2")).toBeVisible();
-    const extra = JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
+    const latestPair = JSON.parse(calls.at(-1) ?? "");
+    expect(latestPair.instructions).not.toEqual(
+      JSON.parse(calls.at(-2) ?? "").instructions,
+    );
+    const extra = JSON.parse(latestPair.input);
     expect(extra.recent).toHaveLength(2);
     expect(extra.missed).toEqual(["Scarcity"]);
     await fits();

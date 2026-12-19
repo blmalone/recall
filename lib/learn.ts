@@ -167,11 +167,25 @@ export const practice = Effect.fnUntraced(function* (
       );
     material = cards.map(({ question, answer }) => ({ question, answer }));
   }
+  // Pick different reasoning tasks so a new pair changes more than the example.
+  const tasks = [
+    "First, give a specific flawed argument and ask why it fails. Second, change one assumption in a real decision and ask how the outcome changes.",
+    "First, present two competing explanations and ask what evidence distinguishes them. Second, give an apparent paradox and ask how to resolve it.",
+    "First, ask for a counterexample to an overgeneralization. Second, compare two policies under a concrete constraint and ask which one works better and why.",
+    "First, ask which hidden assumption is necessary to reach a conclusion. Second, give a failure in a new domain and ask which intervention addresses the underlying cause.",
+  ];
+  const task =
+    tasks[
+      recent.length < tasks.length * 2
+        ? Math.floor(recent.length / 2)
+        : Math.floor(Math.random() * tasks.length)
+    ];
   const result = yield* ask(
     z.object({ questions: z.array(check) }),
     "more_practice",
     tutor +
-      " Generate exactly two new multiple-choice questions about the underlying ideas in the study material. Choose two different tasks from diagnosing a misconception, predicting a consequence, giving a counterexample, comparing two decisions, explaining an apparent contradiction or testing an assumption. Exclude the reasoning tasks used in the previous pair and choose new domains. Use concrete details and concise wording. Each question must require a different reasoning step. Never reuse examples from the material or recent prompts, even with names or numbers changed. Revisit missed ideas from a fresh angle. When recent prompts cover these skills already, progress to a boundary case or a closely related idea that can be inferred from the material.",
+      " Write exactly two new questions. Use the study material to identify the principle. Go beyond it. Never use its examples or those in recent questions. Revisit missed ideas from a fresh angle. Do not ask for definitions or simple identification. Follow these two tasks in order. " +
+      task,
     { material, recent, missed },
     1800,
   );
