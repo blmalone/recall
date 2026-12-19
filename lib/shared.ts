@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Parser } from "htmlparser2";
 import { Problem } from "./model";
 export function shareURL(input: string) {
@@ -65,32 +66,38 @@ export function readHTML(html: string) {
     title: title.replace(/^ChatGPT\s*[-–—]\s*/, "").slice(0, 140),
   };
 }
-export async function fetchShare(input: string) {
-  const url = shareURL(input);
-  try {
-    const response = await fetch(url, {
-      redirect: "error",
-      signal: AbortSignal.timeout(10000),
-      cache: "no-store",
-    });
-    if (!response.ok || !response.body) throw Error();
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 4000000) {
-        await reader.cancel();
-        throw Error();
-      }
-      chunks.push(value);
-    }
-    return readHTML(Buffer.concat(chunks).toString());
-  } catch {
-    throw new Problem(
+export function fetchShare(input: string) {
+  const unavailable = () =>
+    new Problem(
       "ChatGPT didn’t return a readable public conversation. Copy and paste the text instead.",
     );
-  }
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const url = shareURL(input);
+      const response = await fetch(url, {
+        redirect: "error",
+        signal,
+        cache: "no-store",
+      });
+      if (!response.ok || !response.body) throw Error();
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > 4000000) {
+          await reader.cancel();
+          throw Error();
+        }
+        chunks.push(value);
+      }
+      return readHTML(Buffer.concat(chunks).toString());
+    },
+    catch: (error) => (error instanceof Problem ? error : unavailable()),
+  }).pipe(
+    Effect.timeout("10 seconds"),
+    Effect.catchTag("TimeoutError", () => Effect.fail(unavailable())),
+  );
 }

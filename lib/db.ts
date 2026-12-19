@@ -1,25 +1,41 @@
+import { Data, Effect } from "effect";
 import postgres from "postgres";
-import { empty, type Collection, type RecordEntry, type Event } from "./model";
+import {
+  empty,
+  Problem,
+  type Collection,
+  type RecordEntry,
+  type Event,
+} from "./model";
 
 let pool: ReturnType<typeof postgres> | undefined;
-export async function transaction<T>(
+export class DatabaseError extends Data.TaggedError("DatabaseError") {}
+
+// Keep one native transaction callback. A rejected callback makes Postgres.js
+// roll back before we translate the failure into an Effect error.
+export function transaction<T>(
   owner: string,
   work: (sql: postgres.TransactionSql) => Promise<T>,
 ) {
-  if (!process.env.DATABASE_URL) throw Error("Missing database URL");
-  pool ??= postgres(process.env.DATABASE_URL, {
-    prepare: false,
-    max: 3,
-    idle_timeout: 10,
-    connect_timeout: 10,
+  return Effect.tryPromise({
+    try: async () => {
+      if (!process.env.DATABASE_URL) throw Error("Missing database URL");
+      pool ??= postgres(process.env.DATABASE_URL, {
+        prepare: false,
+        max: 3,
+        idle_timeout: 10,
+        connect_timeout: 10,
+      });
+      return (await pool.begin(async (sql) => {
+        const [role] =
+          await sql`select current_user as name,set_config('recall.owner',${owner},true)`;
+        if (role.name !== "recall_app")
+          throw Error("Use the restricted recall_app role");
+        return work(sql);
+      })) as T;
+    },
+    catch: (error) => (error instanceof Problem ? error : new DatabaseError()),
   });
-  return (await pool.begin(async (sql) => {
-    const [role] =
-      await sql`select current_user as name,set_config('recall.owner',${owner},true)`;
-    if (role.name !== "recall_app")
-      throw Error("Use the restricted recall_app role");
-    return work(sql);
-  })) as T;
 }
 export async function load(
   sql: postgres.TransactionSql,

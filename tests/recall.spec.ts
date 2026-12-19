@@ -115,7 +115,17 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(calls[0]).not.toContain("UNSELECTED");
     expect(JSON.parse(calls[0]).store).toBe(false);
     expect(JSON.parse(calls[0]).text.format.strict).toBe(true);
-    expect((await snapshot()).cards[0].status).toBe("draft");
+    const draft = await snapshot();
+    expect(draft.cards[0].status).toBe("draft");
+    // A stale tab must fail before calling the provider or changing a card.
+    const stale = await request.post("/api/recall", {
+      headers,
+      data: { op: "regenerate", id: draft.cards[0].id },
+    });
+    expect(stale.status()).toBe(400);
+    expect((await stale.json()).error).toContain("another tab");
+    expect((await snapshot()).revision).toBe(draft.revision);
+    expect(calls).toHaveLength(1);
     await fits();
     await click("Regenerate");
     await expect(

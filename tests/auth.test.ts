@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
@@ -20,19 +21,23 @@ test("production rejects local mode, missing sessions, unverified and non-owner 
     new NextRequest("https://example.org/", {
       headers: { host, cookie: auth.cookie + "=" + token },
     });
+  const identity = (request: NextRequest) =>
+    Effect.runPromise(auth.identity(request));
+  const sign = (email: string, sub: string) =>
+    Effect.runPromise(auth.sign(email, sub));
   assert.equal(auth.local, false);
   assert.equal(auth.permitted("learner@example.org", false), false);
   assert.equal(auth.permitted("other@example.org", true), false);
-  assert.equal(auth.permitted("learner@example.org", true, "example.org"), true);
-  assert.equal(await auth.identity(req()), undefined);
-  const token = await auth.sign("learner@example.org", "student");
   assert.equal(
-    await auth.identity(req(token, "unexpected.example.org")),
-    undefined,
+    auth.permitted("learner@example.org", true, "example.org"),
+    true,
   );
-  assert.equal((await auth.identity(req(token)))?.owner, "student");
+  assert.equal(await identity(req()), undefined);
+  const token = await sign("learner@example.org", "student");
+  assert.equal(await identity(req(token, "unexpected.example.org")), undefined);
+  assert.equal((await identity(req(token)))?.owner, "student");
   assert.equal(
-    await auth.identity(req(await auth.sign("other@example.org", "other"))),
+    await identity(req(await sign("other@example.org", "other"))),
     undefined,
   );
 });

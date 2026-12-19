@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { SignJWT, jwtVerify } from "jose";
 import type { NextRequest } from "next/server";
 export const origin = process.env.APP_URL || "http://127.0.0.1:3127";
@@ -40,35 +41,36 @@ export function permitted(
   );
 }
 export function sign(email: string, sub: string) {
-  return new SignJWT({ email })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(sub)
-    .setIssuer(origin)
-    .setIssuedAt()
-    .setExpirationTime("14d")
-    .sign(secret);
+  return Effect.tryPromise(() =>
+    new SignJWT({ email })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(sub)
+      .setIssuer(origin)
+      .setIssuedAt()
+      .setExpirationTime("14d")
+      .sign(secret),
+  );
 }
 export function validHost(req: NextRequest) {
   return req.headers.get("host") === new URL(origin).host;
 }
-export async function identity(req: NextRequest) {
+export const identity = Effect.fnUntraced(function* (req: NextRequest) {
   if (!validHost(req)) return;
   if (local) return { owner: "local", email: "demo@example.org" };
   if (!configured()) return;
-  try {
-    const { payload } = await jwtVerify(
-      req.cookies.get(cookie)?.value || "",
-      secret,
-      { issuer: origin, algorithms: ["HS256"] },
-    );
-    if (
-      payload.email === allow &&
-      allow &&
-      payload.sub &&
-      (!process.env.GOOGLE_SUB || process.env.GOOGLE_SUB === payload.sub)
-    )
-      return { owner: payload.sub, email: allow };
-  } catch {
-    return;
-  }
-}
+  const session = yield* Effect.tryPromise(() =>
+    jwtVerify(req.cookies.get(cookie)?.value || "", secret, {
+      issuer: origin,
+      algorithms: ["HS256"],
+    }),
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  if (!session) return;
+  const { payload } = session;
+  if (
+    payload.email === allow &&
+    allow &&
+    payload.sub &&
+    (!process.env.GOOGLE_SUB || process.env.GOOGLE_SUB === payload.sub)
+  )
+    return { owner: payload.sub, email: allow };
+});

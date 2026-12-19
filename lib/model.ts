@@ -121,7 +121,9 @@ export const action = z.discriminatedUnion("op", [
   z.object({ op: z.enum(["clear", "export"]) }),
 ]);
 export type Action = z.infer<typeof action>;
-export class Problem extends Error {}
+export class Problem extends Error {
+  readonly _tag = "Problem";
+}
 export const normalized = (s: string) =>
   s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 const formatters = new Map<string, Intl.DateTimeFormat>();

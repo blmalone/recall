@@ -1,7 +1,13 @@
+import { Effect } from "effect";
 import { transaction, append, save, load, close } from "../lib/db";
 import { rate, scheduler } from "../lib/schedule";
 import { fingerprint } from "../lib/generate";
-import type { Item, Question, RecordEntry } from "../lib/model";
+import {
+  Problem,
+  type Item,
+  type Question,
+  type RecordEntry,
+} from "../lib/model";
 
 // All examples are fictional. Never seed a network database or an existing collection.
 const groups: [string, string, [Question["type"], string, string, string][]][] =
@@ -166,14 +172,14 @@ async function main() {
   )
     throw Error("Local development only.");
   const s = await scheduler(90);
-  await transaction("local", async (sql) => {
+  const seed = transaction("local", async (sql) => {
     const { data, history } = await load(
       sql,
       Intl.DateTimeFormat().resolvedOptions().timeZone,
       true,
     );
     if (data.cards.length || history.length)
-      throw Error("Collection already contains data.");
+      throw new Problem("Collection already contains data.");
     const now = Date.now(),
       past = (days: number) => new Date(now - days * 86400000);
     const events: RecordEntry[] = [];
@@ -219,5 +225,6 @@ async function main() {
       await append(sql, event);
     await save(sql, data);
   });
+  await Effect.runPromise(seed);
 }
 main().finally(close);

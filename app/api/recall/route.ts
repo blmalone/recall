@@ -1,3 +1,4 @@
+import { Effect, Exit, Result } from "effect";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   action,
@@ -5,17 +6,14 @@ import {
   preferences,
   Problem,
   queue,
-  type Action,
   type Item,
-  type Source,
-  type Collection,
   type Question,
 } from "../../../lib/model";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
 import { transaction, append, load, save } from "../../../lib/db";
 import { local, configured, identity, origin } from "../../../lib/auth";
-import { generate, fingerprint, unique } from "../../../lib/generate";
-import { fetchShare } from "../../../lib/shared";
+import { CardGenerator, generate } from "../../../lib/generate";
+import { prepare, regenerate, type Prepared } from "../../../lib/prepare";
 
 export const maxDuration = 120;
 const json = (body: unknown, status = 200) =>
@@ -23,60 +21,20 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
-type Prepared = { source: Source; cards: Question[]; body?: string };
-async function prepare(
-  input: Extract<Action, { op: "generate" | "cards" }>,
-  data: Collection,
-): Promise<Prepared> {
-  const manual = input.op === "cards";
-  const { text, title } = manual
-    ? {
-        text: input.deck.cards.map((c) => c.question).join("\n"),
-        title: input.deck.title,
-      }
-    : input.link
-      ? await fetchShare(input.text)
-      : input;
-  if (text.length > 90000)
-    throw new Problem("Select a shorter section (up to 90,000 characters).");
-  const hash = fingerprint(text);
-  if (data.sources.some((s) => s.hash === hash))
-    throw new Problem(
-      "Already imported. Check your library or pending questions.",
-    );
-  const result = manual ? input.deck : await generate(text, data.cards);
-  const cards = unique(result.cards, data.cards);
-  if (!cards.length)
-    throw new Problem(
-      result.cards.length
-        ? "These questions already exist."
-        : "No lasting concepts found. Try a more substantive selection.",
-    );
-  const source: Source = {
-    id: crypto.randomUUID(),
-    hash,
-    title: title || result.title || "Untitled notes",
-    count: cards.length,
-    created: new Date().toISOString(),
-    stored: !manual && input.store,
-    method: manual ? "cards" : input.link ? "link" : "text",
-  };
-  return { source, cards, body: source.stored ? text : undefined };
-}
-async function handle(req: NextRequest) {
-  const user = await identity(req);
+const handle = Effect.fnUntraced(function* (req: NextRequest) {
+  const user = yield* identity(req);
   if (!user) return json({ configured: configured() }, 401);
   const { owner, email } = user;
   const zone = preferences.shape.zone
     .catch("UTC")
     .parse(req.headers.get("x-time-zone"));
-  const describe = async ({
+  const describe = Effect.fnUntraced(function* ({
     data,
     history,
     revision,
-  }: Awaited<ReturnType<typeof load>>) => {
+  }: Awaited<ReturnType<typeof load>>) {
     const now = new Date();
-    const s = await scheduler(data.settings.retention);
+    const s = yield* Effect.promise(() => scheduler(data.settings.retention));
     return json({
       ...data,
       email,
@@ -87,9 +45,11 @@ async function handle(req: NextRequest) {
       ai: !!process.env.OPENAI_API_KEY,
       ...metrics(s, data, history, now),
     });
-  };
-  if (req.method === "GET")
-    return describe(await transaction(owner, (sql) => load(sql, zone, true)));
+  });
+  if (req.method === "GET") {
+    const snapshot = yield* transaction(owner, (sql) => load(sql, zone, true));
+    return yield* describe(snapshot);
+  }
   if (
     req.headers.get("origin") !== origin ||
     !req.headers.get("content-type")?.startsWith("application/json")
@@ -97,7 +57,10 @@ async function handle(req: NextRequest) {
     return json({ error: "Invalid origin." }, 403);
   if (Number(req.headers.get("content-length")) > 2_000_000)
     return json({ error: "Import a smaller selection." }, 413);
-  const parsed = action.safeParse(await req.json().catch(() => null));
+  const body = yield* Effect.tryPromise(() => req.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  const parsed = action.safeParse(body);
   if (!parsed.success)
     return json(
       { error: "Check your input. " + parsed.error.issues[0].message },
@@ -114,7 +77,7 @@ async function handle(req: NextRequest) {
   let replacement: Question | undefined;
   // Keep network calls outside transactions. Check the revision again before committing.
   if (a.op === "generate" || a.op === "cards" || a.op === "regenerate") {
-    const { data, body } = await transaction(owner, async (sql) => {
+    const { data, body } = yield* transaction(owner, async (sql) => {
       const { data, revision } = await load(sql, zone);
       check(revision);
       const id =
@@ -124,26 +87,12 @@ async function handle(req: NextRequest) {
         : undefined;
       return { data, body };
     });
-    if (a.op === "regenerate") {
-      const target = data.cards.find(
-        (c) => c.id === a.id && c.status === "draft",
-      );
-      if (!target || !(body || target.excerpt))
-        throw new Problem(
-          "Regeneration requires a retained excerpt or original source.",
-        );
-      replacement = unique(
-        (await generate(body || target.excerpt, data.cards, target)).cards,
-        data.cards,
-      )[0];
-      if (!replacement)
-        throw new Problem(
-          "No distinct replacement found. Try editing this question.",
-        );
-    } else if (a.op === "cards" || a.op === "generate")
-      imported = await prepare(a, data);
+    if (a.op === "regenerate")
+      replacement = yield* regenerate(a.id, data, body);
+    else if (a.op === "generate" || a.op === "cards")
+      imported = yield* prepare(a, data);
   }
-  const result = await transaction(owner, async (sql) => {
+  const result = yield* transaction(owner, async (sql) => {
     const { data, revision, history } = await load(sql, zone, true);
     check(revision);
     if (a.op === "export") {
@@ -248,18 +197,21 @@ async function handle(req: NextRequest) {
     await save(sql, data);
     return load(sql, zone);
   });
-  return result instanceof Response ? result : describe(result);
-}
+  return result instanceof Response ? result : yield* describe(result);
+});
+
 export async function GET(req: NextRequest) {
-  try {
-    return await handle(req);
-  } catch (error) {
-    if (error instanceof Problem) return json({ error: error.message }, 400);
-    const code =
-      error instanceof Error && "code" in error
-        ? String(error.code)
-        : "unknown";
-    console.error("Recall request failed", code.slice(0, 12));
+  const exit = await Effect.runPromiseExit(
+    handle(req).pipe(Effect.provideService(CardGenerator, generate)),
+    { signal: req.signal },
+  );
+  if (Exit.isSuccess(exit)) return exit.value;
+  if (req.signal.aborted) return new Response(null, { status: 499 });
+  const failure = Exit.findError(exit);
+  if (Result.isSuccess(failure)) {
+    const error = failure.success;
+    if (error._tag === "Problem") return json({ error: error.message }, 400);
+    console.error("Recall request failed", error._tag);
     return json(
       {
         error:
@@ -268,5 +220,8 @@ export async function GET(req: NextRequest) {
       500,
     );
   }
+  // Never log a raw cause. It may include a conversation or provider response.
+  console.error("Unexpected Recall failure");
+  return json({ error: "Could not complete this request. Try again." }, 500);
 }
 export const POST = GET;

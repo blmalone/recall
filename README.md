@@ -133,6 +133,17 @@ Use [this reusable prompt](docs/prompt.txt) or produce JSON with another tool. A
 - **Scheduling.** [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) runs FSRS-7 with a 90% target. Each session starts with all currently due reviews followed by up to five new questions per local day. Later arrivals appear on Today. The time estimate uses 25 seconds for a repeat and 40 seconds for a new question. Each rating records the algorithm's review log and complete before/after state in one transaction. Undo restores that state and removes the event. Historical accuracy excludes first encounters. Estimated retention averages predicted recall probability over active studied questions.
 - **Data control.** Full original text is opt-in. Deleting the source removes the title, excerpts and saved original, retaining the duplicate fingerprint and generated material. Check generated answers for sensitive wording too. Deleting a question deletes its history. Deleting the final question from a source also removes the source. Settings → Export all data downloads `recall-v1` JSON including settings, drafts, sources, retained originals, schedules and full history. This archive is separate from the card import format. Keep private backups outside the checkout. Settings → Delete all data clears the collection. Provider backups and external copies have independent retention.
 
+### Exploring Effect in Recall
+
+The server uses [Effect 4](https://effect.website/docs/v4/getting-started/creating-effects) to describe work that can fail or be canceled. The React app and Chrome extension use their usual browser APIs. To follow one import through the code, start here.
+
+1. [Prepare an import](lib/prepare.ts). Read `yield*` like `await` inside an Effect generator. A duplicate stops the workflow before any API call. JSON imports skip generation altogether.
+2. [Generate questions](lib/generate.ts). `CardGenerator` describes the operation the import needs. The server supplies the OpenAI implementation. [The tests](tests/effect.test.ts) supply a local function instead. Each OpenAI attempt has a 48-second budget. Effect retries a server error once after 500 ms. The SDK's own retries are disabled. Quota errors, timeouts and rejected input stop immediately.
+3. [Save the result](lib/db.ts). One Effect represents a whole PostgreSQL transaction. The driver rolls back on failure before the application converts it to a safe error. SQL writes are never automatically retried. The library revision is checked both before generation and inside the final write transaction.
+4. [Run the workflow](app/api/recall/route.ts). Next.js passes the request's cancellation signal to `Effect.runPromiseExit`. The route handles the result in one place, keeping raw database and provider errors out of responses. Cancellation can stop pending network calls. It cannot undo a committed transaction or guarantee that a provider has stopped processing a request.
+
+To experiment without credentials or a database, run `node --import tsx --test tests/effect.test.ts` after `npm ci`.
+
 ## Development and testing
 
 ```sh

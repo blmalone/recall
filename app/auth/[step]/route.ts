@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { NextResponse, type NextRequest } from "next/server";
 import { OAuth2Client } from "google-auth-library";
 import {
@@ -37,21 +38,24 @@ export async function GET(
   }
   const q = req.nextUrl.searchParams;
   const code = q.get("code");
+  const denied = () => NextResponse.redirect(origin + "/?denied=1");
   if (
     step === "callback" &&
     code &&
     q.get("state") &&
     q.get("state") === req.cookies.get(stateName)?.value
   ) {
-    try {
-      const { tokens } = await google.getToken(code);
-      if (!tokens.id_token) throw Error();
-      const user = (
-        await google.verifyIdToken({
-          idToken: tokens.id_token,
+    const login = Effect.gen(function* () {
+      const { tokens } = yield* Effect.tryPromise(() => google.getToken(code));
+      const idToken = tokens.id_token;
+      if (!idToken) return denied();
+      const ticket = yield* Effect.tryPromise(() =>
+        google.verifyIdToken({
+          idToken,
           audience: process.env.GOOGLE_CLIENT_ID,
-        })
-      ).getPayload();
+        }),
+      );
+      const user = ticket.getPayload();
       if (
         user?.email &&
         permitted(user.email, user.email_verified, user.hd, user.sub)
@@ -60,16 +64,17 @@ export async function GET(
         response.cookies.delete(stateName);
         response.cookies.set(
           cookie,
-          await sign(user.email.toLowerCase(), user.sub),
+          yield* sign(user.email.toLowerCase(), user.sub),
           { ...cookieOptions, maxAge: 14 * 86400 },
         );
         return response;
       }
-    } catch {
-      /* Never log OAuth codes or provider responses. */
-    }
+      return denied();
+    });
+    // Never log OAuth codes or provider responses.
+    return Effect.runPromise(login.pipe(Effect.orElseSucceed(denied)));
   }
-  return NextResponse.redirect(origin + "/?denied=1");
+  return denied();
 }
 export async function POST(req: NextRequest) {
   if (!validHost(req) || req.headers.get("origin") !== origin)
