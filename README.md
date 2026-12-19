@@ -117,6 +117,7 @@ All values are server-side. Copy [.env.example](.env.example) for development. K
 | `APP_URL` | Exact trusted origin including scheme and port if applicable |
 | `RECALL_LOCAL` | Set to `false` in production. Local bypass also requires Next development mode and a loopback hostname |
 | `DATABASE_URL` | Restricted PostgreSQL login. Use TLS for remote connections |
+| `DATABASE_CA` | For Supabase, paste the [database CA certificate](https://supabase.com/docs/guides/platform/ssl-enforcement) from Database Settings in PEM format. Both multiline values and escaped `\n` line breaks work. Leave empty for servers with a publicly trusted certificate. |
 | `ALLOWED_EMAIL` | The single Google account authorized to sign in |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Web application credentials |
 | `GOOGLE_SUB` | Optional additional account ID check as described above |

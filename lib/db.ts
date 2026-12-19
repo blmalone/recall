@@ -21,6 +21,12 @@ export function transaction<T>(
     try: async () => {
       if (!process.env.DATABASE_URL) throw Error("Missing database URL");
       pool ??= postgres(process.env.DATABASE_URL, {
+        ssl: process.env.DATABASE_CA
+          ? {
+              ca: process.env.DATABASE_CA.replace(/\\n/g, "\n"),
+              rejectUnauthorized: true,
+            }
+          : undefined,
         prepare: false,
         max: 3,
         idle_timeout: 10,

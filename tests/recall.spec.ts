@@ -252,6 +252,7 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(exported.originals).toHaveLength(0);
     expect(exported.cards[0].excerpt).toBe("");
     expect(exported.history[0].after).toEqual(state.cards[0].memory);
+    const callsBeforeJson = calls.length;
     await nav("Import");
     await click("JSON cards");
     for (let i = 0; i < 2; i++) {
@@ -267,7 +268,7 @@ test("private selection, structured generation, approval, scheduling, export and
       ).toBeVisible();
     }
     await expect(page.locator("aside")).toContainText("Already imported");
-    expect(calls.length).toBe(2);
+    expect(calls).toHaveLength(callsBeforeJson);
     await click("Dismiss");
     await page.setViewportSize({ width: 1280, height: 850 });
     await nav("Progress");
