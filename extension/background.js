@@ -1,8 +1,7 @@
 // A short-lived, single-use handoff. Nothing is written to extension storage.
 const destination = "RECALL_ORIGIN";
-const api = globalThis.browser ?? globalThis.chrome;
 const pending = new Map();
-api.runtime.onMessage.addListener((message, sender, respond) => {
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!sender.url || sender.frameId > 0) return false;
   const origin = new URL(sender.url).origin;
   if (message.type === "import" && origin === "https://chatgpt.com") {
@@ -15,7 +14,7 @@ api.runtime.onMessage.addListener((message, sender, respond) => {
     )
       return false;
     const id = crypto.randomUUID();
-    const tab = api.tabs.create({
+    const tab = chrome.tabs.create({
       url: destination + "/#import/extension/" + id,
       active: true,
     });

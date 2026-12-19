@@ -3,7 +3,6 @@
 (() => {
   if (window.top !== window || location.origin !== "https://chatgpt.com")
     return;
-  const api = globalThis.browser ?? globalThis.chrome;
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -119,7 +118,7 @@
       .slice(0, 140);
     button.disabled = true;
     try {
-      const result = await api.runtime.sendMessage({
+      const result = await chrome.runtime.sendMessage({
         type: "import",
         text,
         title: title === "ChatGPT" ? "" : title,
