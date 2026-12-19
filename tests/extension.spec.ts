@@ -125,6 +125,7 @@ for (const layout of ["roles", "transcript", "web"]) {
               ai: true,
               intervals: {},
               history: [],
+              plans: [],
               revision: String(actions.length),
               cards: actions.length ? [card] : [],
               sources: actions.length ? [source] : [],

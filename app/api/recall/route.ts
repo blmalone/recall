@@ -7,9 +7,11 @@ import {
   Problem,
   queue,
   type Item,
+  type Plan,
   type Question,
 } from "../../../lib/model";
 import { quiz } from "../../../lib/quiz";
+import { teach, finishLesson, practice } from "../../../lib/learn";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
 import { transaction, append, load, save } from "../../../lib/db";
 import { local, configured, identity } from "../../../lib/auth";
@@ -74,18 +76,26 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
         "Your library changed in another tab. Reload before continuing.",
       );
   };
-  if (a.op === "choices" || a.op === "assess") {
-    const cards = yield* transaction(owner, async (sql) => {
+  if (a.op === "choices" || a.op === "assess" || a.op === "practice") {
+    const collection = yield* transaction(owner, async (sql) => {
       const { data, revision } = await load(sql, zone);
       check(revision);
-      return data.cards;
+      return data;
     });
-    return json(yield* quiz(a, cards));
+    if (a.op === "practice") return json(yield* practice(a, collection));
+    return json(yield* quiz(a, collection.cards));
   }
   let imported: Prepared | undefined;
   let replacement: Question | undefined;
+  let plan: Plan | undefined;
   // Keep network calls outside transactions. Check the revision again before committing.
-  if (a.op === "generate" || a.op === "cards" || a.op === "regenerate") {
+  if (
+    a.op === "generate" ||
+    a.op === "cards" ||
+    a.op === "regenerate" ||
+    a.op === "plan" ||
+    a.op === "lesson"
+  ) {
     const { data, body } = yield* transaction(owner, async (sql) => {
       const { data, revision } = await load(sql, zone);
       check(revision);
@@ -96,7 +106,8 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
         : undefined;
       return { data, body };
     });
-    if (a.op === "regenerate")
+    if (a.op === "plan" || a.op === "lesson") plan = yield* teach(a, data);
+    else if (a.op === "regenerate")
       replacement = yield* regenerate(a.id, data, body);
     else if (a.op === "generate" || a.op === "cards")
       imported = yield* prepare(a, data);
@@ -126,7 +137,13 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
     }
     const s = await scheduler(data.settings.retention);
     const now = new Date();
-    if (imported) {
+    if (a.op === "finishLesson") imported = finishLesson(data, a);
+    if (plan) {
+      const updated = plan;
+      data.plans = [updated, ...data.plans.filter((p) => p.id !== updated.id)];
+    } else if (a.op === "deletePlan") {
+      data.plans = data.plans.filter((p) => p.id !== a.id);
+    } else if (imported) {
       const { source, cards, body } = imported;
       data.sources.unshift(source);
       if (body)
@@ -136,7 +153,7 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
         data.cards.push({
           ...q,
           id,
-          status: "draft",
+          status: source.method === "lesson" ? "active" : "draft",
           source: source.id,
           added: source.created,
           memory: s.newCard({ now, cardId: id }),
@@ -158,7 +175,7 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
       if (!previous || !c) throw new Problem("No review to undo.");
       revert(c, previous.event, a.id);
       await sql`delete from recall.reviews where seq=${previous.seq}`;
-    } else if ("id" in a) {
+    } else if ("id" in a && a.op !== "finishLesson") {
       const c: Item | undefined = data.cards.find((x) => x.id === a.id);
       if (!c) throw new Problem("Question no longer available.");
       switch (a.op) {

@@ -1,3 +1,4 @@
+import { More } from "./more";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   PenLine,
   LoaderCircle,
 } from "lucide-react";
+import { Choices } from "./choices";
 import type { Choice, Feedback } from "../lib/quiz";
 import type { Item, Snapshot } from "../lib/model";
 import { go, request } from "./client";
@@ -224,6 +226,12 @@ export function Quiz({ data }: { data: Snapshot }) {
             {scores.filter((x) => x === "incorrect").length} missed ·{" "}
             {scores.filter((x) => x === "revealed").length} revealed
           </p>
+          {data.ai && (
+            <More
+              revision={data.revision}
+              from={{ ids: round.map((p) => p.card.id) }}
+            />
+          )}
           <button
             type="button"
             className="primary"
@@ -246,41 +254,21 @@ export function Quiz({ data }: { data: Snapshot }) {
             </span>
             <h1>{prompt.card.question}</h1>
             {prompt.choices ? (
-              <div className="choices-grid">
-                {prompt.choices.map((choice, i) => (
-                  <button
-                    key={choice.text}
-                    type="button"
-                    disabled={!!result}
-                    data-mark={
-                      result &&
-                      (choice.correct
-                        ? "right"
-                        : picked === i
-                          ? "wrong"
-                          : "other")
-                    }
-                    onClick={() => {
-                      pick(i);
-                      setResult({
-                        grade: choice.correct ? "correct" : "incorrect",
-                        feedback: choice.why,
-                      });
-                    }}
-                  >
-                    <b>
-                      {result && choice.correct ? (
-                        <Check aria-label="Correct option" />
-                      ) : picked === i ? (
-                        <X aria-label="Your choice" />
-                      ) : (
-                        "ABCD"[i]
-                      )}
-                    </b>
-                    <span>{choice.text}</span>
-                  </button>
-                ))}
-              </div>
+              <Choices
+                shown={!!result}
+                options={prompt.choices.map((c) => c.text)}
+                correct={prompt.choices.findIndex((c) => c.correct)}
+                picked={picked}
+                onPick={(i) => {
+                  const choice = prompt.choices?.[i];
+                  if (!choice) return;
+                  pick(i);
+                  setResult({
+                    grade: choice.correct ? "correct" : "incorrect",
+                    feedback: choice.why,
+                  });
+                }}
+              />
             ) : !result ? (
               <label>
                 Your answer

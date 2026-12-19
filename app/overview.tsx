@@ -26,7 +26,11 @@ function activity(d: Snapshot) {
   const rows = d.sources.map((s) => ({
     date: s.created,
     title: s.title,
-    sub: "Imported · " + s.count + " question" + (s.count === 1 ? "" : "s"),
+    sub:
+      (s.method === "lesson" ? "Lesson · " : "Imported · ") +
+      s.count +
+      " question" +
+      (s.count === 1 ? "" : "s"),
     href: "#library/" + s.id,
   }));
   const sessions = new Map<string, typeof d.history>();
@@ -61,6 +65,7 @@ export function Today({
   const { due, fresh, all } = queue(d, d.history, new Date(d.now)),
     zone = d.settings.zone;
   const recent = activity(d).slice(0, 4);
+  const nextPlan = d.plans.find((p) => p.completed.length < p.chapters.length);
   const quiz = d.cards.some((c) => c.status === "active") && (
     <a className="quiz-link" href="#quiz">
       <ListChecks /> Quiz me
@@ -145,6 +150,31 @@ export function Today({
           </>
         )}
       </section>
+      {nextPlan ? (
+        <div className="topic-row">
+          <a href={"#learn/" + nextPlan.id}>
+            <BookOpen />
+            <div>
+              <small>
+                Continue learning · Lesson {nextPlan.completed.length + 1} of{" "}
+                {nextPlan.chapters.length}
+              </small>
+              <b>{nextPlan.topic}</b>
+            </div>
+          </a>
+          <a className="link" href="#learn">
+            All topics
+          </a>
+        </div>
+      ) : (
+        (d.ai || d.plans.length > 0) && (
+          <a href="#learn" className="topic-row">
+            <BookOpen />
+            <b>{d.ai ? "Learn a topic" : "Your topics"}</b>
+            <ArrowRight />
+          </a>
+        )
+      )}
       <div className="below">
         <section>
           <div className="row">

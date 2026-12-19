@@ -13,6 +13,7 @@ import {
 import { day, type Snapshot, type Action } from "../lib/model";
 import { request, go } from "./client";
 import { Today, Progress } from "./overview";
+import { Learn } from "./learn";
 import { Quiz } from "./quiz";
 import { Review } from "./review";
 import { ChatImport } from "./chat-import";
@@ -40,7 +41,8 @@ export default function Home() {
     [data, setData] = useState<Snapshot>(),
     [message, notify] = useState(""),
     [auth, setAuth] = useState<boolean>();
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState("");
+  const busy = !!loading;
   const snapshot = useRef<Snapshot | undefined>(undefined),
     waiting = useRef(false);
   const update = useCallback((s: Snapshot) => {
@@ -99,7 +101,13 @@ export default function Home() {
   async function run(action: Action) {
     if (waiting.current) return;
     waiting.current = true;
-    setBusy(true);
+    setLoading(
+      action.op === "plan"
+        ? "Planning lessons…"
+        : action.op === "lesson"
+          ? "Writing lesson…"
+          : "Working…",
+    );
     notify("");
     try {
       const result = await request(action, snapshot.current?.revision);
@@ -115,7 +123,7 @@ export default function Home() {
       notify(e instanceof Error ? e.message : "Unable to save. Please retry.");
     } finally {
       waiting.current = false;
-      setBusy(false);
+      setLoading("");
     }
   }
   if (!data)
@@ -195,11 +203,13 @@ export default function Home() {
       {busy && (
         <div role="status" className="loading">
           <LoaderCircle className="spin" />
-          Working…
+          {loading}
         </div>
       )}
       <main key={view} className={focus ? "focus" : ""} aria-busy={busy}>
-        {view === "quiz" ? (
+        {view === "learn" ? (
+          <Learn key={filter} {...props} id={filter} busy={busy} />
+        ) : view === "quiz" ? (
           <Quiz data={data} />
         ) : view === "review" ? (
           <Review {...props} busy={busy} />

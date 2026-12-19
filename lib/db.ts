@@ -54,7 +54,7 @@ export async function load(
   const events =
     await sql`select event - 'before' - 'after' - 'log' as entry from recall.reviews order by seq`;
   return {
-    data: row.data as Collection,
+    data: { plans: [], ...row.data } as Collection,
     revision: row.revision as string,
     history: events.map((e) => e.entry as Event),
   };

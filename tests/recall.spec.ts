@@ -35,36 +35,89 @@ test("private selection, structured generation, approval, scheduling, export and
         ? "Why can a target distort incentives?"
         : "How do incentives affect behavior?",
     };
+    const check = {
+      question: "What does scarcity mean?",
+      type: "Reasoning",
+      concept: "Scarcity",
+      correct: "Resources are limited.",
+      alternatives: [
+        "Every good is free.",
+        "Demand always falls.",
+        "Supply is unlimited.",
+      ],
+      explanation: "A limited resource forces a choice.",
+    };
+    const chapter = JSON.parse(input).currentChapter;
     const output =
-      text.format.name === "quiz_feedback"
+      text.format.name === "more_practice"
         ? {
-            grade: "partial",
-            feedback: "Explain why prevention receives less attention.",
+            questions: [
+              {
+                ...check,
+                question:
+                  "Why is time scarce in scenario " + calls.length + "?",
+              },
+              {
+                ...check,
+                question:
+                  "What limits production in scenario " + calls.length + "?",
+              },
+            ],
           }
-        : text.format.name === "quiz_choices"
+        : text.format.name === "learning_plan"
           ? {
-              questions: [
-                {
-                  index: 0,
-                  correct: "The proxy rewards measurable work.",
-                  alternatives: [
-                    {
-                      text: "All defects get fixed.",
-                      why: "This assumes every bug is equally easy.",
-                    },
-                    {
-                      text: "Prevention becomes more attractive.",
-                      why: "Prevention reduces the count.",
-                    },
-                    {
-                      text: "Quality cannot change.",
-                      why: "The allocation of effort can change.",
-                    },
-                  ],
-                },
-              ],
+              chapters: ["Trade-offs", "Alternatives", "Comparing costs"],
+              warmup: check,
             }
-          : { title: "Incentives", cards: [card] };
+          : text.format.name === "topic_lesson"
+            ? {
+                text: "An hour spent walking cannot also be spent swimming.",
+                questions: [
+                  {
+                    ...check,
+                    question:
+                      chapter +
+                      " — Why must a student choose how to spend an hour?",
+                  },
+                  {
+                    ...check,
+                    question:
+                      chapter +
+                      " — What constrains how many books fit on a shelf?",
+                    concept: "Capacity",
+                    type: "Application",
+                  },
+                ],
+              }
+            : text.format.name === "quiz_feedback"
+              ? {
+                  grade: "partial",
+                  feedback: "Explain why prevention receives less attention.",
+                }
+              : text.format.name === "quiz_choices"
+                ? {
+                    questions: [
+                      {
+                        index: 0,
+                        correct: "The proxy rewards measurable work.",
+                        alternatives: [
+                          {
+                            text: "All defects get fixed.",
+                            why: "This assumes every bug is equally easy.",
+                          },
+                          {
+                            text: "Prevention becomes more attractive.",
+                            why: "Prevention reduces the count.",
+                          },
+                          {
+                            text: "Quality cannot change.",
+                            why: "The allocation of effort can change.",
+                          },
+                        ],
+                      },
+                    ],
+                  }
+                : { title: "Incentives", cards: [card] };
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify({
@@ -192,6 +245,9 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
     await page.keyboard.press("3");
     await expect(page.getByText("Session complete")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Keep going" }),
+    ).toBeVisible();
     await click("Undo");
     await expect(
       page.getByText("How can a proxy distort incentives?"),
@@ -223,6 +279,9 @@ test("private selection, structured generation, approval, scheduling, export and
     ).toBeVisible();
     await fits();
     await click("Finish quiz");
+    await expect(
+      page.getByRole("button", { name: "Keep going" }),
+    ).toBeVisible();
     await click("New quiz");
     await page.getByRole("button", { name: /Written answer/ }).click();
     await page
@@ -282,6 +341,106 @@ test("private selection, structured generation, approval, scheduling, export and
     await nav("Progress");
     await expect(page.locator(".heat span")).toHaveCount(126);
     await fits();
+
+    await nav("Today");
+    await page.getByRole("link", { name: "Learn a topic" }).click();
+    await page
+      .getByLabel("What would you like to understand?")
+      .fill("Opportunity cost");
+    await click("Create plan");
+    await expect(page.getByText("What does scarcity mean?")).toBeVisible();
+    await fits();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const correct = page.getByRole("button", { name: /Resources are limited/ });
+    await correct.click();
+    await fits();
+    const aboveNav = async (name: string) => {
+      const button = page.getByRole("button", { name, exact: true });
+      await expect
+        .poll(async () => {
+          const box = await button.boundingBox();
+          const nav = await page.getByRole("navigation").boundingBox();
+          return !!(box && nav && box.y >= 0 && box.y + box.height <= nav.y);
+        })
+        .toBe(true);
+    };
+    await aboveNav("Start lesson");
+    await click("Start lesson");
+    await expect(page.getByText("Question 1 of 2")).toBeVisible();
+    const beforeLesson = await snapshot();
+    const beforePractice = calls.length;
+    expect(
+      JSON.parse(JSON.parse(calls.at(-1) ?? "").input).warmup.correct,
+    ).toBe(true);
+    await page.reload();
+    await expect(page.getByText("Question 1 of 2")).toBeVisible();
+    await correct.click();
+    await page.getByLabel("Add this question to daily review").uncheck();
+    await click("Next question");
+    await page.getByRole("button", { name: /Supply is unlimited/ }).click();
+    await expect(page.getByText("Not quite")).toBeVisible();
+    await fits();
+    await aboveNav("Finish & save 1 question");
+    await click("Finish & save 1 question");
+    await expect(page.getByText(/1 of 2 correct/)).toBeVisible();
+    const afterLesson = await snapshot();
+    expect(calls).toHaveLength(beforePractice);
+    expect(afterLesson.history).toEqual(beforeLesson.history);
+    expect(afterLesson.cards).toHaveLength(beforeLesson.cards.length + 1);
+    expect(afterLesson.cards.at(-1)).toMatchObject({
+      status: "active",
+      memory: { reps: 0 },
+      tags: ["Opportunity cost", "Capacity"],
+    });
+    await nav("Today");
+    await page.getByText("Continue learning", { exact: false }).click();
+    await click("Keep going");
+    const dialog = page.getByRole("dialog", { name: "Extra practice" });
+    await dialog.getByText("Supply is unlimited.").click();
+    await expect(dialog.getByText("Not quite")).toBeVisible();
+    await click("Next question");
+    await dialog.getByText("Resources are limited.").click();
+    await dialog.getByRole("button", { name: "Keep going" }).click();
+    await expect(dialog.getByText("Question 1 of 2")).toBeVisible();
+    const extra = JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
+    expect(extra.recent).toHaveLength(2);
+    expect(extra.missed).toEqual(["Scarcity"]);
+    await fits();
+    await click("Done");
+    expect((await snapshot()).revision).toEqual(afterLesson.revision);
+    await click("Next lesson");
+    await expect(page.getByText("Question 1 of 2")).toBeVisible();
+    const nextRequest = JSON.parse(calls.at(-1) ?? "");
+    expect(nextRequest.store).toBe(false);
+    expect(JSON.parse(nextRequest.input).previous).toEqual({
+      correctOutOfTwo: 1,
+      revisit: ["Capacity"],
+    });
+    page.once("dialog", (d) => d.accept());
+    await click("Delete plan");
+    await expect(page.getByText("Create plan")).toBeVisible();
+    const deleted = await snapshot();
+    expect(deleted.plans).toEqual([]);
+    expect(deleted.cards).toEqual(afterLesson.cards);
+    await nav("Today");
+    await click("Start review");
+    await click("Show answer");
+    await page.getByText("Good", { exact: true }).click();
+    await expect(page.getByText("Session complete")).toBeVisible();
+    const finished = await snapshot();
+    await click("Keep going");
+    await expect(dialog.getByText("Question 1 of 2")).toBeVisible();
+    const practiceInput = JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
+    expect(practiceInput.material).toEqual([
+      {
+        question: deleted.cards.at(-1).question,
+        answer: deleted.cards.at(-1).answer,
+      },
+    ]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByText("Session complete")).toBeVisible();
+    expect((await snapshot()).revision).toEqual(finished.revision);
   } finally {
     server.closeAllConnections();
     server.close();

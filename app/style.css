@@ -882,16 +882,16 @@ kbd {
   text-align: center;
   margin: auto;
 }
-.summary svg {
+.summary > svg {
   margin: 0 auto 20px;
   color: var(--accent);
   width: 42px;
   height: 42px;
 }
-.summary p {
+.summary > p {
   margin: 20px auto 32px;
 }
-.summary button svg {
+.summary > button svg {
   margin: 0;
   color: white;
   width: 20px;
@@ -1334,4 +1334,119 @@ aside button {
     padding-inline: 9px;
     gap: 6px;
   }
+}
+
+.topic-row,
+.topic-row > a:first-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.topic-row {
+  border-bottom: 1px solid var(--border);
+  padding-block: 18px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.topic-row > :last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.topic-row svg,
+a.topic-row:hover,
+.topic-row > a:hover {
+  color: var(--accent);
+}
+.topic-row small,
+.topic-row b {
+  display: block;
+}
+.learn {
+  overflow-wrap: anywhere;
+}
+.learn > .link.danger {
+  margin-top: 38px;
+}
+.learn > a.link {
+  margin-bottom: 20px;
+}
+.learn .stack h1 {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 36px);
+}
+.learn .meta {
+  display: block;
+}
+.learn input[type="text"] {
+  font-size: 16px;
+}
+.learn .link {
+  align-self: flex-start;
+  min-height: 44px;
+}
+.chapters {
+  list-style: decimal-leading-zero;
+  padding-left: 34px;
+  color: var(--muted);
+}
+.chapters li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.chapters li::marker {
+  font: 13px var(--mono);
+}
+.chapters li[aria-current] {
+  color: var(--accent);
+  font-weight: 550;
+}
+.chapters details {
+  color: var(--ink);
+}
+.chapters .reading {
+  margin-top: 16px;
+}
+.reading {
+  white-space: pre-line;
+  line-height: 1.75;
+  font-size: 17px;
+}
+.practice {
+  margin-top: 12px;
+  scroll-margin-top: 28px;
+}
+.practice [role="status"] {
+  scroll-margin-bottom: 225px;
+}
+.more {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+  text-align: center;
+}
+.more button {
+  color: var(--accent);
+  min-height: 48px;
+}
+dialog {
+  width: min(640px, 96vw);
+  max-height: 92dvh;
+  margin: auto;
+  padding: clamp(18px, 4vw, 32px);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--bg);
+  text-align: left;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #10111488;
+}
+dialog .row {
+  margin: 0;
+}
+dialog .practice [role="status"] {
+  scroll-margin-bottom: 94px;
 }

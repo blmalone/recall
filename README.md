@@ -22,6 +22,14 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 | Z | Undo the last rating in this session, including from the summary |
 | Esc | Leave the session. Saved answers stay saved |
 
+### Learn a topic
+
+Open **Today → Learn a topic** or **Import → Learn a topic** and enter something you want to understand. Recall creates a plan of 3–5 lessons. Answer the optional warm-up to set the starting level. Each lesson has a worked example and two multiple-choice questions with instant feedback. The next lesson can revisit ideas you missed.
+
+Choose which questions to keep as you go. **Finish & save** approves those questions for daily review under your usual new-card limit. Practice itself leaves review history and scheduling alone. Resume from Today or reopen a completed lesson to read it again. Unfinished answers reset on reload.
+
+This optional feature uses one OpenAI request for the plan and one per new lesson. Recall sends the topic, up to six related questions and tags from studied cards, and for lessons the outline and either your warm-up response or the previous score and missed concepts. Check important claims. Plans, lesson text and progress are included in your export. Deleting a plan leaves saved cards and their source labels intact.
+
 ### Practice quizzes
 
 Choose **Quiz me** on Today, pick a topic and practise up to five approved cards. Practice is separate from daily scheduling and review history.
@@ -30,6 +38,10 @@ Choose **Quiz me** on Today, pick a topic and practise up to five approved cards
 - **Written answer** lets you explain your reasoning. **Check answer** sends the question, reference, key points and your response to OpenAI for feedback. AI evaluations can be wrong. **Reveal answer** skips the API call. Without an API key, written practice uses self-comparison only.
 
 Recall keeps quiz responses in the open tab only. Generation and grading can incur API charges.
+
+### Keep going
+
+After a daily review, quiz or lesson, tap **Keep going** for two new practice questions. Ask for another pair as often as you like. Each pair uses one OpenAI request with up to five active questions and answers from that session or your most recent lesson, plus up to eight recent practice prompts and missed concept labels. Extra practice stays in the tab. It never adds cards or changes review history.
 
 ### On iPhone
 

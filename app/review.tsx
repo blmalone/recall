@@ -1,3 +1,4 @@
+import { More } from "./more";
 import { useLayoutEffect, useState } from "react";
 import { Undo2, X, ArrowRight, Check } from "lucide-react";
 import { queue, interval, type Item } from "../lib/model";
@@ -42,10 +43,11 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
   }
   useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || busy) return;
       if (e.key === "Escape") go("today");
       if (e.key.toLowerCase() === "z") undo();
-      if (e.code === "Space") {
+      if (item && e.code === "Space") {
         e.preventDefault();
         reveal(true);
       }
@@ -130,6 +132,9 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
             {index} reviewed · {events.filter((e) => e.grade > 1).length}{" "}
             recalled · {events.filter((e) => e.fresh).length} new
           </p>
+          {data.ai && index > 0 && (
+            <More revision={data.revision} from={{ ids: ids.slice(-5) }} />
+          )}
           <button type="button" className="primary" onClick={() => go("today")}>
             Back to Today <ArrowRight />
           </button>

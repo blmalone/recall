@@ -40,7 +40,28 @@ export type Source = {
   created: string;
   stored: boolean;
   count: number;
-  method: "cards" | "text" | "link";
+  method: "cards" | "text" | "link" | "lesson";
+};
+export type Challenge = {
+  question: string;
+  concept: string;
+  type: Question["type"];
+  choices: string[];
+  correct: number;
+  explanation: string;
+};
+export type Plan = {
+  id: string;
+  topic: string;
+  chapters: string[];
+  warmup: Challenge;
+  completed: {
+    text: string;
+    missed: string[];
+    score: number;
+    saved: number;
+  }[];
+  lesson?: { text: string; questions: Challenge[] };
 };
 export type Event = {
   id: string;
@@ -69,6 +90,7 @@ export const preferences = z.object({
   }),
 });
 export type Collection = {
+  plans: Plan[];
   settings: z.infer<typeof preferences>;
   cards: Item[];
   sources: Source[];
@@ -85,12 +107,31 @@ export type Snapshot = Collection & {
 };
 export function empty(zone: string): Collection {
   return {
+    plans: [],
     settings: { limit: 5, retention: 90, theme: "system", zone },
     cards: [],
     sources: [],
   };
 }
+const pick = z.number().int().min(0).max(3);
 export const action = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("practice"),
+    from: z.union([
+      z.strictObject({ ids: z.array(z.uuid()).min(1).max(5) }),
+      z.strictObject({ plan: z.uuid() }),
+    ]),
+    recent: z.array(line(800)).max(8),
+    missed: z.array(line(48)).max(2),
+  }),
+  z.object({ op: z.literal("plan"), topic: line(180) }),
+  z.object({ op: z.literal("lesson"), id: z.uuid(), warmup: pick.optional() }),
+  z.object({
+    op: z.literal("finishLesson"),
+    id: z.uuid(),
+    answers: z.array(z.object({ pick, keep: z.boolean() })).length(2),
+  }),
+  z.object({ op: z.literal("deletePlan"), id: z.uuid() }),
   z.object({ op: z.literal("settings"), settings: preferences }),
   z.object({
     op: z.literal("grade"),

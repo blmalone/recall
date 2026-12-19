@@ -71,7 +71,14 @@ export function Import({ data, run }: Props) {
   }
   return (
     <div className="narrow">
-      <h1>Import</h1>
+      <div className="title">
+        <h1>Import</h1>
+        {(data.ai || data.plans.length > 0) && (
+          <a className="link" href="#learn">
+            {data.ai ? "Learn a topic" : "Your topics"} <ArrowRight />
+          </a>
+        )}
+      </div>
       <div className="tabs">
         {tabs.map((name, i) => (
           <button
