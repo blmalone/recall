@@ -12,7 +12,7 @@ import {
 import { quiz } from "../../../lib/quiz";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
 import { transaction, append, load, save } from "../../../lib/db";
-import { local, configured, identity, origin } from "../../../lib/auth";
+import { local, configured, identity } from "../../../lib/auth";
 import { CardGenerator, generate } from "../../../lib/generate";
 import { prepare, regenerate, type Prepared } from "../../../lib/prepare";
 
@@ -25,7 +25,7 @@ const json = (body: unknown, status = 200) =>
 const handle = Effect.fnUntraced(function* (req: NextRequest) {
   const user = yield* identity(req);
   if (!user) return json({ configured: configured() }, 401);
-  const { owner, email } = user;
+  const { owner, email, origin } = user;
   const zone = preferences.shape.zone
     .catch("UTC")
     .parse(req.headers.get("x-time-zone"));

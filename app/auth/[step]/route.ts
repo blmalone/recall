@@ -3,12 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { OAuth2Client } from "google-auth-library";
 import {
   configured,
-  origin,
   cookie,
   cookieOptions,
   sign,
   permitted,
-  validHost,
+  trustedOrigin,
 } from "../../../lib/auth";
 
 export async function GET(
@@ -16,7 +15,8 @@ export async function GET(
   { params }: { params: Promise<{ step: string }> },
 ) {
   const { step } = await params;
-  if (!configured() || !validHost(req))
+  const origin = trustedOrigin(req);
+  if (!configured() || !origin)
     return new Response("Recall needs configuration.", { status: 503 });
   const google = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
@@ -64,7 +64,7 @@ export async function GET(
         response.cookies.delete(stateName);
         response.cookies.set(
           cookie,
-          yield* sign(user.email.toLowerCase(), user.sub),
+          yield* sign(user.email.toLowerCase(), user.sub, origin),
           { ...cookieOptions, maxAge: 14 * 86400 },
         );
         return response;
@@ -77,7 +77,8 @@ export async function GET(
   return denied();
 }
 export async function POST(req: NextRequest) {
-  if (!validHost(req) || req.headers.get("origin") !== origin)
+  const origin = trustedOrigin(req);
+  if (!origin || req.headers.get("origin") !== origin)
     return new Response(null, { status: 403 });
   const response = NextResponse.redirect(origin, 303);
   response.cookies.delete(cookie);

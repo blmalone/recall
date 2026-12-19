@@ -1,11 +1,24 @@
 import { Effect } from "effect";
 import { SignJWT, jwtVerify } from "jose";
 import type { NextRequest } from "next/server";
-export const origin = process.env.APP_URL || "http://127.0.0.1:3127";
+const primary = process.env.APP_URL || "http://127.0.0.1:3127";
 export const local =
   process.env.NODE_ENV === "development" &&
   process.env.RECALL_LOCAL === "true" &&
-  ["127.0.0.1", "localhost"].includes(new URL(origin).hostname);
+  ["127.0.0.1", "localhost"].includes(new URL(primary).hostname);
+const alternate = process.env.ALTERNATE_APP_URL;
+const origins = [primary];
+if (
+  !local &&
+  alternate?.startsWith("https://") &&
+  new URL(alternate).origin === alternate
+)
+  origins.push(alternate);
+
+// Never derive OAuth callbacks from an untrusted Host or forwarded header.
+export function trustedOrigin(req: NextRequest) {
+  return origins.find((url) => new URL(url).host === req.headers.get("host"));
+}
 export const cookie = "__Host-recall";
 export const cookieOptions = {
   httpOnly: true,
@@ -17,7 +30,7 @@ const secret = new TextEncoder().encode(process.env.SESSION_SECRET);
 const allow = process.env.ALLOWED_EMAIL?.trim().toLowerCase();
 export function configured() {
   return !!(
-    origin.startsWith("https://") &&
+    primary.startsWith("https://") &&
     secret.length >= 32 &&
     allow &&
     process.env.GOOGLE_CLIENT_ID &&
@@ -40,7 +53,7 @@ export function permitted(
       : hosted || email.endsWith("@gmail.com"))
   );
 }
-export function sign(email: string, sub: string) {
+export function sign(email: string, sub: string, origin: string) {
   return Effect.tryPromise(() =>
     new SignJWT({ email })
       .setProtectedHeader({ alg: "HS256" })
@@ -51,12 +64,10 @@ export function sign(email: string, sub: string) {
       .sign(secret),
   );
 }
-export function validHost(req: NextRequest) {
-  return req.headers.get("host") === new URL(origin).host;
-}
 export const identity = Effect.fnUntraced(function* (req: NextRequest) {
-  if (!validHost(req)) return;
-  if (local) return { owner: "local", email: "demo@example.org" };
+  const origin = trustedOrigin(req);
+  if (!origin) return;
+  if (local) return { owner: "local", email: "demo@example.org", origin };
   if (!configured()) return;
   const session = yield* Effect.tryPromise(() =>
     jwtVerify(req.cookies.get(cookie)?.value || "", secret, {
@@ -72,5 +83,5 @@ export const identity = Effect.fnUntraced(function* (req: NextRequest) {
     payload.sub &&
     (!process.env.GOOGLE_SUB || process.env.GOOGLE_SUB === payload.sub)
   )
-    return { owner: payload.sub, email: allow };
+    return { owner: payload.sub, email: allow, origin };
 });

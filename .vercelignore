@@ -1,4 +1,5 @@
 .local
+supabase/.temp
 .env*
 test-results
 playwright-report

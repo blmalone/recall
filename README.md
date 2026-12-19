@@ -115,6 +115,7 @@ All values are server-side. Copy [.env.example](.env.example) for development. K
 | Name | Purpose |
 | --- | --- |
 | `APP_URL` | Exact trusted origin including scheme and port if applicable |
+| `ALTERNATE_APP_URL` | Optional second HTTPS origin you control, without a trailing slash. Register its own Google callback too. Both addresses share a library and require separate sign-ins. Remove this value before giving up that domain. |
 | `RECALL_LOCAL` | Set to `false` in production. Local bypass also requires Next development mode and a loopback hostname |
 | `DATABASE_URL` | Restricted PostgreSQL login. Use TLS for remote connections |
 | `DATABASE_CA` | For Supabase, paste the [database CA certificate](https://supabase.com/docs/guides/platform/ssl-enforcement) from Database Settings in PEM format. Both multiline values and escaped `\n` line breaks work. Leave empty for servers with a publicly trusted certificate. |
