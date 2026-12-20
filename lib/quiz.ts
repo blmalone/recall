@@ -64,7 +64,7 @@ export const quiz = Effect.fnUntraced(function* (
     round,
     "quiz_choices",
     rules +
-      "Return one entry per input index, in order. Write one concise correct option faithful to the supplied reference, and exactly three plausible but definitely incorrect alternatives based on different misconceptions. For each alternative give a short explanation of the mistake in why. Match length, grammar, specificity and tone across all four options. Keep each under 35 words. No letters, numbering, all/none options, or clues. Only one option can be defensible.",
+      "Return one entry per input index, in order. Write one concise correct option faithful to the supplied reference, and exactly three plausible but definitely incorrect alternatives based on different misconceptions. For each alternative give a short explanation of the mistake in why. Use plain language. Test the central idea without subtle wording traps or extra prerequisites. Match length, grammar, specificity and tone across all four options. Keep each under 35 words. No letters, numbering, all/none options, or clues. Only one option can be defensible.",
     { questions: prompts },
     4000,
     model,

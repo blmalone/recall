@@ -219,6 +219,25 @@ export function day(time: Date | string, zone: string) {
   if (!formatter) throw new Problem("Unknown time zone.");
   return formatter.format(new Date(time));
 }
+// Question type is a rough guide to difficulty. Keep the author's order within a type.
+export function byQuestionType(a: Question, b: Question) {
+  return kinds.indexOf(a.type) - kinds.indexOf(b.type);
+}
+
+// Keep each import together. Show recent imports first in drafts, oldest first in review.
+export function studyOrder(cards: Item[], status: "draft" | "active") {
+  const groups = new Map<string, Item[]>();
+  for (const c of cards) {
+    if (c.status !== status || (status === "active" && c.memory.reps)) continue;
+    const group = groups.get(c.source);
+    if (group) group.push(c);
+    else groups.set(c.source, [c]);
+  }
+  const batches = [...groups.values()];
+  if (status === "draft") batches.reverse();
+  return batches.flatMap((batch) => batch.sort(byQuestionType));
+}
+
 export function queue(data: Collection, history: Event[], now: Date) {
   const { zone, limit } = data.settings;
   const today = day(now, zone);
@@ -229,9 +248,10 @@ export function queue(data: Collection, history: Event[], now: Date) {
   const due = active
     .filter((c) => c.memory.reps && new Date(c.memory.dueAt) <= now)
     .sort((a, b) => +new Date(a.memory.dueAt) - +new Date(b.memory.dueAt));
-  const fresh = active
-    .filter((c) => !c.memory.reps)
-    .slice(0, Math.max(0, limit - used));
+  const fresh = studyOrder(active, "active").slice(
+    0,
+    Math.max(0, limit - used),
+  );
   return { due, fresh, all: [...due, ...fresh] };
 }
 export function interval(seconds: number) {

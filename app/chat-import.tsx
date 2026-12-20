@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
+import { studyOrder } from "../lib/model";
 import { QuestionRow } from "./library";
 import type { Props } from "./client";
 
@@ -154,7 +155,7 @@ export function ChatImport({ data, run, id }: { id?: string } & Props) {
       </section>
     );
   const cards = data.cards.filter((c) => c.source === source);
-  const drafts = cards.filter((c) => c.status === "draft");
+  const drafts = studyOrder(cards, "draft");
   const busy = stage === "connecting" || stage === "generating";
   return (
     <section className="narrow">

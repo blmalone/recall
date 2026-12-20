@@ -15,9 +15,10 @@ for (const width of [320, 390, 1280]) {
         id: crypto.randomUUID(),
         title: sample.title,
         created: now,
-        count: 1,
+        count: 2,
         stored: false,
       };
+      const opener = "What is an incentive?";
       const draft = {
         ...sample.cards[0],
         id: crypto.randomUUID(),
@@ -42,6 +43,12 @@ for (const width of [320, 390, 1280]) {
             sources: actions.length ? [source, { ...source, id: "older" }] : [],
             cards: actions.length
               ? [
+                  {
+                    ...draft,
+                    id: crypto.randomUUID(),
+                    type: "Recall",
+                    question: opener,
+                  },
                   draft,
                   {
                     ...draft,
@@ -92,6 +99,10 @@ for (const width of [320, 390, 1280]) {
       await expect(
         page.getByText(draft.question, { exact: true }),
       ).toBeVisible();
+      await expect(page.locator(".item summary b")).toHaveText([
+        opener,
+        draft.question,
+      ]);
       await expect(page.getByText("Unrelated draft")).toHaveCount(0);
       expect(actions).toEqual([
         { op: "generate", text: link, title: "", link: true, store: false },

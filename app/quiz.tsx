@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Choices } from "./choices";
 import type { Choice, Feedback } from "../lib/quiz";
-import type { Item } from "../lib/model";
+import { byQuestionType, type Item } from "../lib/model";
 import { go, request, type Props } from "./client";
 import { Answer } from "./review";
 
@@ -81,7 +81,8 @@ export function Quiz({
   }
 
   function start(multiple: boolean) {
-    const cards = shuffle(pool).slice(0, count);
+    // Draw a varied round, then lead with the most approachable card in it.
+    const cards = shuffle(pool).slice(0, count).sort(byQuestionType);
     void task(async (signal) => {
       const choices: Choice[][] | undefined = multiple
         ? (

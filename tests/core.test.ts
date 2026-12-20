@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { day, empty, queue, type Item } from "../lib/model";
+import { day, empty, queue, studyOrder, type Item } from "../lib/model";
 import { scheduler, metrics, rate, revert } from "../lib/schedule";
-import { extract, parseDeck } from "../lib/imports";
+import { readFileSync } from "node:fs";
+import { extract, parseDeck, prompt } from "../lib/imports";
 import { related, unique, fingerprint } from "../lib/generate";
 import { readHTML, shareURL } from "../lib/shared";
 import sample from "../docs/cards.json";
@@ -26,6 +27,35 @@ async function setup() {
   }
   return { data, s };
 }
+test("new cards build up within each import while already scheduled reviews stay first", async () => {
+  const { data, s } = await setup();
+  const [hard, simple, why, later, next, due, suspended] = data.cards;
+  hard.type = "Connections";
+  simple.type = "Recall";
+  why.type = "Reasoning";
+  later.type = "Application";
+  next.type = "Recall";
+  later.source = next.source = "second";
+  due.type = "Connections";
+  suspended.status = "suspended";
+  const history = [rate(s, due, 1, now, 90)];
+  const order = queue(data, history, new Date(+now + 120000));
+  assert.deepEqual(order.all, [due, simple, why, hard, next, later]);
+  data.cards.slice(0, 5).forEach((c) => {
+    c.status = "draft";
+  });
+  assert.deepEqual(studyOrder(data.cards, "draft"), [
+    next,
+    later,
+    simple,
+    why,
+    hard,
+  ]);
+  assert.equal(data.cards[0], hard);
+});
+test("the downloadable ChatGPT prompt matches the in-app prompt", () => {
+  assert.equal(readFileSync("docs/prompt.txt", "utf8").trim(), prompt.trim());
+});
 test("five new cards, due reviews independent, local midnight and undo", async () => {
   const { data, s } = await setup();
   const history = data.cards.slice(0, 5).map((c) => rate(s, c, 1, now, 90));

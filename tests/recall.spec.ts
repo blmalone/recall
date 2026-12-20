@@ -193,6 +193,9 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(calls[0]).not.toContain("UNSELECTED");
     expect(JSON.parse(calls[0]).store).toBe(false);
     expect(JSON.parse(calls[0]).text.format.strict).toBe(true);
+    expect(JSON.parse(calls[0]).instructions).toContain(
+      "Start with a Recall question",
+    );
     const draft = await snapshot();
     expect(draft.cards[0].status).toBe("draft");
     // A stale tab must fail before calling the provider or changing a card.
@@ -391,6 +394,10 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(latestPair.instructions).not.toEqual(
       JSON.parse(calls.at(-2) ?? "").instructions,
     );
+    expect(JSON.parse(calls.at(-2) ?? "").instructions).toContain(
+      "Start with a Recall question",
+    );
+    expect(latestPair.instructions).toContain("Step back to the missed idea");
     const extra = JSON.parse(latestPair.input);
     expect(extra.recent).toHaveLength(2);
     expect(extra.missed).toEqual(["Scarcity"]);

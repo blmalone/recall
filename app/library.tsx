@@ -8,7 +8,7 @@ import {
   Trash2,
   Check,
 } from "lucide-react";
-import { kinds, type Item, type Question } from "../lib/model";
+import { studyOrder, kinds, type Item, type Question } from "../lib/model";
 import { request, type Props, fmt } from "./client";
 import { Topics, TopicDetail } from "./topics";
 import { Answer } from "./review";
@@ -243,25 +243,27 @@ export function Library({
   const needle = useDeferredValue(query.trim().toLowerCase());
   const index = useMemo(() => {
     const aliases = new Map(data.topics.map((t) => [t.id, t.aliases]));
-    return data.cards
-      .map(
-        (c) =>
+    const cards =
+      tab === "drafts"
+        ? studyOrder(data.cards, "draft")
+        : data.cards.slice().reverse();
+    return cards.map(
+      (c) =>
+        [
+          c,
           [
-            c,
-            [
-              c.question,
-              c.answer,
-              c.excerpt,
-              ...c.tags,
-              ...(c.topicIds ?? []).flatMap((id) => aliases.get(id) ?? []),
-              ...c.keyPoints,
-            ]
-              .join(" ")
-              .toLowerCase(),
-          ] as const,
-      )
-      .reverse();
-  }, [data.cards, data.topics]);
+            c.question,
+            c.answer,
+            c.excerpt,
+            ...c.tags,
+            ...(c.topicIds ?? []).flatMap((id) => aliases.get(id) ?? []),
+            ...c.keyPoints,
+          ]
+            .join(" ")
+            .toLowerCase(),
+        ] as const,
+    );
+  }, [data.cards, data.topics, tab]);
   const tags = useMemo(
     () => [...new Set(data.cards.flatMap((c) => c.tags))].sort(),
     [data.cards],

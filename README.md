@@ -24,6 +24,8 @@ Recall is a private, single-user app you can host yourself. You can also generat
 | Z | Undo the last rating in this session, including from the summary |
 | Esc | Leave the session. Saved answers stay saved |
 
+New sets start with a short question about the main idea. Later questions ask you to explain why it works or use it in a new setting. Drafts and new cards put foundational questions first within each import. Scheduled reviews keep their due dates. Use **Regenerate** on a draft to ask for a simpler version of that idea.
+
 ### Your library
 
 The desktop sidebar can collapse to icons and remembers that choice on this device. On smaller screens use the bottom navigation. **Library** includes **Import** and a **Drafts** tab when there are questions to approve.
@@ -62,7 +64,7 @@ The private collection and JSON export include each grade, time, quiz mode and a
 
 ### Keep going
 
-After a daily review or quiz, tap **Keep going** for two new practice questions. Ask for another pair as often as you like. Each pair uses one OpenAI request with one active card from the session, plus up to eight recent practice prompts and missed concept labels. Extra practice updates topic scores. It never adds cards or changes review history.
+After a daily review or quiz, tap **Keep going** for two new practice questions. Ask for another pair as often as you like. The first pair starts with the basics. If you miss a question, the next pair revisits it with a simpler example. Each pair uses one OpenAI request with one active card from the session, plus up to eight recent practice prompts and missed concept labels. Extra practice updates topic scores. It never adds cards or changes review history.
 
 ### On iPhone
 

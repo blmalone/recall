@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Clipboard, Copy, ArrowLeft, ArrowRight } from "lucide-react";
 import { extract, parseDeck, prompt, type Input } from "../lib/imports";
+import { studyOrder } from "../lib/model";
 import { captureInput } from "../lib/capture";
 import { QuestionRow } from "./library";
 import type { Props } from "./client";
@@ -17,7 +18,7 @@ export function Import({ data, run }: Props) {
     [search, find] = useState(""),
     [copied, copy] = useState(false),
     [processing, setProcessing] = useState(false);
-  const drafts = data.cards.filter((c) => c.status === "draft").reverse();
+  const drafts = studyOrder(data.cards, "draft");
   const manual = tab === 3,
     bulk = tab === 2,
     link = tab === 1;

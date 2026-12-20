@@ -104,7 +104,7 @@ export const generate: Generator = Effect.fnUntraced(function* (
     rules +
       " Give the source a short, descriptive title. Prefer existing topic names when they fit. For Connections questions supply exactly two topic tags, one for each concept being connected. " +
       (replace
-        ? "Return one improved question on the target concept with a different formulation."
+        ? "For this single replacement, skip the sequence. Ask a simpler question about the same target idea using familiar language. Reduce it to one step, with only the key point needed to answer. Choose the type that fits."
         : ""),
     {
       source: text,

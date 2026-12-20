@@ -122,24 +122,18 @@ export const practice = Effect.fnUntraced(function* (
       );
     material = cards.map(({ question, answer }) => ({ question, answer }));
   }
-  // Pick different reasoning tasks so a new pair changes more than the example.
-  const tasks = [
-    "First, give a specific flawed argument and ask why it fails. Second, change one assumption in a real decision and ask how the outcome changes.",
-    "First, present two competing explanations and ask what evidence distinguishes them. Second, give an apparent paradox and ask how to resolve it.",
-    "First, ask for a counterexample to an overgeneralization. Second, compare two policies under a concrete constraint and ask which one works better and why.",
-    "First, ask which hidden assumption is necessary to reach a conclusion. Second, give a failure in a new domain and ask which intervention addresses the underlying cause.",
-  ];
-  const task =
-    tasks[
-      recent.length < tasks.length * 2
-        ? Math.floor(recent.length / 2)
-        : Math.floor(Math.random() * tasks.length)
-    ];
+  const task = missed.length
+    ? "Step back to the missed idea. First ask what it means or does in everyday language. Then give a simple example of that same idea. Reuse its concept label. Avoid trick choices."
+    : !recent.length
+      ? "Start with a Recall question about one central idea or its purpose. Use plain language and short, distinct choices. Then ask for a single cause or effect in a familiar example. Assume no prior expertise."
+      : recent.length === 2
+        ? "Ask why one familiar example works, then ask for one prediction when a single detail changes."
+        : "Ask for a prediction in a new setting, then a concrete decision or diagnosis. Vary the situation and reasoning across rounds. State all the facts needed.";
   const result = yield* ask(
     z.object({ questions: z.array(check) }),
     "more_practice",
     instructions +
-      " Write exactly two new questions. Use the study material to identify the principle. Go beyond it. Never use its examples or those in recent questions. Prioritize any idea marked revisit and test it from a fresh angle. Reuse the exact short concept label when retesting it. Do not ask for definitions or simple identification. Follow these two tasks in order. " +
+      " Write exactly two new questions on the study material. Ask one thing at a time. Explain unfamiliar terms in the question. Prioritize ideas marked revisit. Avoid repeating recent prompts. " +
       task,
     { material, recent, missed },
     1800,
