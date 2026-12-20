@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import {
   ArrowLeft,
+  Square,
   ArrowRight,
   ListTree,
   ArrowUp,
@@ -11,10 +12,19 @@ import { byTopic } from "../lib/understanding";
 import { queue, type Plan } from "../lib/model";
 import { go, type Props, type Run } from "./client";
 import { More } from "./more";
+import { ModelPicker } from "./model-picker";
+import { RichText } from "./markdown";
+import { useReply } from "./use-reply";
+import type { ModelChoice } from "../lib/models";
 import { Tutor } from "./tutor";
 import { Practice } from "./choices";
 
-type Controls = { busy: boolean; run: Run };
+type Controls = {
+  busy: boolean;
+  run: Run;
+  server?: string;
+  initialModel: ModelChoice;
+};
 export function Learn({
   data,
   run,
@@ -24,6 +34,8 @@ export function Learn({
   const [topic, setTopic] = useState(
     () => data.topics.find((t) => t.id === id)?.name ?? "",
   );
+  const [model, setModel] = useState(data.settings.tutorModel ?? "default");
+  const { preview, send, stop } = useReply(run);
   const input = useRef<HTMLTextAreaElement>(null);
   const [guided, setGuided] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -61,6 +73,8 @@ export function Learn({
             <Lesson
               key={plan.completed.length}
               plan={plan}
+              server={data.defaultModel}
+              initialModel={plan.model ?? data.settings.tutorModel ?? "default"}
               revision={data.revision}
               ai={data.ai}
               lesson={plan.lesson}
@@ -71,6 +85,8 @@ export function Learn({
             <Outline
               revision={data.revision}
               plan={plan}
+              server={data.defaultModel}
+              initialModel={plan.model ?? data.settings.tutorModel ?? "default"}
               run={run}
               busy={busy}
               ai={data.ai}
@@ -116,8 +132,9 @@ export function Learn({
                 if (existing) return go("learn/" + existing.id);
                 input.current?.blur();
                 const start = location.hash;
-                const result = await run({
+                const result = await (guided ? run : send)({
                   op: "plan",
+                  model,
                   topic,
                   beginner: guided ? beginner : true,
                   instant: !guided,
@@ -133,7 +150,8 @@ export function Learn({
                   ref={input}
                   rows={2}
                   required
-                  maxLength={1200}
+                  disabled={busy}
+                  maxLength={6000}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   onKeyDown={(e) => {
@@ -149,31 +167,61 @@ export function Learn({
                   }}
                   placeholder="Ask a question or name a topic…"
                 />
-                <div className="row">
+                <div className="row controls-row">
                   {existing ? (
                     <span />
                   ) : (
                     <button
                       type="button"
+                      aria-label="Guided plan"
+                      disabled={busy}
                       aria-pressed={guided}
                       className="guided"
                       onClick={() => setGuided(!guided)}
                     >
-                      <ListTree /> Guided plan
+                      <ListTree /> <span>Guided plan</span>
                     </button>
                   )}
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={busy || !topic.trim()}
-                  >
-                    {existing
-                      ? "Open existing plan"
-                      : guided
-                        ? "Create plan"
-                        : "Ask tutor"}{" "}
-                    <ArrowUp />
-                  </button>
+                  <div className="model-actions">
+                    {!existing && (
+                      <ModelPicker
+                        value={model}
+                        disabled={busy}
+                        server={data.defaultModel}
+                        onChange={setModel}
+                      />
+                    )}
+                    {preview !== undefined ? (
+                      <button
+                        type="button"
+                        aria-label="Stop generating"
+                        className="primary"
+                        onClick={stop}
+                      >
+                        <Square />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        aria-label={
+                          existing
+                            ? "Open existing plan"
+                            : guided
+                              ? "Create plan"
+                              : "Ask tutor"
+                        }
+                        className="primary"
+                        disabled={busy || !topic.trim()}
+                      >
+                        {existing
+                          ? "Open existing plan"
+                          : guided
+                            ? "Create plan"
+                            : null}{" "}
+                        <ArrowUp />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               {guided && !existing && (
@@ -208,88 +256,100 @@ export function Learn({
               <small>
                 {guided
                   ? "Plan 3–5 lessons."
-                  : "Ask follow-ups or try a quiz after your lesson."}{" "}
+                  : "Your chat is saved with the lesson."}{" "}
                 OpenAI uses your question
                 {guided && !beginner ? ", related cards" : ""} and relevant
                 results. API charges apply.
               </small>
             </form>
           )}
-          {current.length > 0 && (
-            <section>
-              <div className="row">
-                <h2>Continue learning</h2>
-                <a href="#library/plans" className="link">
-                  All plans <ArrowRight />
-                </a>
-              </div>
-              {current.map((p) => {
-                const level = levels.find((l) => l.topic.id === p.topicId);
-                const index = p.completed.length;
-                return (
-                  <a
-                    className="topic-row resume"
-                    href={"#learn/" + p.id}
-                    key={p.id}
-                  >
-                    <BookOpen />
-                    <div>
-                      <b>{p.topic}</b>
-                      <small>
-                        Lesson {index + 1} of {p.chapters.length} ·{" "}
-                        {p.chapters[index]}
-                      </small>
-                      {level && level.score !== null && (
-                        <small>
-                          {level.level} · {level.score}% on{" "}
-                          {level.recent.length} graded{" "}
-                          {level.recent.length === 1 ? "answer" : "answers"}
-                        </small>
-                      )}
-                    </div>
-                    <ArrowRight />
-                  </a>
-                );
-              })}
+          {preview !== undefined ? (
+            <section className="reply-preview">
+              {preview ? (
+                <RichText text={preview} />
+              ) : (
+                <p role="status">Thinking…</p>
+              )}
             </section>
-          )}
-          {data.ai && <Revisit data={data} run={run} suggestion={weak} />}
-          {ideas.length > 0 && (
-            <section>
-              <div className="row">
-                <h2>Recommended topics</h2>
-                {ideas.length > 3 && (
-                  <button
-                    className="link"
-                    type="button"
-                    onClick={() =>
-                      setOffset(offset + 3 >= ideas.length ? 0 : offset + 3)
-                    }
-                  >
-                    Show more
-                  </button>
-                )}
-              </div>
-              {ideas.slice(offset, offset + 3).map((idea) => (
-                <button
-                  type="button"
-                  key={idea.name}
-                  className="topic-row idea"
-                  disabled={busy}
-                  onClick={() => {
-                    setTopic(idea.name);
-                    input.current?.focus({ preventScroll: true });
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  <span>
-                    <b>{idea.name}</b>
-                    <small>{idea.reason}</small>
-                  </span>
-                  <ArrowRight />
-                </button>
-              ))}
-            </section>
+          ) : (
+            <>
+              {current.length > 0 && (
+                <section>
+                  <div className="row">
+                    <h2>Continue learning</h2>
+                    <a href="#library/plans" className="link">
+                      All plans <ArrowRight />
+                    </a>
+                  </div>
+                  {current.map((p) => {
+                    const level = levels.find((l) => l.topic.id === p.topicId);
+                    const index = p.completed.length;
+                    return (
+                      <a
+                        className="topic-row resume"
+                        href={"#learn/" + p.id}
+                        key={p.id}
+                      >
+                        <BookOpen />
+                        <div>
+                          <b>{p.topic}</b>
+                          <small>
+                            Lesson {index + 1} of {p.chapters.length} ·{" "}
+                            {p.chapters[index]}
+                          </small>
+                          {level && level.score !== null && (
+                            <small>
+                              {level.level} · {level.score}% on{" "}
+                              {level.recent.length} graded{" "}
+                              {level.recent.length === 1 ? "answer" : "answers"}
+                            </small>
+                          )}
+                        </div>
+                        <ArrowRight />
+                      </a>
+                    );
+                  })}
+                </section>
+              )}
+              {data.ai && <Revisit data={data} run={run} suggestion={weak} />}
+              {ideas.length > 0 && (
+                <section>
+                  <div className="row">
+                    <h2>Recommended topics</h2>
+                    {ideas.length > 3 && (
+                      <button
+                        className="link"
+                        type="button"
+                        onClick={() =>
+                          setOffset(offset + 3 >= ideas.length ? 0 : offset + 3)
+                        }
+                      >
+                        Show more
+                      </button>
+                    )}
+                  </div>
+                  {ideas.slice(offset, offset + 3).map((idea) => (
+                    <button
+                      type="button"
+                      key={idea.name}
+                      className="topic-row idea"
+                      disabled={busy}
+                      onClick={() => {
+                        setTopic(idea.name);
+                        input.current?.focus({ preventScroll: true });
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      <span>
+                        <b>{idea.name}</b>
+                        <small>{idea.reason}</small>
+                      </span>
+                      <ArrowRight />
+                    </button>
+                  ))}
+                </section>
+              )}
+            </>
           )}
         </>
       )}
@@ -329,6 +389,8 @@ function Revisit({
 }
 function Outline({
   revision,
+  initialModel,
+  server,
   plan,
   run,
   busy,
@@ -356,11 +418,19 @@ function Outline({
                   <summary>
                     {title} · {lesson.score}/2
                   </summary>
-                  <p className="reading">{lesson.text}</p>
+                  {i === 0 && plan.opening && (
+                    <p className="opening">{plan.opening}</p>
+                  )}
+                  <RichText text={lesson.text} />
                   {ai && (
                     <Tutor
                       id={plan.id}
                       chapter={i}
+                      run={run}
+                      initialModel={initialModel}
+                      server={server}
+                      hasChat={!!plan.chatChapters?.includes(i)}
+                      opening={i === 0 ? plan.opening : undefined}
                       revision={revision}
                       busy={busy}
                     />
@@ -425,6 +495,8 @@ function Outline({
 
 function Lesson({
   plan,
+  initialModel,
+  server,
   revision,
   ai,
   lesson,
@@ -449,21 +521,26 @@ function Lesson({
         Lesson {chapter + 1} of {plan.chapters.length} · {plan.topic}
       </span>
       <h1>{plan.chapters[chapter]}</h1>
-      <p className="reading">{lesson.text}</p>
+      {chapter === 0 && plan.opening && (
+        <p className="opening">{plan.opening}</p>
+      )}
+      <RichText text={lesson.text} />
       {ai && (
         <Tutor
           id={plan.id}
           chapter={chapter}
+          run={run}
+          initialModel={initialModel}
+          server={server}
+          hasChat={!!plan.chatChapters?.includes(chapter)}
+          opening={chapter === 0 ? plan.opening : undefined}
           revision={revision}
           busy={busy}
           start={
             quizzing
               ? undefined
-              : async (discussion) => {
-                  if (
-                    !discussion.length ||
-                    (await run({ op: "lessonQuiz", id: plan.id, discussion }))
-                  )
+              : async (tailor) => {
+                  if (!tailor || (await run({ op: "lessonQuiz", id: plan.id })))
                     setQuizzing(true);
                 }
           }

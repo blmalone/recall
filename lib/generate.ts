@@ -87,6 +87,7 @@ type Generator = (
   text: string,
   items: Item[],
   replace?: Item,
+  model?: import("./models").ModelChoice,
 ) => Effect.Effect<{ title: string; cards: Question[] }, Problem>;
 
 export const CardGenerator = Context.Service<Generator>("recall/CardGenerator");
@@ -95,6 +96,7 @@ export const generate: Generator = Effect.fnUntraced(function* (
   text: string,
   items: Item[],
   replace?: Item,
+  model?: import("./models").ModelChoice,
 ) {
   const { title, cards } = yield* ask(
     result,
@@ -113,6 +115,7 @@ export const generate: Generator = Effect.fnUntraced(function* (
         items.filter((c) => c.source === replace.source).map((c) => c.question),
     },
     6500,
+    model,
   );
   return yield* Effect.try({
     try: () => {

@@ -2057,3 +2057,273 @@ dialog .practice [role="status"] {
     flex-wrap: wrap;
   }
 }
+.model-actions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.model-actions .model-trigger,
+.model-settings .model-trigger {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  gap: 6px;
+  background: transparent;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 450;
+  white-space: nowrap;
+}
+.model-trigger svg {
+  width: 15px;
+  height: 15px;
+}
+.models {
+  position: fixed;
+  inset: var(--menu-y, 10px) auto auto var(--menu-x, 10px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  margin: 0;
+  padding: 0;
+  width: 326px;
+  max-height: calc(100dvh - 24px);
+  box-shadow:
+    0 10px 46px #0002,
+    0 2px 7px #0001;
+  border-radius: 19px;
+}
+.models::backdrop {
+  background: transparent;
+}
+.models[open] {
+  animation: enter 0.15s ease-out;
+}
+.models > fieldset {
+  padding: 7px;
+}
+.models > fieldset > small {
+  display: block;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.models > fieldset > small:first-child {
+  font-weight: 550;
+}
+.models > fieldset > small:last-child {
+  border-top: 1px solid var(--border);
+  margin-top: 5px;
+}
+dialog.models button {
+  display: flex;
+  text-align: left;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  gap: 6px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 510;
+  color: var(--ink);
+  background: none;
+}
+.models button small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 1px;
+}
+.models button[aria-pressed="true"],
+dialog.models button:hover {
+  background: var(--soft);
+}
+.models button:focus-visible {
+  outline-offset: -2px;
+}
+.models button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.1;
+}
+.model-settings {
+  border-block: 1px solid var(--border);
+  padding-block: 10px;
+}
+.model-settings legend {
+  font-weight: 540;
+  padding-right: 10px;
+}
+.model-settings .row {
+  margin: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.model-settings > small {
+  display: block;
+  margin-top: 6px;
+}
+.tutor form {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.tutor form:focus-within {
+  border-color: var(--accent);
+}
+.tutor form textarea {
+  field-sizing: content;
+  margin: 0;
+  min-height: 53px;
+  max-height: 32vh;
+  border: 0;
+  background: none;
+  padding: 3px 4px;
+  resize: none;
+  outline: none;
+}
+.tutor form .primary,
+.ask .model-actions .primary {
+  position: static;
+  min-height: 40px;
+  min-width: 40px;
+  flex: none;
+  width: auto;
+  border-radius: 22px;
+  padding: 0 14px;
+}
+.tutor form .primary,
+.ask .model-actions .primary:has(svg:only-child) {
+  padding: 0 10px;
+}
+.ask .model-actions .primary[aria-label="Create plan"],
+.ask .model-actions .primary[aria-label="Open existing plan"] {
+  padding: 0 16px;
+}
+.ask .model-actions .primary:disabled {
+  background: var(--soft);
+  color: var(--muted);
+  opacity: 1;
+}
+.opening {
+  margin-left: auto;
+  max-width: 90%;
+  padding: 12px 17px;
+  white-space: pre-wrap;
+  background: var(--wash);
+  color: var(--ink);
+  border-radius: 18px 18px 5px 18px;
+}
+.prose {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.prose p,
+.conversation .prose p {
+  white-space: normal;
+  color: inherit;
+}
+.prose > * + * {
+  margin-top: 14px;
+}
+.prose ul,
+.prose ol {
+  padding-left: 24px;
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: 6px;
+}
+.prose pre,
+.prose table,
+.prose .katex-display {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.prose pre {
+  border-radius: 10px;
+  background: var(--soft);
+  padding: 16px;
+}
+.prose code {
+  font: 14px/1.6 var(--mono);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.prose pre code {
+  padding: 0;
+}
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.prose :is(h1, h2, h3, h4) {
+  font: 550 19px/1.4 var(--display);
+  margin: 18px 0 8px;
+}
+.prose th,
+.prose td {
+  padding: 6px 10px;
+  text-align: left;
+  border: 1px solid var(--border);
+}
+.prose strong {
+  font-weight: 620;
+}
+@media (max-width: 600px) {
+  .models {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 23px 23px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .models::backdrop {
+    background: #0006;
+  }
+  .models > fieldset:before {
+    content: "";
+    display: block;
+    margin: 3px auto;
+    background: var(--border);
+    height: 4px;
+    width: 36px;
+    border-radius: 4px;
+  }
+  dialog.models button {
+    min-height: 64px;
+  }
+  .ask-box .guided span {
+    display: none;
+  }
+  .ask-box .guided {
+    min-width: 44px;
+  }
+  .model-actions .model-trigger {
+    min-height: 44px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .controls-row:has(.guided[aria-pressed="true"]) .model-actions {
+    flex-wrap: wrap;
+  }
+  .controls-row:has(.guided[aria-pressed="true"]) .model-actions .primary {
+    font-size: 13px;
+  }
+}

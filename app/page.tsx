@@ -12,7 +12,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { day, type Snapshot, type Action } from "../lib/model";
-import { request, go } from "./client";
+import { request, go, type Stream } from "./client";
 import { Today, Progress } from "./overview";
 import { Learn } from "./learn";
 import { Quiz } from "./quiz";
@@ -105,35 +105,46 @@ export default function Home() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [update]);
-  async function run(action: Action) {
+  async function run(action: Action, stream?: Stream) {
     if (waiting.current) return;
     waiting.current = true;
     setLoading(
-      action.op === "plan"
-        ? action.instant
-          ? "Preparing your lesson…"
-          : "Planning lessons…"
-        : action.op === "lesson"
-          ? "Writing lesson…"
-          : action.op === "lessonQuiz"
-            ? "Preparing your questions…"
-            : action.op === "recordQuiz"
-              ? "Saving score…"
-              : "Working…",
+      stream
+        ? "Replying…"
+        : action.op === "plan"
+          ? action.instant
+            ? "Preparing your lesson…"
+            : "Planning lessons…"
+          : action.op === "lesson"
+            ? "Writing lesson…"
+            : action.op === "lessonQuiz"
+              ? "Preparing your questions…"
+              : action.op === "recordQuiz"
+                ? "Saving score…"
+                : "Working…",
     );
     notify("");
     try {
-      const result = await request(action, snapshot.current?.revision);
+      const result = await request(
+        action,
+        snapshot.current?.revision,
+        stream?.signal,
+        stream?.show,
+      );
       if (result.cleared) {
         location.replace("/");
         return;
       }
       if (result.revision) {
-        update(result);
-        return result as Snapshot;
+        const { turn, ...updated } = result;
+        update(updated);
+        return { ...updated, turn };
       }
     } catch (e) {
-      notify(e instanceof Error ? e.message : "Unable to save. Please retry.");
+      if (!stream?.signal.aborted)
+        notify(
+          e instanceof Error ? e.message : "Unable to save. Please retry.",
+        );
     } finally {
       waiting.current = false;
       setLoading("");
@@ -271,7 +282,7 @@ export default function Home() {
           </button>
         </aside>
       )}
-      {busy && loading !== "Saving score…" && (
+      {busy && loading !== "Replying…" && loading !== "Saving score…" && (
         <div role="status" className="loading">
           <LoaderCircle className="spin" />
           {loading}

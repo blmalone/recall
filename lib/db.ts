@@ -7,6 +7,7 @@ import {
   type Collection,
   type RecordEntry,
   type Event,
+  type Exchange,
 } from "./model";
 
 let pool: ReturnType<typeof postgres> | undefined;
@@ -75,6 +76,23 @@ export async function save(sql: postgres.TransactionSql, data: Collection) {
 }
 export async function append(sql: postgres.TransactionSql, e: RecordEntry) {
   await sql`insert into recall.reviews(card_id,event) values (${e.card},${JSON.stringify(e)}::text::jsonb)`;
+}
+export async function chatContext(
+  sql: postgres.TransactionSql,
+  plan: string,
+  chapter: number,
+) {
+  const rows = await sql<
+    Exchange[]
+  >`select question,reply,model from recall.tutor_turns where plan=${plan} and chapter=${chapter} order by seq desc limit 24`;
+  let remaining = 48000;
+  const turns: Exchange[] = [];
+  for (const row of rows) {
+    remaining -= row.question.length + row.reply.length;
+    if (remaining < 0) break;
+    turns.unshift(row);
+  }
+  return turns;
 }
 export async function close() {
   await pool?.end();

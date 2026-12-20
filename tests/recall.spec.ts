@@ -10,10 +10,13 @@ test("RLS hides all rows outside the current owner", async () => {
     await db.begin(async (sql) => {
       await sql`select set_config('recall.owner','fictional',true)`;
       await sql`insert into recall.collections(data) values ('{}')`;
+      await sql`insert into recall.tutor_turns(plan,chapter,question,reply,model) values (gen_random_uuid(),0,'Synthetic','Example','test')`;
       await sql`select set_config('recall.owner','other',true)`;
+      expect(await sql`select owner from recall.tutor_turns`).toHaveLength(0);
       expect(await sql`select owner from recall.collections`).toHaveLength(0);
       await sql`select set_config('recall.owner','fictional',true)`;
       await sql`delete from recall.collections`;
+      expect(await sql`select owner from recall.tutor_turns`).toHaveLength(0);
     });
   } finally {
     await db.end();
@@ -49,6 +52,7 @@ test("an older library gains stable topic IDs once and keeps its plan progress",
       });
       expect(next.data.topics[0].aliases).toContain("RL");
       await sql`delete from recall.collections`;
+      expect(await sql`select owner from recall.tutor_turns`).toHaveLength(0);
     });
   } finally {
     await db.end();
@@ -192,6 +196,21 @@ test("private selection, structured generation, approval, scheduling, export and
                     ],
                   }
                 : { title: "Incentives", cards: [card] };
+    if (JSON.parse(body).stream) {
+      res.setHeader("Content-Type", "text/event-stream");
+      const stream = JSON.stringify(lessonReplies[text.format.name] ?? output);
+      for (let i = 0; i < stream.length; i += 10)
+        res.write(
+          "data: " +
+            JSON.stringify({
+              type: "response.output_text.delta",
+              delta: stream.slice(i, i + 10),
+            }) +
+            "\n\n",
+        );
+      res.end('data: {"type":"response.completed"}\n\n');
+      return;
+    }
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify({
@@ -355,6 +374,20 @@ test("private selection, structured generation, approval, scheduling, export and
         })
       ).status(),
     ).toBe(400);
+    await nav("Settings");
+    await page.getByRole("button", { name: /Quizzes & imports,/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /GPT-6.2 Sol/ })
+      .click();
+    await page.getByRole("button", { name: /Written grading,/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /GPT-6.3 Astra/ })
+      .click();
+    await click("Save settings");
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    await nav("Today");
     await page.getByRole("link", { name: "Quiz me" }).click();
     await page.getByRole("button", { name: /Multiple choice/ }).click();
     await page.getByText("All defects get fixed.").click();
@@ -388,6 +421,8 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(quizzed.cards).toEqual(state.cards);
     expect((await snapshot()).history).toEqual(state.history);
     expect(calls).toHaveLength(4);
+    expect(JSON.parse(calls[2]).model).toBe("gpt-6.2-sol");
+    expect(JSON.parse(calls[3]).model).toBe("gpt-6.3-astra");
     expect(JSON.parse(calls[3]).store).toBe(false);
     expect(calls[3]).not.toContain(source);
     await nav("Library");
@@ -540,7 +575,9 @@ test("private selection, structured generation, approval, scheduling, export and
     });
     page.once("dialog", (d) => d.accept());
     await click("Delete plan");
-    await expect(page.getByText("Ask tutor", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Ask tutor", exact: true }),
+    ).toBeVisible();
     const deleted = await snapshot();
     expect(deleted.plans).toEqual([]);
     expect(deleted.cards).toEqual(afterLesson.cards);
@@ -583,6 +620,11 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(page.getByText("Question 1 of 2")).toHaveCount(0);
     await fits();
     const startChat = await snapshot();
+    await page.getByRole("button", { name: /Tutor model, GPT-5.4/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Astra · High/ })
+      .click();
     await click("Show me an example");
     await expect(
       page.getByText("A shelf is a simple example of a limit."),
@@ -596,12 +638,32 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(latestInput().discussion).toEqual([
       {
         question: "Show me an example",
+        model: "gpt-6.3-astra",
         reply: "A shelf is a simple example of a limit.",
       },
     ]);
     expect(latestInput().question).toBe(followUp);
     expect(JSON.parse(calls.at(-1) ?? "").store).toBe(false);
-    expect((await snapshot()).revision).toBe(startChat.revision);
+    await expect(
+      page.getByRole("button", { name: "Send question" }),
+    ).toBeVisible();
+    const latestRequest = JSON.parse(calls.at(-1) ?? "");
+    expect(latestRequest.model).toBe("gpt-6.3-astra");
+    expect(latestRequest.reasoning.effort).toBe("high");
+    expect((await snapshot()).revision).not.toBe(startChat.revision);
+    async function exportedChats() {
+      const response = await request.post("/api/recall", {
+        headers: {
+          ...headers,
+          "X-Recall-Revision": (await snapshot()).revision,
+        },
+        data: { op: "export" },
+      });
+      return (await response.json()).conversations;
+    }
+    expect(await exportedChats()).toHaveLength(2);
+    await page.reload();
+    await expect(page.getByText(followUp)).toBeVisible();
     await fits();
     await click("Quiz me");
     await expect(page.getByText("Why is shelf space scarce?")).toBeVisible();
@@ -616,16 +678,21 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(learned.history).toEqual(finished.history);
     expect(learned.cards.at(-2).question).toEqual("Why is shelf space scarce?");
     await page.locator(".chapters summary").click();
+    await expect(page.getByText(followUp)).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await click("Clear chat");
     await expect(page.getByText(followUp)).toHaveCount(0);
     await click("Explain more simply");
     await expect(
       page.getByText("A shelf is a simple example of a limit."),
     ).toBeVisible();
+    page.once("dialog", (d) => d.accept());
     await click("Clear chat");
     await expect(
       page.getByText("A shelf is a simple example of a limit."),
     ).toHaveCount(0);
 
+    expect(await exportedChats()).toHaveLength(0);
     const costBefore = calls.length;
     await nav("Library");
     await page.getByRole("link", { name: "Plans", exact: true }).click();
@@ -662,12 +729,19 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
     await page.goto("/");
     await input.fill("Why is free time scarce for a synthetic learner?");
+    await page.getByRole("button", { name: /Tutor model,/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /GPT-6.2 Sol/ })
+      .click();
     await click("Ask tutor");
+    await expect(page.getByText("Ask your tutor")).toBeVisible();
+    expect(JSON.parse(calls.at(-1) ?? "").model).toBe("gpt-6.2-sol");
     await expect(
       page.getByText("One hour of practice leaves one fewer hour to rest."),
     ).toBeVisible();
     const instant = await snapshot();
-    expect(JSON.stringify(instant)).not.toContain("synthetic learner");
+    expect(instant.plans[0].opening).toContain("synthetic learner");
     await nav("Progress");
     await page
       .locator(".level-row")

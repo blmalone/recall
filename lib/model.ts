@@ -1,3 +1,4 @@
+import { modelChoice, type ModelChoice } from "./models";
 import { z } from "zod";
 import type { Grade } from "ts-fsrs";
 
@@ -65,6 +66,9 @@ export type Connection = {
   card?: string;
 };
 export type Plan = {
+  model?: ModelChoice;
+  opening?: string;
+  chatChapters?: number[];
   topicId?: string | null;
   subject?: string;
   suggestions?: string[];
@@ -94,6 +98,9 @@ export type RecordEntry = Event & {
   retention: number;
 };
 export const preferences = z.object({
+  tutorModel: modelChoice.optional(),
+  quizModel: modelChoice.optional(),
+  gradingModel: modelChoice.optional(),
   limit: z.number().int().min(0).max(50),
   retention: z.number().int().min(75).max(97),
   theme: z.enum(["system", "light", "dark"]),
@@ -135,6 +142,7 @@ export type Snapshot = Collection & {
   history: Event[];
   email: string;
   ai: boolean;
+  defaultModel?: string;
   local: boolean;
   retention: number | null;
   intervals: Record<string, number[]>;
@@ -151,9 +159,7 @@ export function empty(zone: string): Collection {
     sources: [],
   };
 }
-const exchange = z.object({ question: line(1200), reply: line(2400) });
-export type Exchange = z.infer<typeof exchange>;
-const discussion = z.array(exchange).max(4);
+export type Exchange = { question: string; reply: string; model: string };
 const pick = z.number().int().min(0).max(3);
 const topicName = line(48).refine(
   (s) => !s.includes(","),
@@ -191,7 +197,8 @@ export const action = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("plan"),
-    topic: line(1200),
+    topic: line(6000),
+    model: modelChoice.optional(),
     instant: z.boolean().optional(),
     beginner: z.boolean().optional(),
   }),
@@ -199,13 +206,22 @@ export const action = z.discriminatedUnion("op", [
     op: z.literal("askTutor"),
     id: z.uuid(),
     chapter: z.int().min(0).max(4),
-    question: line(1200),
-    discussion,
+    question: line(6000),
+    model: modelChoice.optional(),
   }),
   z.object({
     op: z.literal("lessonQuiz"),
     id: z.uuid(),
-    discussion: discussion.min(1),
+  }),
+  z.object({
+    op: z.literal("chatHistory"),
+    id: z.uuid(),
+    chapter: z.int().min(0).max(4),
+  }),
+  z.object({
+    op: z.literal("clearChat"),
+    id: z.uuid(),
+    chapter: z.int().min(0).max(4),
   }),
   z.object({ op: z.literal("lesson"), id: z.uuid(), warmup: pick.optional() }),
   z.object({

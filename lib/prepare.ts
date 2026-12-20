@@ -33,7 +33,9 @@ export const prepare = Effect.fnUntraced(function* (
       new Problem("Already imported. Check your library or pending questions."),
     );
   const generate = yield* CardGenerator;
-  const result = manual ? input.deck : yield* generate(text, data.cards);
+  const result = manual
+    ? input.deck
+    : yield* generate(text, data.cards, undefined, data.settings.quizModel);
   const cards = unique(result.cards, data.cards);
   if (!cards.length)
     return yield* Effect.fail(
@@ -68,7 +70,12 @@ export const regenerate = Effect.fnUntraced(function* (
       ),
     );
   const generate = yield* CardGenerator;
-  const result = yield* generate(body || target.excerpt, data.cards, target);
+  const result = yield* generate(
+    body || target.excerpt,
+    data.cards,
+    target,
+    data.settings.quizModel,
+  );
   const replacement = unique(result.cards, data.cards)[0];
   if (!replacement)
     return yield* Effect.fail(
