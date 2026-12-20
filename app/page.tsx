@@ -9,12 +9,10 @@ import {
   X,
   ArrowRight,
   PanelLeft,
-  GraduationCap,
 } from "lucide-react";
 import { day, type Snapshot, type Action } from "../lib/model";
-import { request, saveStudy, go, type Stream } from "./client";
+import { request, saveStudy, go } from "./client";
 import { Today, Progress } from "./overview";
-import { Learn } from "./learn";
 import { Quiz } from "./quiz";
 import { Review } from "./review";
 import { ChatImport } from "./chat-import";
@@ -32,7 +30,6 @@ function Brand() {
 }
 const nav = [
   ["today", "Today", Sun],
-  ["learn", "Learn", GraduationCap],
   ["library", "Library", BookOpen],
   ["progress", "Progress", ChartNoAxesColumn],
   ["settings", "Settings", Settings],
@@ -74,7 +71,13 @@ export default function Home() {
           setAuth(res.configured);
           setData(undefined);
           snapshot.current = undefined;
-        } else if (!last || last.revision === res.revision) update(res);
+        } else if (
+          !last ||
+          last.revision === res.revision ||
+          !location.hash ||
+          location.hash === "#today"
+        )
+          update(res);
         else notify("Changes saved elsewhere. Reload to continue.");
       } catch {
         notify("Unable to reach Recall. Check your connection and reload.");
@@ -105,50 +108,27 @@ export default function Home() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [update]);
-  async function run(action: Action, stream?: Stream) {
+  async function run(action: Action) {
     if (waiting.current) return;
     waiting.current = true;
-    setLoading(
-      stream
-        ? "Replying…"
-        : action.op === "plan"
-          ? action.instant
-            ? "Preparing your lesson…"
-            : "Planning lessons…"
-          : action.op === "lesson"
-            ? "Writing lesson…"
-            : action.op === "lessonQuiz"
-              ? "Preparing your questions…"
-              : action.op === "recordQuiz"
-                ? "Saving score…"
-                : "Working…",
-    );
+    setLoading(action.op === "recordQuiz" ? "Saving score…" : "Working…");
     notify("");
     try {
       const current = snapshot.current;
       const result =
         current && (action.op === "grade" || action.op === "recordQuiz")
           ? await saveStudy(action, current)
-          : await request(
-              action,
-              snapshot.current?.revision,
-              stream?.signal,
-              stream?.show,
-            );
+          : await request(action, snapshot.current?.revision);
       if (result.cleared) {
         location.replace("/");
         return;
       }
       if (result.revision) {
-        const { turn, ...updated } = result;
-        update(updated);
-        return { ...updated, turn };
+        update(result);
+        return result;
       }
     } catch (e) {
-      if (!stream?.signal.aborted)
-        notify(
-          e instanceof Error ? e.message : "Unable to save. Please retry.",
-        );
+      notify(e instanceof Error ? e.message : "Unable to save. Please retry.");
     } finally {
       waiting.current = false;
       setLoading("");
@@ -193,13 +173,15 @@ export default function Home() {
       </main>
     );
   const props = { data, run };
-  const [view, filter, transfer] = (
-    page || (data.ai ? "learn" : "today")
-  ).split("/");
+  const [route, filter, transfer] = page.split("/");
+  const view = route && route !== "learn" ? route : "today";
   const focus = view === "review" || view === "quiz";
-  const plans = data.plans.slice(0, 4);
   const topics = data.topics
-    .filter((t) => !plans.some((p) => p.topicId === t.id && p.topic === t.name))
+    .filter((t) =>
+      data.cards.some(
+        (c) => c.status === "active" && c.topicIds?.includes(t.id),
+      ),
+    )
     .slice(0, 5);
   return (
     <>
@@ -227,41 +209,27 @@ export default function Home() {
               </button>
             </div>
             <nav>
-              {nav.map(([id, label, Icon]) =>
-                id === "learn" && !data.ai ? null : (
-                  <a
-                    key={id}
-                    title={label}
-                    aria-label={label}
-                    aria-current={
-                      (view === "import" ? "library" : view) === id
-                        ? "page"
-                        : undefined
-                    }
-                    href={"#" + id}
-                    className={"nav-" + id}
-                  >
-                    <Icon />
-                    <span>{label}</span>
-                    {id === "library" &&
-                      data.cards.some((c) => c.status === "draft") && <i />}
-                  </a>
-                ),
-              )}
-            </nav>
-            <div className="shortcuts">
-              {plans.length > 0 && <a href="#library/plans">Learning plans</a>}
-              {plans.map((p) => (
+              {nav.map(([id, label, Icon]) => (
                 <a
-                  className="shortcut"
-                  key={p.id}
-                  title={p.topic}
-                  aria-current={p.id === filter ? "page" : undefined}
-                  href={"#learn/" + p.id}
+                  key={id}
+                  title={label}
+                  aria-label={label}
+                  aria-current={
+                    (view === "import" ? "library" : view) === id
+                      ? "page"
+                      : undefined
+                  }
+                  href={"#" + id}
+                  className={"nav-" + id}
                 >
-                  {p.topic}
+                  <Icon />
+                  <span>{label}</span>
+                  {id === "library" &&
+                    data.cards.some((c) => c.status === "draft") && <i />}
                 </a>
               ))}
+            </nav>
+            <div className="shortcuts">
               {topics.length > 0 && <a href="#library/topics">Topics</a>}
               {topics.map((t) => (
                 <a
@@ -295,7 +263,7 @@ export default function Home() {
           </button>
         </aside>
       )}
-      {busy && loading !== "Replying…" && loading !== "Saving score…" && (
+      {busy && loading !== "Saving score…" && (
         <div
           role="status"
           className={loading === "Working…" ? "loading saving" : "loading"}
@@ -309,9 +277,7 @@ export default function Home() {
         className={focus ? "focus" : ""}
         aria-busy={busy}
       >
-        {view === "learn" ? (
-          <Learn key={filter} {...props} id={filter} busy={busy} />
-        ) : view === "quiz" ? (
+        {view === "quiz" ? (
           <Quiz {...props} initialTopic={filter} />
         ) : view === "review" ? (
           <Review {...props} busy={busy} />
@@ -326,7 +292,7 @@ export default function Home() {
         ) : view === "settings" ? (
           <Preferences {...props} />
         ) : (
-          <Today data={data} start={() => go("review")} />
+          <Today {...props} start={() => go("review")} />
         )}
       </main>
     </>

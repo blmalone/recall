@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// Stored choices keep the original model IDs and astra-high compatible with older plans.
 export const models = [
   {
     id: "gpt-6.3-astra",

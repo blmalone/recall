@@ -96,3 +96,44 @@ test(
     assert.ok(request.aborted);
   },
 );
+
+test("shared conversation capture strips tracking, excludes hidden turns and produces drafts without storing the original", async (t) => {
+  const url = "https://chatgpt.com/share/" + crypto.randomUUID();
+  const fetch = t.mock.method(
+    globalThis,
+    "fetch",
+    async (address: string, init: RequestInit) => {
+      assert.equal(address, url);
+      assert.equal(init.redirect, "error");
+      return new Response(`<title>ChatGPT - Markets</title>
+    <aside><div data-user-message-bubble="true">Other conversations</div></aside>
+    <div data-user-message-bubble="true">What changes?</div>
+    <div data-turn-response="analysis"><div data-response-body>Intermediate</div></div>
+    <div data-turn-response="answer"><div data-final-response>
+    <div data-response-body>Incentives matter.<button>Copy</button><span hidden>Secret</span></div>
+    </div></div>`);
+    },
+  );
+  const data = empty("UTC");
+  const result = await Effect.runPromise(
+    prepare({ ...input, text: url + "?tracking=1", link: true }, data).pipe(
+      Effect.provideService(CardGenerator, (text) => {
+        assert.equal(
+          text,
+          "User: What changes?\n\nAssistant: Incentives matter.",
+        );
+        return Effect.succeed(deck);
+      }),
+    ),
+  );
+  assert.equal(result.source.title, "Markets");
+  assert.equal(result.source.method, "link");
+  assert.equal(result.body, undefined);
+  assert.deepEqual(result.cards, deck.cards);
+  assert.ok(
+    Exit.isFailure(
+      await Effect.runPromiseExit(fetchShare(url.replace("/share/", "/c/"))),
+    ),
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+});

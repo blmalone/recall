@@ -1,22 +1,21 @@
 import { Effect } from "effect";
 import { Parser } from "htmlparser2";
 import { Problem } from "./model";
+import { captureInput } from "./capture";
 export function shareURL(input: string) {
-  const match =
-    /^https:\/\/(?:chatgpt\.com|chat\.openai\.com)\/share\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/?(?:[?#].*)?$/i.exec(
-      input,
-    );
-  if (!match)
+  const result = captureInput(input);
+  if (result.kind !== "shared")
     throw new Problem(
       "Use a ChatGPT share link, or paste the private text instead.",
     );
-  return "https://chatgpt.com/share/" + match[1];
+  return result.text;
 }
 export function readHTML(html: string) {
   let title = "",
     depth = 0,
     blocked = 0,
     readTitle = false,
+    answer = 0,
     root = 0,
     role = "",
     current = "";
@@ -26,12 +25,39 @@ export function readHTML(html: string) {
       depth++;
       if (
         !blocked &&
-        ["script", "style", "nav", "button", "svg"].includes(name)
+        ([
+          "script",
+          "style",
+          "nav",
+          "aside",
+          "form",
+          "button",
+          "svg",
+          "dialog",
+          "template",
+        ].includes(name) ||
+          "inert" in attrs ||
+          "hidden" in attrs ||
+          attrs["aria-hidden"] === "true" ||
+          attrs["data-turn-response"] === "analysis" ||
+          attrs["data-message-author-role"] === "tool")
       )
         blocked = depth;
       if (blocked) return;
       if (name === "title") readTitle = true;
-      const author = attrs["data-message-author-role"];
+      if (
+        !answer &&
+        ("data-final-response" in attrs ||
+          attrs["data-turn-response"] === "answer")
+      )
+        answer = depth;
+      const author =
+        attrs["data-message-author-role"] ??
+        (attrs["data-user-message-bubble"] === "true"
+          ? "user"
+          : answer && "data-response-body" in attrs
+            ? "assistant"
+            : undefined);
       if (!root && (author === "assistant" || author === "user")) {
         root = depth;
         role = author;
@@ -44,6 +70,7 @@ export function readHTML(html: string) {
       if (root) current += text;
     },
     onclosetag(name) {
+      if (answer === depth) answer = 0;
       if (root === depth) {
         if (current.trim())
           messages.push(

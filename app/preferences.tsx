@@ -1,13 +1,7 @@
-import { ModelPicker } from "./model-picker";
 import { useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { request, type Props } from "./client";
 export function Preferences({ data: d, run }: Props) {
-  const [models, setModels] = useState({
-    tutorModel: d.settings.tutorModel ?? "default",
-    quizModel: d.settings.quizModel ?? "default",
-    gradingModel: d.settings.gradingModel ?? "default",
-  });
   const [msg, setMsg] = useState("");
   async function download() {
     try {
@@ -39,7 +33,7 @@ export function Preferences({ data: d, run }: Props) {
             await run({
               op: "settings",
               settings: {
-                ...models,
+                ...d.settings,
                 limit: Number(f.get("limit")),
                 retention: Number(f.get("retention")),
                 theme: f.get("theme") as typeof d.settings.theme,
@@ -98,36 +92,6 @@ export function Preferences({ data: d, run }: Props) {
             <option value="dark">Dark</option>
           </select>
         </label>
-        {d.ai && (
-          <fieldset className="model-settings">
-            <legend>AI models</legend>
-            {(
-              [
-                ["tutorModel", "New chats"],
-                ["quizModel", "Quizzes & imports"],
-                ["gradingModel", "Written grading"],
-              ] as const
-            ).map(([key, label]) => (
-              <div key={key} className="row">
-                <span>{label}</span>
-                <ModelPicker
-                  label={label}
-                  server={d.defaultModel}
-                  value={models[key]}
-                  onChange={(value) => {
-                    setModels({ ...models, [key]: value });
-                    setMsg("");
-                  }}
-                />
-              </div>
-            ))}
-            <small>
-              Automatic chooses Mini or Astra based on the request. Existing
-              chats keep their model. Higher reasoning can take longer and use
-              more API credit.
-            </small>
-          </fieldset>
-        )}
         <button type="submit" className="primary">
           Save settings
         </button>

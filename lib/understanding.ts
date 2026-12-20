@@ -31,11 +31,6 @@ export function recordQuiz(data: Collection, a: RecordQuiz, now: Date) {
     if (!card) throw new Problem("Question no longer available.");
     attempt.card = card.id;
     attempt.topicIds = card.topicIds ?? [];
-  } else if ("plan" in from) {
-    const plan = data.plans.find((p) => p.id === from.plan);
-    if (!plan?.completed.length)
-      throw new Problem("Lesson no longer available.");
-    if (plan.topicId) attempt.topicIds = [plan.topicId];
   } else {
     if (!data.topics.some((t) => t.id === from.topic))
       throw new Problem("Topic no longer available.");
@@ -105,7 +100,7 @@ export function byTopic(data: Collection) {
         a.topic.name.localeCompare(b.topic.name),
     );
 }
-export function tutorContext(data: Collection, id?: string | null) {
+export function practiceContext(data: Collection, id?: string | null) {
   if (!id) return;
   const { score, recent, revisit } = understanding(
     data.attempts.filter((a) => a.topicIds.includes(id)),

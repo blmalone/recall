@@ -1,4 +1,3 @@
-import { parse } from "partial-json";
 import { selectModel, type ModelChoice } from "./models";
 import { Effect, Schedule } from "effect";
 import OpenAI from "openai";
@@ -14,7 +13,6 @@ function failure(error: unknown) {
   return "failed" as const;
 }
 
-export type Preview = (text: string) => void;
 export function ask<T>(
   schema: z.ZodType<T>,
   name: string,
@@ -22,7 +20,6 @@ export function ask<T>(
   input: unknown,
   budget: number,
   choice?: ModelChoice,
-  preview?: Preview,
 ) {
   return Effect.gen(function* () {
     if (!process.env.OPENAI_API_KEY)
@@ -58,41 +55,12 @@ export function ask<T>(
       text: { format: zodTextFormat(schema, name) },
     };
     const timeout = effort ? 105000 : 48000;
-    let started = false;
     const parsed = yield* Effect.tryPromise({
       try: async (signal) => {
-        if (!preview) {
-          const response = await client.responses.parse(params, { signal });
-          if (response.status !== "completed" || !response.output_parsed)
-            throw failed();
-          return response.output_parsed as T;
-        }
-        const events = await client.responses.create(
-          { ...params, stream: true },
-          { signal },
-        );
-        let raw = "",
-          last = "";
-        for await (const event of events) {
-          if (event.type === "response.completed")
-            return schema.parse(JSON.parse(raw));
-          if (event.type !== "response.output_text.delta") continue;
-          started = true;
-          raw += event.delta;
-          // Only expose the answer while it arrives, never the hidden quiz keys.
-          let part: { text?: unknown; reply?: unknown } | undefined;
-          try {
-            part = parse(raw);
-          } catch {
-            continue;
-          }
-          const text = name === "tutor_reply" ? part?.reply : part?.text;
-          if (typeof text === "string" && text !== last) {
-            preview(text);
-            last = text;
-          }
-        }
-        throw failed();
+        const response = await client.responses.parse(params, { signal });
+        if (response.status !== "completed" || !response.output_parsed)
+          throw failed();
+        return response.output_parsed as T;
       },
       catch: failure,
     }).pipe(
@@ -100,7 +68,7 @@ export function ask<T>(
       Effect.retry({
         times: effort ? 0 : 1,
         schedule: Schedule.spaced("500 millis"),
-        while: (error) => !started && error === "temporary",
+        while: (error) => error === "temporary",
       }),
       Effect.mapError((error) =>
         error === "quota"

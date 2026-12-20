@@ -6,7 +6,7 @@ import {
   byTopic,
   recordQuiz,
   understanding,
-  tutorContext,
+  practiceContext,
 } from "../lib/understanding";
 
 function answers(grades: string): Attempt[] {
@@ -51,9 +51,9 @@ test("new evidence clears a missed concept, merging deduplicates, deletion unlin
   ];
   data.attempts = answers("-+");
   for (const a of data.attempts) a.topicIds = [id, into];
-  assert.deepEqual(tutorContext(data, id)?.revisit, ["Example 0"]);
+  assert.deepEqual(practiceContext(data, id)?.revisit, ["Example 0"]);
   data.attempts[1].concept = "example 0";
-  assert.deepEqual(tutorContext(data, id)?.revisit, []);
+  assert.deepEqual(practiceContext(data, id)?.revisit, []);
   changeTopic(data, { op: "mergeTopic", id, into });
   indexTopics(data);
   assert.equal(byTopic(data)[0].total, 2);

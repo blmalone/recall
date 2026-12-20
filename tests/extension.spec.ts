@@ -9,7 +9,7 @@ type ChromeTabs = {
   sendMessage(id: number, message: { type: string }): Promise<unknown>;
 };
 
-for (const layout of ["roles", "transcript", "web"]) {
+for (const layout of ["roles", "transcript", "selection", "web"]) {
   test(
     "the extension transfers only loaded messages once using " + layout,
     async ({ baseURL }, testInfo) => {
@@ -125,7 +125,6 @@ for (const layout of ["roles", "transcript", "web"]) {
               ai: true,
               intervals: {},
               history: [],
-              plans: [],
               revision: String(actions.length),
               cards: actions.length ? [card] : [],
               sources: actions.length ? [source] : [],
@@ -191,7 +190,9 @@ for (const layout of ["roles", "transcript", "web"]) {
           return;
         }
         await chat.goto("https://chatgpt.com/c/synthetic");
-        const button = chat.getByRole("button", { name: "Import to Recall" });
+        const button = chat.getByRole("button", {
+          name: /^Remember (this|selection)$/,
+        });
         await expect(button).toBeVisible();
         const worker =
           context.serviceWorkers()[0] ??
@@ -211,6 +212,13 @@ for (const layout of ["roles", "transcript", "web"]) {
         await expect(chat.getByText(/Wait until ChatGPT/)).toBeVisible();
         await chat.getByTestId("stop-button").evaluate((el) => el.remove());
         await button.evaluate((el) => (el as HTMLButtonElement).click());
+        if (layout === "selection") {
+          await chat.locator("nav").selectText();
+          await button.click();
+          await expect(chat.getByText(/within one message/)).toBeVisible();
+          await chat.locator(".markdown").selectText();
+          await expect(button).toHaveText("Remember selection");
+        }
         const before = context.pages().length;
         const [recall] = await Promise.all([
           context.waitForEvent("page"),
@@ -223,7 +231,10 @@ for (const layout of ["roles", "transcript", "web"]) {
         expect(actions).toEqual([
           {
             op: "generate",
-            text: "User: What changes?\n\nAssistant: " + card.excerpt,
+            text:
+              layout === "selection"
+                ? card.excerpt
+                : "User: What changes?\n\nAssistant: " + card.excerpt,
             title: sample.title,
             store: false,
             link: false,

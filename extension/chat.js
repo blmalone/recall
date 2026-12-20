@@ -22,8 +22,7 @@
   const destination = new URL("RECALL_ORIGIN").host;
   const button = document.createElement("button");
   button.type = "button";
-  button.title =
-    `Send loaded messages to ${destination} and OpenAI for study questions. Recall keeps only the title and short excerpts.`;
+  button.title = `Send loaded messages to ${destination} and OpenAI for study questions. Recall keeps only the title and short excerpts.`;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [name, value] of Object.entries({
     width: 18,
@@ -42,7 +41,17 @@
     "M2 7 12 2 22 7 12 12Z M2 12 12 17 22 12 M2 17 12 22 22 17",
   );
   svg.append(path);
-  button.append(svg, "Import to Recall");
+  const label = document.createTextNode("Remember this");
+  button.append(svg, label);
+  // Preserve a highlighted passage when the button takes a mouse click.
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  document.addEventListener("selectionchange", () => {
+    const selected = window.getSelection()?.isCollapsed === false;
+    label.textContent = selected ? "Remember selection" : "Remember this";
+    button.title = selected
+      ? `Send only the highlighted passage to ${destination} and OpenAI for draft questions.`
+      : `Send loaded messages to ${destination} and OpenAI for draft questions. Recall keeps the title and short excerpts.`;
+  });
   const status = document.createElement("output");
   root.append(style, button, status);
   // ChatGPT renders some conversations as a virtualized list of turns.
@@ -130,7 +139,7 @@
     button.focus({ preventScroll: true });
     report(
       count
-        ? `${count} loaded messages. Click Import to Recall to send this chat to ${destination} and OpenAI.`
+        ? `${count} loaded messages. Click Remember this to send this chat to ${destination} and OpenAI.`
         : "Open a conversation on chatgpt.com and wait for messages to finish loading.",
     );
     respond({ ok: true });
@@ -143,14 +152,27 @@
       );
     if (document.querySelector('[data-testid="stop-button"]'))
       return report("Wait until ChatGPT finishes answering, then try again.");
-    const text = capture();
+    const selection = window.getSelection();
+    const selected = selection && !selection.isCollapsed;
+    if (
+      selected &&
+      !messages().some(
+        (node) =>
+          node.contains(selection.anchorNode) &&
+          node.contains(selection.focusNode),
+      )
+    )
+      return report(
+        "Highlight text within one message, or clear your selection for the full conversation.",
+      );
+    const text = selected ? selection.toString().trim() : capture();
     if (!text)
       return report(
         "No visible messages found. Open a conversation and try again.",
       );
     if (text.length > 90000)
       return report(
-        "This chat exceeds 90,000 characters. Import a shorter passage in Recall.",
+        "This chat exceeds 90,000 characters. Highlight a shorter passage and try again.",
       );
     const title = document.title
       .replace(/^ChatGPT\s*[-–—]\s*|\s*[-–—]\s*ChatGPT$/gi, "")

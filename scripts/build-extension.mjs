@@ -36,9 +36,9 @@ const manifest = {
     "Import a ChatGPT conversation, selected passage or webpage into " +
     target.origin +
     " for draft study questions.",
-  version: "1.1.1",
+  version: "1.2.0",
   permissions: ["activeTab", "scripting"],
-  action: { default_title: "Import to Recall" },
+  action: { default_title: "Remember this in Recall" },
   icons,
   background: { service_worker: "background.js" },
   content_scripts: [

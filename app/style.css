@@ -675,19 +675,6 @@ textarea {
   gap: 7px;
   padding: 0 14px;
 }
-.actions .palace {
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--border);
-  opacity: 1;
-  padding: 0 10px;
-}
-.palace span {
-  font-size: 12px;
-  background: var(--soft);
-  padding: 2px 6px;
-  border-radius: 3px;
-}
 .item {
   border-top: 1px solid var(--border);
   padding: 19px 0;
@@ -1338,56 +1325,6 @@ a.topic-row:hover,
 .topic-row b {
   display: block;
 }
-.learn {
-  overflow-wrap: anywhere;
-}
-.learn > .link.danger {
-  margin-top: 38px;
-}
-.learn > a.link {
-  margin-bottom: 20px;
-}
-.learn .stack h1 {
-  margin: 0;
-  font-size: clamp(28px, 5vw, 36px);
-}
-.learn .meta {
-  display: block;
-}
-.learn input[type="text"] {
-  font-size: 16px;
-}
-.learn .link {
-  align-self: flex-start;
-  min-height: 44px;
-}
-.chapters {
-  list-style: decimal-leading-zero;
-  padding-left: 34px;
-  color: var(--muted);
-}
-.chapters li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-.chapters li::marker {
-  font: 13px var(--mono);
-}
-.chapters li[aria-current] {
-  color: var(--accent);
-  font-weight: 550;
-}
-.chapters details {
-  color: var(--ink);
-}
-.chapters .reading {
-  margin-top: 16px;
-}
-.reading {
-  white-space: pre-line;
-  line-height: 1.75;
-  font-size: 17px;
-}
 .practice {
   margin-top: 12px;
   scroll-margin-top: 28px;
@@ -1425,115 +1362,6 @@ dialog .row {
 }
 dialog .practice [role="status"] {
   scroll-margin-bottom: 94px;
-}
-
-.starting-level legend {
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 6px;
-}
-.starting-level label {
-  display: flex;
-  gap: 12px;
-  padding: 14px 16px;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  cursor: pointer;
-}
-.starting-level label + label {
-  margin-top: 8px;
-}
-.starting-level label:has(:checked) {
-  background: var(--wash);
-  border-color: var(--accent);
-}
-.starting-level small {
-  display: block;
-  font-weight: 400;
-}
-.starting-level input[type="radio"] {
-  appearance: auto;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  padding: 0;
-  flex: none;
-  accent-color: var(--accent);
-}
-.tutor {
-  border-top: 1px solid var(--border);
-  margin-top: 12px;
-  padding: 20px 0 6px;
-  gap: 12px;
-}
-.tutor .row {
-  margin: 0;
-  align-items: center;
-}
-.tutor h2 {
-  font-size: 22px;
-}
-.conversation:empty {
-  display: none;
-}
-.conversation > div {
-  scroll-margin-block: 14px 180px;
-  margin-bottom: 12px;
-}
-.conversation p {
-  white-space: pre-line;
-  color: var(--ink);
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.conversation .utterance {
-  margin: 12px 0 14px auto;
-  padding: 9px 14px;
-  width: fit-content;
-  max-width: 88%;
-  background: var(--wash);
-  border-radius: 14px 14px 3px 14px;
-}
-.tutor form {
-  position: relative;
-}
-.tutor form textarea {
-  font-size: 16px;
-  line-height: 1.45;
-  padding: 13px 62px 13px 14px;
-  min-height: 76px;
-  border-radius: 8px;
-  scroll-margin-bottom: 110px;
-}
-.tutor form .primary {
-  position: absolute;
-  right: 9px;
-  bottom: 10px;
-  width: 44px;
-  min-height: 44px;
-  border-radius: 50%;
-  padding: 0;
-}
-.suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.suggestions button {
-  flex: 1 1 auto;
-  padding: 0 10px;
-  font-size: 13px;
-  min-height: 44px;
-}
-.tutor > .primary {
-  margin-top: 10px;
-}
-.quiz-note {
-  text-align: center;
-}
-.quiz-note small {
-  display: block;
 }
 
 .library-tabs {
@@ -1578,39 +1406,6 @@ dialog .practice [role="status"] {
 }
 .topic-detail details {
   border-bottom: 1px solid var(--border);
-}
-.idea {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  padding-inline: 0;
-  background: none;
-  color: var(--ink);
-}
-.idea small {
-  font-weight: 400;
-}
-.idea:hover:not(:disabled) {
-  color: var(--accent);
-  background: none;
-}
-.learn .title {
-  gap: 14px;
-}
-.learn .title .link {
-  align-self: center;
-  flex-shrink: 0;
-}
-.learn .row {
-  margin-bottom: 0;
-}
-.learn .row button {
-  flex-shrink: 0;
-}
-.learn .row h2 {
-  font-size: 22px;
 }
 .toggle-sidebar,
 .shortcuts {
@@ -1681,7 +1476,6 @@ dialog .practice [role="status"] {
   nav {
     display: contents;
   }
-  nav a.nav-learn,
   nav a {
     display: flex;
     justify-content: flex-start;
@@ -1772,109 +1566,77 @@ dialog .practice [role="status"] {
     grid-template-columns: 1.65fr 1fr;
   }
 }
-.ask-box {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  padding: 20px 20px 14px;
-  box-shadow: 0 4px 16px #141f4d06;
-  transition: border-color 0.2s;
+.capture {
+  margin: 26px 0 0;
 }
-.ask-box:focus-within {
-  border-color: var(--accent);
-}
-.ask-box label {
-  font: 490 clamp(20px, 3vw, 24px)/1.25 var(--display);
-  letter-spacing: -0.02em;
+.capture-line,
+.capture-help,
+.capture-line label {
   display: flex;
+  gap: 12px;
   align-items: center;
+}
+.capture-line label {
+  flex: 1;
+  min-width: 0;
   position: relative;
-  isolation: isolate;
-  height: 100px;
-  background: var(--sky);
-  color: white;
-  padding: 0 38% 0 22px;
-  margin: -20px -20px 2px;
-  border-radius: 15px 15px 0 0;
-  overflow: hidden;
 }
-.ask-box label:before {
-  content: "";
+.capture-line label svg {
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: url("/lake.webp") right 34% / min(65%, 390px) auto no-repeat;
-  mask-image: linear-gradient(90deg, transparent 46%, black 78%);
-  opacity: var(--dim);
-}
-.ask-box textarea {
-  border: 0;
-  resize: none;
-  field-sizing: content;
-  padding: 0;
-  margin: 12px 0;
-  outline: none;
-  background: transparent;
-  font-size: 16px;
-  min-height: 68px;
-  max-height: 32vh;
-}
-.ask-box button {
-  border-radius: 9px;
-  gap: 9px;
-  min-height: 44px;
-  padding-inline: 15px;
-  font-size: 14px;
-}
-.ask-box .guided {
+  top: 16px;
+  left: 16px;
   color: var(--muted);
-  background: none;
-  border-color: transparent;
-  padding-inline: 8px;
-  margin-left: -8px;
+  pointer-events: none;
 }
-.ask-box .guided[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--wash);
+.capture-line textarea {
+  margin: 0;
+  font-size: 16px;
+  field-sizing: content;
+  padding: 11px 12px 11px 44px;
+  min-height: 49px;
+  max-height: 170px;
+  resize: none;
+  border-radius: 7px;
 }
-.ask fieldset {
-  margin: 16px 0;
+.capture-line .primary {
+  border-radius: 7px;
+  min-height: 49px;
 }
-.ask > small {
-  display: block;
-  margin: 12px 3px 0;
-  line-height: 1.55;
+.capture-help {
+  margin-top: 6px;
+  justify-content: space-between;
 }
-.learn > .ask ~ section {
-  margin-top: 32px;
+.capture-help .link {
+  flex: none;
+  font-size: 13px;
 }
-.learn .lesson-nav {
-  margin-bottom: 18px;
+@media (max-width: 620px) {
+  .capture {
+    margin-top: 20px;
+  }
+  .capture-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .capture-line textarea {
+    padding-left: 39px;
+  }
+  .capture-line label svg {
+    left: 13px;
+  }
+  .capture-help {
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-top: 12px;
+  }
+  .capture-help .link {
+    min-height: 44px;
+  }
 }
-.resume small,
 .level-row small {
   display: block;
   margin-top: 3px;
-}
-.refresh {
-  display: flex;
-  gap: 18px;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--wash);
-  border-radius: 9px;
-  padding: 18px 20px;
-  flex-wrap: wrap;
-}
-.refresh > div:first-child {
-  flex: 1 1 180px;
-}
-.refresh b {
-  display: block;
-  margin: 2px 0;
-}
-.refresh p {
-  font-size: 14px;
 }
 .quick-quiz button {
   color: var(--accent);
@@ -1992,30 +1754,6 @@ dialog .practice [role="status"] {
   .library-tabs a {
     font-size: 13px;
   }
-  .ask-box {
-    padding: 16px 14px 12px;
-  }
-
-  .ask-box label {
-    margin: -16px -14px 0;
-    padding: 0 35% 0 14px;
-    height: 94px;
-  }
-  .ask-box label:before {
-    background-size: 225px auto;
-    mask-image: linear-gradient(90deg, transparent 51%, black 82%);
-  }
-  .ask-box textarea {
-    min-height: 54px;
-  }
-  .ask-box button {
-    font-size: 13px;
-    padding-inline: 10px;
-  }
-  .ask-box .row {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   .level-row {
     grid-template-columns: minmax(0, 1fr) auto 46px;
     gap: 4px 8px;
@@ -2052,354 +1790,6 @@ dialog .practice [role="status"] {
     flex-wrap: wrap;
   }
 }
-.model-actions {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.model-actions .model-trigger,
-.model-settings .model-trigger {
-  min-height: 36px;
-  max-width: 100%;
-  overflow: hidden;
-  background: var(--soft);
-  color: var(--ink);
-  border: 0;
-  border-radius: 999px;
-  padding: 0 13px;
-  font-size: 14px;
-  font-weight: 480;
-  white-space: nowrap;
-  transition: background 0.14s;
-}
-.model-trigger > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.model-trigger:is(:hover, [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--ink) 11%, var(--surface));
-}
-.effort-label {
-  color: var(--muted);
-  font-weight: 400;
-}
-dialog.models {
-  position: fixed;
-  inset: 0 auto auto 0;
-  margin: 0;
-  padding: 0;
-  width: 266px;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  box-shadow:
-    0 12px 40px #0002,
-    0 2px 7px #0001;
-}
-.models::backdrop {
-  background: transparent;
-}
-.models[open] {
-  animation: enter 0.15s ease-out;
-}
-.model-panel {
-  padding: 5px 12px 9px;
-}
-.model-panel fieldset {
-  padding: 0 0 6px;
-  margin: 0;
-}
-.model-panel fieldset:has(+ button) {
-  border-bottom: 1px solid var(--border);
-}
-dialog.models button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  border: 0;
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 510;
-  padding: 8px;
-  min-height: 44px;
-}
-.models button span {
-  overflow-wrap: anywhere;
-}
-.models small {
-  display: block;
-  font-size: 12px;
-  font-weight: 400;
-}
-.model-panel fieldset > small {
-  padding: 6px 8px 0;
-}
-.models button:is([aria-pressed="true"], :hover) {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
-.models button:focus-visible {
-  outline-offset: -2px;
-}
-.models button svg {
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-dialog.models .model-row {
-  position: relative;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 20px;
-}
-.model-row svg:first-child {
-  position: absolute;
-  left: 3px;
-}
-.model-row[aria-expanded="true"] svg:last-child {
-  transform: rotate(-90deg);
-}
-.effort-track {
-  position: relative;
-  height: 44px;
-  display: flex;
-  align-items: center;
-}
-.effort-rail {
-  width: 100%;
-  background: color-mix(in srgb, var(--ink) 13%, transparent);
-  box-shadow: inset 0 0 0 1px #8883;
-  border-radius: 99px;
-  padding-inline: 14px;
-}
-.effort-marks {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 24px;
-}
-.effort-marks i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--muted) 58%, transparent);
-  margin-inline: -2px;
-}
-.effort-marks span {
-  position: absolute;
-  height: 28px;
-  width: 28px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 5px #0003;
-}
-.effort-fill {
-  position: absolute;
-  left: -14px;
-  height: 24px;
-  border-radius: 99px 0 0 99px;
-  background: #0a88fa;
-}
-.effort-marks i.filled {
-  position: relative;
-  background: #fff7;
-}
-.effort-track input[type="range"] {
-  appearance: none;
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-.effort-track input::-webkit-slider-thumb {
-  appearance: none;
-  width: 28px;
-  height: 28px;
-}
-.effort-track input::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
-  border: 0;
-}
-.effort-track:has(input:focus-visible) .effort-marks span {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.model-settings {
-  border-block: 1px solid var(--border);
-  padding-block: 10px;
-}
-.model-settings legend {
-  font-weight: 540;
-  padding-right: 10px;
-}
-.model-settings .row {
-  margin: 0;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 14px;
-}
-.model-settings > small {
-  display: block;
-  margin-top: 6px;
-}
-.tutor form {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--surface);
-}
-.tutor form:focus-within {
-  border-color: var(--accent);
-}
-.tutor form textarea {
-  field-sizing: content;
-  margin: 0;
-  min-height: 53px;
-  max-height: 32vh;
-  border: 0;
-  background: none;
-  padding: 3px 4px;
-  resize: none;
-  outline: none;
-}
-.tutor form .primary,
-.ask .model-actions .primary {
-  position: static;
-  min-height: 40px;
-  min-width: 40px;
-  flex: none;
-  width: auto;
-  border-radius: 22px;
-  padding: 0 14px;
-}
-.tutor form .primary,
-.ask .model-actions .primary:has(svg:only-child) {
-  padding: 0 10px;
-}
-.ask .model-actions .primary[aria-label="Create plan"],
-.ask .model-actions .primary[aria-label="Open existing plan"] {
-  padding: 0 16px;
-}
-.ask .model-actions .primary:disabled {
-  background: var(--soft);
-  color: var(--muted);
-  opacity: 1;
-}
-.opening {
-  margin-left: auto;
-  max-width: 90%;
-  padding: 12px 17px;
-  white-space: pre-wrap;
-  background: var(--wash);
-  color: var(--ink);
-  border-radius: 18px 18px 5px 18px;
-}
-.prose {
-  min-width: 0;
-  font-size: 16px;
-  line-height: 1.75;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.prose p,
-.conversation .prose p {
-  white-space: normal;
-  color: inherit;
-}
-.prose > * + * {
-  margin-top: 14px;
-}
-.prose ul,
-.prose ol {
-  padding-left: 24px;
-  list-style: disc;
-}
-.prose ol {
-  list-style: decimal;
-}
-.prose li + li {
-  margin-top: 6px;
-}
-.prose pre,
-.prose table,
-.prose .katex-display {
-  display: block;
-  overflow-x: auto;
-  max-width: 100%;
-}
-.prose pre {
-  border-radius: 10px;
-  background: var(--soft);
-  padding: 16px;
-}
-.prose code {
-  font: 14px/1.6 var(--mono);
-  background: var(--soft);
-  border-radius: 4px;
-  padding: 2px 4px;
-}
-.prose pre code {
-  padding: 0;
-}
-.prose a {
-  color: var(--accent);
-  text-decoration: underline;
-}
-.prose :is(h1, h2, h3, h4) {
-  font: 550 19px/1.4 var(--display);
-  margin: 18px 0 8px;
-}
-.prose th,
-.prose td {
-  padding: 6px 10px;
-  text-align: left;
-  border: 1px solid var(--border);
-}
-.prose strong {
-  font-weight: 620;
-}
-@media (max-width: 600px) {
-  .models::backdrop {
-    background: #0002;
-  }
-  .ask-box .guided span {
-    display: none;
-  }
-  .ask-box .guided {
-    min-width: 44px;
-  }
-  .model-actions .model-trigger {
-    min-height: 40px;
-    padding-inline: 10px;
-    font-size: 13px;
-  }
-  .controls-row:has(.guided[aria-pressed="true"]) .model-actions {
-    flex-wrap: wrap;
-  }
-  .controls-row:has(.guided[aria-pressed="true"]) .model-actions .primary {
-    font-size: 13px;
-  }
-}
-
 /* Keep motion local so navigation, text entry and grading stay interactive. */
 :root {
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -2445,8 +1835,6 @@ aside,
 }
 nav a svg,
 .item > summary svg,
-.model-row svg,
-.idea svg,
 .shortcut,
 .topic-row svg,
 .link svg,
@@ -2460,14 +1848,10 @@ nav a:active svg {
   transform: scale(0.9);
 }
 @media (hover: hover) {
-  .idea:hover svg:last-child,
   .topic-row:hover > svg:last-child,
   .link:hover .lucide-arrow-right,
   .primary:hover .lucide-arrow-right {
     transform: translateX(3px);
-  }
-  .model-actions .primary:enabled:hover .lucide-arrow-up {
-    transform: translateY(-1.5px);
   }
 }
 @media (min-width: 901px) {
@@ -2508,13 +1892,9 @@ nav a:active svg {
 .quiz-feedback,
 .practice [role="status"],
 .summary,
-.pending-turn,
-.reply-preview,
 .practice,
-.starting-level,
-dialog[open]:not(.models),
-.item[open] > form,
-.chapters details[open] .reading {
+dialog[open],
+.item[open] > form {
   animation: unfold 180ms var(--ease-out);
 }
 .choices-grid button {
@@ -2552,34 +1932,6 @@ dialog[open]:not(.models),
 }
 .bars div:nth-child(7) i {
   animation-delay: 120ms;
-}
-.ask-box,
-.tutor form {
-  transition:
-    border-color 160ms,
-    box-shadow 160ms;
-}
-.ask-box:focus-within,
-.tutor form:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
-}
-.effort-marks span {
-  transition: left 100ms var(--ease-out);
-}
-.effort-fill {
-  transition: width 100ms var(--ease-out);
-}
-.streaming .prose > :last-child:is(p, h2, h3)::after,
-.reply-preview > [role="status"]::after {
-  content: "";
-  display: inline-block;
-  vertical-align: middle;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  margin-left: 0.4em;
-  background: var(--accent);
-  animation: soft-blink 1.25s ease-in-out infinite;
 }
 @media (max-width: 900px) {
   nav {

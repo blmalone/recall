@@ -1,11 +1,5 @@
 import type { Snapshot, Action } from "../lib/model";
-export type Stream = { show: (text: string) => void; signal: AbortSignal };
-export type Run = (
-  action: Action,
-  stream?: Stream,
-) => Promise<
-  (Snapshot & { turn?: import("../lib/model").Exchange }) | undefined
->;
+export type Run = (action: Action) => Promise<Snapshot | undefined>;
 export type Props = { data: Snapshot; run: Run };
 export const go = (page: string) => {
   location.hash = page;
@@ -14,14 +8,12 @@ export async function request(
   action?: Action,
   revision?: string,
   signal?: AbortSignal,
-  show?: Stream["show"],
 ) {
   const res = await fetch("/api/recall", {
     method: action ? "POST" : "GET",
     cache: "no-store",
     signal,
     headers: {
-      ...(show && { Accept: "application/x-ndjson" }),
       ...(action?.op === "recordQuiz" && { "X-Recall-Delta": "score" }),
       ...(action && {
         "Content-Type": "application/json",
@@ -31,32 +23,6 @@ export async function request(
     },
     body: action && JSON.stringify(action),
   });
-  if (
-    res.headers.get("content-type")?.includes("application/x-ndjson") &&
-    res.body
-  ) {
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = "",
-      displayed = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) throw Error("Connection lost. Reload before retrying.");
-      const lines = (buffer + value).split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        const event = JSON.parse(line);
-        if (event.result) {
-          if (event.status !== 200)
-            throw Error(event.result.error || "Unable to save. Please reload.");
-          return event.result;
-        }
-        if (typeof event.delta === "string") displayed += event.delta;
-        else if (typeof event.text === "string") displayed = event.text;
-        else continue;
-        show?.(displayed);
-      }
-    }
-  }
   const result = await res.json();
   if (res.status === 401) {
     if (action) location.reload();

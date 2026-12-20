@@ -9,9 +9,7 @@ export function More({
   revision,
   from,
   run,
-  onOpenChange,
 }: {
-  onOpenChange?: (open: boolean) => void;
   run: Run;
   revision: string;
   from: Extra["from"];
@@ -65,7 +63,6 @@ export function More({
         <button
           type="button"
           onClick={() => {
-            onOpenChange?.(true);
             dialog.current?.showModal();
             if (!item) void more();
           }}
@@ -80,7 +77,6 @@ export function More({
         ref={dialog}
         aria-label="Extra practice"
         onClose={() => {
-          onOpenChange?.(false);
           current.current?.abort();
           current.current = null;
           setBusy(false);

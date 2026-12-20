@@ -1,4 +1,4 @@
-import { modelChoice, type ModelChoice } from "./models";
+import { modelChoice } from "./models";
 import { z } from "zod";
 import type { Grade } from "ts-fsrs";
 
@@ -65,25 +65,6 @@ export type Connection = {
   note: string;
   card?: string;
 };
-export type Plan = {
-  model?: ModelChoice;
-  opening?: string;
-  chatChapters?: number[];
-  topicId?: string | null;
-  subject?: string;
-  suggestions?: string[];
-  id: string;
-  topic: string;
-  chapters: string[];
-  warmup?: Challenge; // Absent for plans that start from scratch.
-  completed: {
-    text: string;
-    missed: string[];
-    score: number;
-    saved: number;
-  }[];
-  lesson?: { text: string; questions: Challenge[] };
-};
 export type Event = {
   id: string;
   card: string;
@@ -98,7 +79,6 @@ export type RecordEntry = Event & {
   retention: number;
 };
 export const preferences = z.object({
-  tutorModel: modelChoice.optional(),
   quizModel: modelChoice.optional(),
   gradingModel: modelChoice.optional(),
   limit: z.number().int().min(0).max(50),
@@ -116,7 +96,6 @@ export const preferences = z.object({
 const result = z.enum(["correct", "partial", "incorrect"]);
 const target = z.union([
   z.strictObject({ card: z.uuid() }),
-  z.strictObject({ plan: z.uuid() }),
   z.strictObject({ topic: z.uuid() }),
 ]);
 export type Attempt = {
@@ -132,7 +111,6 @@ export type Collection = {
   attempts: Attempt[];
   topics: Topic[];
   connections: Connection[];
-  plans: Plan[];
   settings: z.infer<typeof preferences>;
   cards: Item[];
   sources: Source[];
@@ -142,7 +120,6 @@ export type Snapshot = Collection & {
   history: Event[];
   email: string;
   ai: boolean;
-  defaultModel?: string;
   local: boolean;
   retention: number | null;
   intervals: Record<string, number[]>;
@@ -153,14 +130,11 @@ export function empty(zone: string): Collection {
     attempts: [],
     topics: [],
     connections: [],
-    plans: [],
     settings: { limit: 5, retention: 90, theme: "system", zone },
     cards: [],
     sources: [],
   };
 }
-export type Exchange = { question: string; reply: string; model: string };
-const pick = z.number().int().min(0).max(3);
 const topicName = line(48).refine(
   (s) => !s.includes(","),
   "Use a single name without commas.",
@@ -195,41 +169,6 @@ export const action = z.discriminatedUnion("op", [
     recent: z.array(line(800)).max(8),
     missed: z.array(line(48)).max(2),
   }),
-  z.object({
-    op: z.literal("plan"),
-    topic: line(6000),
-    model: modelChoice.optional(),
-    instant: z.boolean().optional(),
-    beginner: z.boolean().optional(),
-  }),
-  z.object({
-    op: z.literal("askTutor"),
-    id: z.uuid(),
-    chapter: z.int().min(0).max(4),
-    question: line(6000),
-    model: modelChoice.optional(),
-  }),
-  z.object({
-    op: z.literal("lessonQuiz"),
-    id: z.uuid(),
-  }),
-  z.object({
-    op: z.literal("chatHistory"),
-    id: z.uuid(),
-    chapter: z.int().min(0).max(4),
-  }),
-  z.object({
-    op: z.literal("clearChat"),
-    id: z.uuid(),
-    chapter: z.int().min(0).max(4),
-  }),
-  z.object({ op: z.literal("lesson"), id: z.uuid(), warmup: pick.optional() }),
-  z.object({
-    op: z.literal("finishLesson"),
-    id: z.uuid(),
-    answers: z.array(z.object({ pick, keep: z.boolean() })).length(2),
-  }),
-  z.object({ op: z.literal("deletePlan"), id: z.uuid() }),
   z.object({ op: z.literal("settings"), settings: preferences }),
   z.object({
     op: z.literal("grade"),

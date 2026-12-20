@@ -54,22 +54,18 @@ export function Practice({
   label,
   pick,
   onPick,
-  advance,
 }: {
   item: Challenge;
   label: string;
-  advance?: boolean;
   pick?: number;
   onPick: (i: number) => void;
 }) {
-  const section = useRef<HTMLDivElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (pick !== undefined) feedback.current?.scrollIntoView({ block: "end" });
-    else if (advance) section.current?.scrollIntoView({ block: "start" });
-  }, [pick, advance, item.question]);
+  }, [pick, item.question]);
   return (
-    <div key={item.question} className="stack practice" ref={section}>
+    <div key={item.question} className="stack practice">
       <span className="meta">{label}</span>
       <h2>{item.question}</h2>
       <Choices

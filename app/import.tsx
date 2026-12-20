@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Clipboard, Copy, ArrowLeft, ArrowRight } from "lucide-react";
 import { extract, parseDeck, prompt, type Input } from "../lib/imports";
+import { captureInput } from "../lib/capture";
 import { QuestionRow } from "./library";
 import type { Props } from "./client";
 
@@ -20,6 +21,12 @@ export function Import({ data, run }: Props) {
   const manual = tab === 3,
     bulk = tab === 2,
     link = tab === 1;
+  const inputKind = !manual && !bulk ? captureInput(text) : undefined;
+  const invalidLink =
+    inputKind &&
+    (inputKind.kind === "private" ||
+      inputKind.kind === "unsupported" ||
+      (link && text.trim() && inputKind.kind !== "shared"));
   const disabled = !manual && !data.ai;
   async function generate() {
     report("");
@@ -42,7 +49,7 @@ export function Import({ data, run }: Props) {
             op: "generate",
             ...input,
             store: original,
-            link,
+            link: link || inputKind?.kind === "shared",
           });
           if (result) {
             done++;
@@ -241,6 +248,26 @@ export function Import({ data, run }: Props) {
             </button>
           </>
         )}
+        {invalidLink && (
+          <p role="status">
+            {inputKind?.kind === "private" ? (
+              <>
+                Open this private chat in desktop Chrome and click Remember
+                this, or paste the text instead.{" "}
+                <a
+                  className="link"
+                  href={inputKind.text}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in ChatGPT <ArrowRight />
+                </a>
+              </>
+            ) : (
+              "Use a ChatGPT share link or paste the conversation in Paste text."
+            )}
+          </p>
+        )}
         {!manual && (
           <>
             <label className="check">
@@ -263,7 +290,10 @@ export function Import({ data, run }: Props) {
           className="primary"
           onClick={generate}
           disabled={
-            disabled || processing || (bulk ? !selection.length : !text.trim())
+            disabled ||
+            processing ||
+            !!invalidLink ||
+            (bulk ? !selection.length : !text.trim())
           }
         >
           {manual ? "Import cards" : "Generate questions"}

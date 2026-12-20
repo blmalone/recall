@@ -1,7 +1,6 @@
 import { memo, useState, useDeferredValue, useMemo } from "react";
 import {
   Plus,
-  Landmark,
   ChevronDown,
   Search,
   RotateCw,
@@ -11,7 +10,7 @@ import {
 } from "lucide-react";
 import { kinds, type Item, type Question } from "../lib/model";
 import { request, type Props, fmt } from "./client";
-import { Plans, Topics, TopicDetail } from "./topics";
+import { Topics, TopicDetail } from "./topics";
 import { Answer } from "./review";
 export const QuestionRow = memo(function QuestionRow({
   data,
@@ -219,13 +218,6 @@ export const QuestionRow = memo(function QuestionRow({
               <Trash2 />
               {draft ? "Discard" : "Delete"}
             </button>
-            {!draft && (
-              <button type="button" className="palace" disabled>
-                <Landmark aria-hidden="true" />
-                Memory palace
-                <span>Coming soon</span>
-              </button>
-            )}
           </div>
         </>
       )}
@@ -239,15 +231,14 @@ export function Library({
   sub,
 }: { filter?: string; sub?: string } & Props) {
   const drafts = data.cards.filter((c) => c.status === "draft").length;
-  const tab =
-    filter === "drafts" || filter === "plans" || filter === "topics"
-      ? filter
-      : "";
+  const tab = filter === "drafts" || filter === "topics" ? filter : "";
   const topic =
     tab === "topics" ? data.topics.find((t) => t.id === sub) : undefined;
   const [query, search] = useState(""),
     [type, setType] = useState(""),
-    [source, setSource] = useState(tab ? "" : filter || ""),
+    [source, setSource] = useState(
+      tab === "drafts" ? sub || "" : tab ? "" : filter || "",
+    ),
     [tag, setTag] = useState("");
   const needle = useDeferredValue(query.trim().toLowerCase());
   const index = useMemo(() => {
@@ -303,7 +294,6 @@ export function Library({
       <div className="library-tabs">
         {[
           ["", "Questions"],
-          ["plans", "Plans"],
           ["topics", "Topics"],
           ...(drafts || tab === "drafts"
             ? [["drafts", "Drafts" + (drafts ? " · " + drafts : "")]]
@@ -318,16 +308,7 @@ export function Library({
           </a>
         ))}
       </div>
-      {tab === "plans" ? (
-        <>
-          <h2>Learning plans</h2>
-          {data.plans.length ? (
-            <Plans plans={data.plans} />
-          ) : (
-            <p>No plans yet.</p>
-          )}
-        </>
-      ) : tab === "topics" && !topic ? (
+      {tab === "topics" && !topic ? (
         <Topics data={data} />
       ) : (
         <>
@@ -385,8 +366,32 @@ export function Library({
             items.map((c) => (
               <QuestionRow key={c.id} data={data} run={run} card={c} />
             ))
-          ) : tab === "drafts" && !drafts ? (
-            <p>All drafts reviewed.</p>
+          ) : tab === "drafts" &&
+            (!drafts ||
+              (source &&
+                !query &&
+                !tag &&
+                !type &&
+                !data.cards.some(
+                  (c) => c.status === "draft" && c.source === source,
+                ))) ? (
+            <p>
+              {drafts ? (
+                <>
+                  Drafts from this source reviewed.{" "}
+                  <a className="link" href="#library/drafts">
+                    Review remaining drafts
+                  </a>
+                </>
+              ) : (
+                <>
+                  All drafts reviewed.{" "}
+                  <a className="link" href="#today">
+                    Back to Today
+                  </a>
+                </>
+              )}
+            </p>
           ) : (
             <p>
               {drafts && !query && !type && !source && !tag && !topic ? (

@@ -12,7 +12,8 @@ import {
 import { day, queue, type Snapshot } from "../lib/model";
 import { TopicProgress } from "./understanding";
 import { accuracy } from "../lib/understanding";
-import { fmt, days } from "./client";
+import { fmt, days, type Run } from "./client";
+import { Capture } from "./capture";
 
 function counts(d: Snapshot) {
   const map = new Map<string, number>();
@@ -86,14 +87,15 @@ function activity(d: Snapshot) {
 export function Today({
   data: d,
   start,
+  run,
 }: {
   data: Snapshot;
+  run: Run;
   start: () => void;
 }) {
   const { due, fresh, all } = queue(d, d.history, new Date(d.now)),
     zone = d.settings.zone;
   const recent = activity(d).slice(0, 4);
-  const nextPlan = d.plans.find((p) => p.completed.length < p.chapters.length);
   const hasCards = d.cards.some((c) => c.status === "active");
   const quiz = hasCards && (
     <a className="quiz-link" href="#quiz">
@@ -122,10 +124,12 @@ export function Today({
         <h2>
           {all.length
             ? "Daily review"
-            : !hasCards && d.ai
-              ? "Ready to learn?"
+            : drafts
+              ? "Review your drafts"
               : !d.cards.length
-                ? "Your first review"
+                ? d.ai
+                  ? "Start with a chat"
+                  : "Your first review"
                 : "All caught up"}
         </h2>
         {all.length ? (
@@ -158,135 +162,123 @@ export function Today({
         ) : (
           <>
             <p>
-              {!hasCards && d.ai
-                ? "Ask a question, explore an idea or test yourself."
+              {drafts
+                ? drafts +
+                  (drafts === 1 ? " question is" : " questions are") +
+                  " ready for approval."
                 : !d.cards.length
-                  ? "Start with your own notes or questions."
-                  : drafts && !d.ai
-                    ? drafts + " questions awaiting approval."
-                    : next
-                      ? "Next review " +
-                        new Date(next).toLocaleString("en-US", {
-                          timeZone: zone,
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        }) +
-                        "."
-                      : "No questions due right now."}
+                  ? d.ai
+                    ? "Use Remember this in Chrome or paste below. Choose which questions to keep for daily review."
+                    : "Import questions to start your first review."
+                  : next
+                    ? "Next review " +
+                      new Date(next).toLocaleString("en-US", {
+                        timeZone: zone,
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }) +
+                      "."
+                    : "No questions due right now."}
             </p>
             <div className="study-actions">
-              <a
-                className="primary"
-                href={d.ai ? "#learn" : drafts ? "#library/drafts" : "#import"}
-              >
-                {d.ai
-                  ? "Ask your tutor"
-                  : drafts
-                    ? "Review drafts"
-                    : "Import questions"}{" "}
-                <ArrowRight />
-              </a>
+              {drafts ? (
+                <a className="primary" href="#library/drafts">
+                  Review drafts <ArrowRight />
+                </a>
+              ) : !d.ai ? (
+                <a className="primary" href="#import">
+                  Import questions <ArrowRight />
+                </a>
+              ) : null}
               {quiz}
             </div>
           </>
         )}
       </section>
-      {nextPlan ? (
-        <div className="topic-row">
-          <a href={"#learn/" + nextPlan.id}>
-            <BookOpen />
-            <div>
-              <small>
-                Continue learning · Lesson {nextPlan.completed.length + 1} of{" "}
-                {nextPlan.chapters.length}
-              </small>
-              <b>{nextPlan.topic}</b>
-            </div>
-          </a>
-          <a className="link" href={d.ai ? "#learn" : "#library/plans"}>
-            {d.ai ? "Learn a topic" : "My plans"}
-          </a>
-        </div>
-      ) : (
-        (d.ai || d.plans.length > 0) && (
-          <a href={d.ai ? "#learn" : "#library/plans"} className="topic-row">
-            <BookOpen />
-            <b>{d.ai ? "Learn a topic" : "Your topics"}</b>
-            <ArrowRight />
-          </a>
-        )
+      {drafts > 0 && all.length > 0 && (
+        <a href="#library/drafts" className="topic-row">
+          <BookOpen />{" "}
+          <b>
+            {drafts} {drafts === 1 ? "draft" : "drafts"} ready to review
+          </b>
+          <ArrowRight />
+        </a>
       )}
-      <div className="below">
-        <section>
-          <div className="row">
-            <h2>Recent activity</h2>
-            <a className="link" href="#progress">
-              Progress <ArrowRight />
-            </a>
-          </div>
-          {recent.length ? (
-            recent.map((r) => {
-              const review = r.review;
-              const Icon = review ? Check : BookOpen;
-              return (
-                <a
-                  key={r.href + r.date + r.title}
-                  className="activity"
-                  href={r.href}
-                >
-                  <span className={"tile " + (review ? "mint" : "")}>
-                    <Icon />
+      {d.ai && <Capture run={run} />}
+      {(hasCards || recent.length > 0) && (
+        <div className="below">
+          <section>
+            <div className="row">
+              <h2>Recent activity</h2>
+              <a className="link" href="#progress">
+                Progress <ArrowRight />
+              </a>
+            </div>
+            {recent.length ? (
+              recent.map((r) => {
+                const review = r.review;
+                const Icon = review ? Check : BookOpen;
+                return (
+                  <a
+                    key={r.href + r.date + r.title}
+                    className="activity"
+                    href={r.href}
+                  >
+                    <span className={"tile " + (review ? "mint" : "")}>
+                      <Icon />
+                    </span>
+                    <div>
+                      <b>{r.title}</b>
+                      <small>{r.sub}</small>
+                    </div>
+                    <time>
+                      {day(r.date, zone) === week[6]
+                        ? "Today"
+                        : day(r.date, zone) === week[5]
+                          ? "Yesterday"
+                          : fmt(r.date, zone)}
+                    </time>
+                    <ChevronRight />
+                  </a>
+                );
+              })
+            ) : (
+              <p>Your quiz results and daily reviews will appear here.</p>
+            )}
+          </section>
+          <section className="week">
+            <div className="row">
+              <h2>Last 7 days</h2>
+              <a className="link" aria-label="View progress" href="#progress">
+                <ArrowUpRight />
+              </a>
+            </div>
+            <div className="bars">
+              {week.map((date, i) => (
+                <div key={date} title={date + " · " + values[i] + " answers"}>
+                  <span>
+                    <i
+                      style={{
+                        height:
+                          (100 * values[i]) / Math.max(1, ...values) + "%",
+                      }}
+                    />
                   </span>
-                  <div>
-                    <b>{r.title}</b>
-                    <small>{r.sub}</small>
-                  </div>
-                  <time>
-                    {day(r.date, zone) === week[6]
-                      ? "Today"
-                      : day(r.date, zone) === week[5]
-                        ? "Yesterday"
-                        : fmt(r.date, zone)}
-                  </time>
-                  <ChevronRight />
-                </a>
-              );
-            })
-          ) : (
-            <p>Your quiz results and daily reviews will appear here.</p>
-          )}
-        </section>
-        <section className="week">
-          <div className="row">
-            <h2>Last 7 days</h2>
-            <a className="link" aria-label="View progress" href="#progress">
-              <ArrowUpRight />
-            </a>
-          </div>
-          <div className="bars">
-            {week.map((date, i) => (
-              <div key={date} title={date + " · " + values[i] + " answers"}>
-                <span>
-                  <i
-                    style={{
-                      height: (100 * values[i]) / Math.max(1, ...values) + "%",
-                    }}
-                  />
-                </span>
-                {fmt(date, "UTC", { weekday: "short" }).slice(0, 1)}
-              </div>
-            ))}
-          </div>
-          <div className="fact">
-            <Layers />
-            Questions answered<b>{count}</b>
-          </div>
-          <div className="fact">
-            <Clock3 />
-            Active days<b>{values.filter(Boolean).length} of 7</b>
-          </div>
-        </section>
-      </div>
+                  {fmt(date, "UTC", { weekday: "short" }).slice(0, 1)}
+                </div>
+              ))}
+            </div>
+            <div className="fact">
+              <Layers />
+              Questions answered<b>{count}</b>
+            </div>
+            <div className="fact">
+              <Clock3 />
+              Active days<b>{values.filter(Boolean).length} of 7</b>
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
 }

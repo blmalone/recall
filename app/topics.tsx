@@ -1,27 +1,9 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Search } from "lucide-react";
-import type { Plan, Topic } from "../lib/model";
+import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import type { Topic } from "../lib/model";
 import { TopicEvidence } from "./understanding";
 import { topicKey } from "../lib/topics";
 import { go, type Props } from "./client";
-
-export function Plans({ plans }: { plans: Plan[] }) {
-  return plans.map((p) => (
-    <a key={p.id} className="topic-row" href={"#learn/" + p.id}>
-      <div>
-        <b>{p.topic}</b>
-        <small>
-          {p.completed.length} of {p.chapters.length} lessons complete
-        </small>
-      </div>
-      {p.completed.length === p.chapters.length ? (
-        <Check aria-label="Complete" />
-      ) : (
-        <ArrowRight />
-      )}
-    </a>
-  ));
-}
 
 export function Topics({ data }: { data: Props["data"] }) {
   const [query, setQuery] = useState("");
@@ -50,14 +32,12 @@ export function Topics({ data }: { data: Props["data"] }) {
         const questions = data.cards.filter((c) =>
           c.topicIds?.includes(t.id),
         ).length;
-        const plans = data.plans.filter((p) => p.topicId === t.id).length;
         return (
           <a className="topic-row" key={t.id} href={"#library/topics/" + t.id}>
             <div>
               <b>{t.name}</b>
               <small>
                 {[
-                  plans && plans + " plan" + (plans === 1 ? "" : "s"),
                   questions &&
                     questions + " question" + (questions === 1 ? "" : "s"),
                   ...t.aliases.slice(0, 2),
@@ -74,7 +54,7 @@ export function Topics({ data }: { data: Props["data"] }) {
         <p>
           {query
             ? "No matching topics."
-            : "Your plans and imported questions will appear here by topic."}
+            : "Your saved questions will appear here by topic."}
         </p>
       )}
     </>
@@ -83,10 +63,7 @@ export function Topics({ data }: { data: Props["data"] }) {
 
 export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
   const id = t.id;
-  const plans = data.plans.filter((p) => p.topicId === id);
-  const sources = data.sources.filter(
-    (s) => s.topicIds?.includes(id) && s.method !== "lesson",
-  );
+  const sources = data.sources.filter((s) => s.topicIds?.includes(id));
   const links = data.connections.filter((c) => c.from === id || c.to === id);
   const others = data.topics
     .filter((o) => o !== t)
@@ -103,11 +80,6 @@ export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
       </a>
       <div className="row">
         <h2>{t.name}</h2>
-        {data.ai && (
-          <a className="link" href={plans.length ? "#learn" : "#learn/" + t.id}>
-            Learn a topic <ArrowRight />
-          </a>
-        )}
       </div>
       {t.aliases.length > 0 && (
         <small>Also known as {t.aliases.join(", ")}</small>
@@ -150,7 +122,7 @@ export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
                 confirm(
                   "Merge into " +
                     data.topics.find((o) => o.id === into)?.name +
-                    "? All questions and plans will move together. This cannot be undone.",
+                    "? All questions will move together. This cannot be undone.",
                 ) &&
                 (await run({ op: "mergeTopic", id, into }))
               )
@@ -183,12 +155,6 @@ export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
           Delete topic
         </button>
       </details>
-      {plans.length > 0 && (
-        <>
-          <h3>Learning plans</h3>
-          <Plans plans={plans} />
-        </>
-      )}
       {sources.length > 0 && (
         <>
           <h3>Sources</h3>

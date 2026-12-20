@@ -1,7 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import postgres from "postgres";
-import { load } from "../lib/db";
 import sample from "../docs/cards.json";
 
 test("RLS hides all rows outside the current owner", async () => {
@@ -22,41 +21,15 @@ test("RLS hides all rows outside the current owner", async () => {
     await db.end();
   }
 });
-test("an older library gains stable topic IDs once and keeps its plan progress", async () => {
-  const db = postgres(process.env.TEST_DATABASE_URL || "", { max: 1 });
-  try {
-    await db.begin(async (sql) => {
-      const owner = crypto.randomUUID();
-      await sql`select set_config('recall.owner',${owner},true)`;
-      const plan = {
-        topic: "reinforcement learning",
-        id: crypto.randomUUID(),
-        chapters: ["Feedback", "Actions", "Decisions"],
-        completed: [
-          {
-            text: "A reward provides feedback.",
-            score: 1,
-            missed: ["Choice"],
-            saved: 0,
-          },
-        ],
-      };
-      await sql`insert into recall.collections(data) values (${JSON.stringify({ plans: [plan], cards: [], sources: [] })}::text::jsonb)`;
-      const first = await load(sql, "UTC");
-      const next = await load(sql, "UTC", true);
-      expect(first.revision).toBe(next.revision);
-      expect(next.data.plans[0]).toEqual({
-        ...plan,
-        topic: "Reinforcement Learning",
-        topicId: first.data.topics[0].id,
-      });
-      expect(next.data.topics[0].aliases).toContain("RL");
-      await sql`delete from recall.collections`;
-      expect(await sql`select owner from recall.tutor_turns`).toHaveLength(0);
-    });
-  } finally {
-    await db.end();
-  }
+test("retired tutor operations cannot start a new session", async ({
+  request,
+  baseURL,
+}) => {
+  const res = await request.post("/api/recall", {
+    headers: { Origin: baseURL || "" },
+    data: { op: "plan", topic: "Example" },
+  });
+  expect(res.status()).toBe(400);
 });
 test("private selection, structured generation, approval, scheduling, export and no-cost import", async ({
   page,
@@ -87,43 +60,6 @@ test("private selection, structured generation, approval, scheduling, export and
       ],
       explanation: "A limited resource forces a choice.",
     };
-    const chapter = JSON.parse(input).currentChapter;
-    const lessonReplies: Record<string, unknown> = {
-      first_lesson: {
-        subject: "Scarcity",
-        suggestions: ["Market prices", "Incentives"],
-        chapters: ["Time limits", "Choosing priorities", "Trade-offs"],
-        text: "One hour of practice leaves one fewer hour to rest.",
-        questions: [
-          { ...check, question: "Why is free time scarce?" },
-          { ...check, question: "Why do people budget time?" },
-        ],
-      },
-      beginner_plan: {
-        subject: "Scarcity",
-        suggestions: ["Opportunity cost", "Market prices"],
-        chapters: ["Scarcity", "Limited space", "Decisions"],
-      },
-      tutor_reply: {
-        reply: JSON.parse(input).discussion?.length
-          ? "A shelf can hold only so many books."
-          : "A shelf is a simple example of a limit.",
-      },
-      discussion_quiz: {
-        questions: [
-          {
-            ...check,
-            question: "Why is shelf space scarce?",
-            concept: "Space",
-          },
-          {
-            ...check,
-            question: "What makes the number of seats in a theatre scarce?",
-            concept: "Capacity",
-          },
-        ],
-      },
-    };
     const output =
       text.format.name === "more_practice"
         ? {
@@ -140,77 +76,35 @@ test("private selection, structured generation, approval, scheduling, export and
               },
             ],
           }
-        : text.format.name === "learning_plan"
+        : text.format.name === "quiz_feedback"
           ? {
-              chapters: ["Trade-offs", "Alternatives", "Comparing costs"],
-              warmup: check,
-              subject: "Opportunity Cost",
-              suggestions: ["Trade-offs", "Sunk costs"],
+              grade: "partial",
+              feedback: "Explain why prevention receives less attention.",
             }
-          : text.format.name === "topic_lesson"
+          : text.format.name === "quiz_choices"
             ? {
-                text: "An hour spent walking cannot also be spent swimming.",
                 questions: [
                   {
-                    ...check,
-                    question:
-                      chapter +
-                      " — Why must a student choose how to spend an hour?",
-                  },
-                  {
-                    ...check,
-                    question:
-                      chapter +
-                      " — What constrains how many books fit on a shelf?",
-                    concept: "Capacity",
-                    type: "Application",
+                    index: 0,
+                    correct: "The proxy rewards measurable work.",
+                    alternatives: [
+                      {
+                        text: "All defects get fixed.",
+                        why: "This assumes every bug is equally easy.",
+                      },
+                      {
+                        text: "Prevention becomes more attractive.",
+                        why: "Prevention reduces the count.",
+                      },
+                      {
+                        text: "Quality cannot change.",
+                        why: "The allocation of effort can change.",
+                      },
+                    ],
                   },
                 ],
               }
-            : text.format.name === "quiz_feedback"
-              ? {
-                  grade: "partial",
-                  feedback: "Explain why prevention receives less attention.",
-                }
-              : text.format.name === "quiz_choices"
-                ? {
-                    questions: [
-                      {
-                        index: 0,
-                        correct: "The proxy rewards measurable work.",
-                        alternatives: [
-                          {
-                            text: "All defects get fixed.",
-                            why: "This assumes every bug is equally easy.",
-                          },
-                          {
-                            text: "Prevention becomes more attractive.",
-                            why: "Prevention reduces the count.",
-                          },
-                          {
-                            text: "Quality cannot change.",
-                            why: "The allocation of effort can change.",
-                          },
-                        ],
-                      },
-                    ],
-                  }
-                : { title: "Incentives", cards: [card] };
-    if (JSON.parse(body).stream) {
-      res.setHeader("Content-Type", "text/event-stream");
-      const stream = JSON.stringify(lessonReplies[text.format.name] ?? output);
-      for (let i = 0; i < stream.length; i += 10)
-        res.write(
-          "data: " +
-            JSON.stringify({
-              type: "response.output_text.delta",
-              delta: stream.slice(i, i + 10),
-            }) +
-            "\n\n",
-        );
-      res.end('data: {"type":"response.completed"}\n\n');
-      return;
-    }
+            : { title: "Incentives", cards: [card] };
     res.setHeader("Content-Type", "application/json");
     res.end(
       JSON.stringify({
@@ -223,7 +117,7 @@ test("private selection, structured generation, approval, scheduling, export and
             content: [
               {
                 type: "output_text",
-                text: JSON.stringify(lessonReplies[text.format.name] ?? output),
+                text: JSON.stringify(output),
                 annotations: [],
               },
             ],
@@ -312,9 +206,9 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(calls).toHaveLength(1);
     await fits();
     await nav("Today");
-    await expect(page.getByText("Ready to learn?")).toBeVisible();
+    await expect(page.getByText("Review your drafts")).toBeVisible();
     await expect(
-      page.getByText("Your quiz results and daily reviews will appear here."),
+      page.getByRole("link", { name: "Review drafts" }),
     ).toBeVisible();
     await expect(page.locator(".activity")).toHaveCount(0);
     await nav("Library");
@@ -375,25 +269,7 @@ test("private selection, structured generation, approval, scheduling, export and
       ).status(),
     ).toBe(400);
     await nav("Settings");
-    const slider = page.getByRole("slider", { name: "Thinking effort" });
-    async function chooseModel(label: RegExp, model: RegExp) {
-      await page.getByRole("button", { name: label }).click();
-      await page.getByRole("button", { name: /Change model,/ }).click();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", { name: model })
-        .click();
-    }
-    await expect(
-      page.getByRole("button", { name: "New chats, 6.3 Astra, High" }),
-    ).toBeVisible();
-    await chooseModel(/Quizzes & imports, 6.3 Astra, High/, /6.2 Sol/);
-    await slider.press("Enter");
-    await page
-      .getByRole("button", { name: "Written grading, 6.3 Astra, High" })
-      .click();
-    await slider.press("ArrowLeft");
-    await slider.press("Enter");
+    await expect(page.getByText("AI models")).toHaveCount(0);
     await click("Save settings");
     await expect(page.getByText("Changes saved.")).toBeVisible();
     await nav("Today");
@@ -446,16 +322,13 @@ test("private selection, structured generation, approval, scheduling, export and
       model: "gpt-6.3-astra",
       reasoning: { effort: "high" },
     });
-    expect(JSON.parse(calls[3]).reasoning.effort).toBe("medium");
-    expect(JSON.parse(calls[2]).model).toBe("gpt-6.2-sol");
+    expect(JSON.parse(calls[3]).reasoning.effort).toBe("high");
+    expect(JSON.parse(calls[2]).model).toBe("gpt-6.3-astra");
     expect(JSON.parse(calls[3]).model).toBe("gpt-6.3-astra");
     expect(JSON.parse(calls[3]).store).toBe(false);
     expect(calls[3]).not.toContain(source);
     await nav("Library");
     await page.locator("summary").click();
-    await expect(
-      page.getByRole("button", { name: "Memory palace Coming soon" }),
-    ).toBeDisabled();
     await fits();
     page.once("dialog", (d) => d.accept());
     await click("Delete source text");
@@ -501,71 +374,12 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
 
     await nav("Today");
-    await page.getByRole("link", { name: "Learn a topic" }).click();
-    await page
-      .getByLabel("What would you like to understand?")
-      .fill("Opportunity cost");
-    await click("Guided plan");
-    await page.getByRole("radio", { name: /Test my understanding/ }).check();
-    await click("Create plan");
-    await expect(page.getByText("What does scarcity mean?")).toBeVisible();
-    await fits();
-    await page.setViewportSize({ width: 390, height: 844 });
-    const correct = page.getByRole("button", { name: /Resources are limited/ });
-    await correct.click();
-    await fits();
-    const aboveNav = async (name: string) => {
-      const button = page.getByRole("button", { name, exact: true });
-      await expect
-        .poll(async () => {
-          const box = await button.boundingBox();
-          const nav = await page.getByRole("navigation").boundingBox();
-          return !!(box && nav && box.y >= 0 && box.y + box.height <= nav.y);
-        })
-        .toBe(true);
-    };
-    await aboveNav("Start lesson");
-    await click("Start lesson");
-    await click("Quiz me");
-    await expect(page.getByText("Question 1 of 2")).toBeVisible();
-    const beforeLesson = await snapshot();
-    const beforePractice = calls.length;
-    expect(
-      JSON.parse(JSON.parse(calls.at(-1) ?? "").input).warmup.correct,
-    ).toBe(true);
-    await page.reload();
-    await click("Quiz me");
-    await expect(page.getByText("Question 1 of 2")).toBeVisible();
-    await correct.click();
-    await page.getByLabel("Add this question to daily review").uncheck();
-    await click("Next question");
-    await page.getByRole("button", { name: /Supply is unlimited/ }).click();
-    await expect(page.getByText("Not quite")).toBeVisible();
-    await fits();
-    await aboveNav("Finish & save 1 question");
-    await click("Finish & save 1 question");
-    await expect(page.getByText(/1 of 2 correct/)).toBeVisible();
-    const afterLesson = await snapshot();
-    expect(calls).toHaveLength(beforePractice);
-    expect(afterLesson.history).toEqual(beforeLesson.history);
-    expect(afterLesson.cards).toHaveLength(beforeLesson.cards.length + 1);
-    expect(afterLesson.cards.at(-1)).toMatchObject({
-      status: "active",
-      memory: { reps: 0 },
-      tags: ["Opportunity Cost", "Capacity"],
-    });
-    await nav("Today");
-    const lessonRow = page
-      .locator(".activity")
-      .filter({ hasText: "Opportunity Cost" });
-    await expect(lessonRow).toHaveCount(1);
-    await expect(lessonRow).toContainText("2 answers · 50% score");
-    await expect(lessonRow).toHaveAttribute(
-      "href",
-      "#library/topics/" + afterLesson.plans[0].topicId,
-    );
-    await page.getByText("Continue learning", { exact: false }).click();
-    await click("Keep going");
+    await expect(
+      page.locator(".activity").filter({ hasText: "2 answers · 25% score" }),
+    ).toHaveCount(1);
+    await nav("Progress");
+    await page.locator(".level-row").first().click();
+    await click("Quiz this topic");
     const dialog = page.getByRole("dialog", { name: "Extra practice" });
     await dialog.getByText("Supply is unlimited.").click();
     await expect(dialog.getByText("Not quite")).toBeVisible();
@@ -583,216 +397,15 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
     await click("Done");
     const practiced = await snapshot();
-    expect(practiced.history).toEqual(afterLesson.history);
-    expect(practiced.attempts.slice(-4)).toMatchObject([
-      { mode: "lesson", grade: "correct" },
-      { mode: "lesson", grade: "incorrect" },
+    expect(practiced.history).toEqual(state.history);
+    expect(practiced.attempts.slice(-2)).toMatchObject([
       { mode: "practice", grade: "incorrect" },
       { mode: "practice", grade: "correct" },
     ]);
-    await click("Next lesson");
-    await click("Quiz me");
-    await expect(page.getByText("Question 1 of 2")).toBeVisible();
-    const nextRequest = JSON.parse(calls.at(-1) ?? "");
-    expect(nextRequest.store).toBe(false);
-    expect(JSON.parse(nextRequest.input).previous).toEqual({
-      correctOutOfTwo: 1,
-      revisit: ["Capacity"],
-    });
-    page.once("dialog", (d) => d.accept());
-    await click("Delete plan");
-    await expect(
-      page.getByRole("button", { name: "Ask tutor", exact: true }),
-    ).toBeVisible();
-    const deleted = await snapshot();
-    expect(deleted.plans).toEqual([]);
-    expect(deleted.cards).toEqual(afterLesson.cards);
-    await nav("Today");
-    await click("Start review");
-    await click("Show answer");
-    await page.getByText("Good", { exact: true }).click();
-    await expect(page.getByText("Session complete")).toBeVisible();
-    const finished = await snapshot();
-    await click("Keep going");
-    await expect(dialog.getByText("Question 1 of 2")).toBeVisible();
-    const practiceInput = JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
-    expect(practiceInput.material).toEqual([
-      {
-        question: deleted.cards.at(-1).question,
-        answer: deleted.cards.at(-1).answer,
-      },
-    ]);
-    await page.keyboard.press("Escape");
-    await expect(dialog).not.toBeVisible();
-    await expect(page.getByText("Session complete")).toBeVisible();
-    expect((await snapshot()).revision).toEqual(finished.revision);
-    await click("Back to Today");
-    await page.getByRole("link", { name: "Learn a topic" }).click();
-    await click("Guided plan");
-    await expect(
-      page.getByRole("radio", { name: /Teach me from scratch/ }),
-    ).toBeChecked();
-    await page
-      .getByLabel("What would you like to understand?")
-      .fill("Scarcity in economics");
-    await click("Create plan");
-    await expect(page.getByText("Start lesson")).toBeVisible();
-    const latestInput = () => JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
-    expect(latestInput()).toEqual({ topic: "Scarcity in Economics" });
-    await expect(page.getByText("Warm-up")).toHaveCount(0);
-    await click("Start lesson");
-    await expect(page.getByText("Ask your tutor")).toBeVisible();
-    expect(latestInput()).not.toHaveProperty("library");
-    await expect(page.getByText("Question 1 of 2")).toHaveCount(0);
-    await fits();
-    const startChat = await snapshot();
-    expect(startChat.defaultModel).toBe("astra-high");
-    expect(JSON.parse(calls.at(-1) ?? "")).toMatchObject({
-      model: "gpt-6.3-astra",
-      reasoning: { effort: "high" },
-    });
-    await page
-      .getByRole("button", { name: "Tutor model, 6.3 Astra, High" })
-      .click();
-    await expect(slider).toHaveAttribute("aria-valuetext", "High");
-    await slider.press("ArrowRight");
-    await expect(slider).toHaveAttribute("aria-valuetext", "Extra high");
-    await slider.press("Enter");
-    await click("Show me an example");
-    await expect(
-      page.getByText("A shelf is a simple example of a limit."),
-    ).toBeVisible();
-    const followUp = "How does that work with books?";
-    await page.getByRole("textbox", { name: "Ask your tutor" }).fill(followUp);
-    await click("Send question");
-    await expect(
-      page.getByText("A shelf can hold only so many books."),
-    ).toBeVisible();
-    expect(latestInput().discussion).toEqual([
-      {
-        question: "Show me an example",
-        model: "gpt-6.3-astra",
-        reply: "A shelf is a simple example of a limit.",
-      },
-    ]);
-    expect(latestInput().question).toBe(followUp);
-    expect(JSON.parse(calls.at(-1) ?? "").store).toBe(false);
-    await expect(
-      page.getByRole("button", { name: "Send question" }),
-    ).toBeVisible();
-    const latestRequest = JSON.parse(calls.at(-1) ?? "");
-    expect(latestRequest.model).toBe("gpt-6.3-astra");
-    expect(latestRequest.reasoning.effort).toBe("xhigh");
-    expect((await snapshot()).revision).not.toBe(startChat.revision);
-    async function exportedChats() {
-      const response = await request.post("/api/recall", {
-        headers: {
-          ...headers,
-          "X-Recall-Revision": (await snapshot()).revision,
-        },
-        data: { op: "export" },
-      });
-      return (await response.json()).conversations;
-    }
-    expect(await exportedChats()).toHaveLength(2);
     await page.reload();
-    await expect(page.getByText(followUp)).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Tutor model, 6.3 Astra, Extra high" }),
-    ).toBeVisible();
-    await fits();
-    await click("Quiz me");
-    await expect(page.getByText("Why is shelf space scarce?")).toBeVisible();
-    expect(latestInput().discussion).toHaveLength(2);
-    expect(JSON.stringify(await snapshot())).not.toContain(followUp);
-    await correct.click();
-    await click("Next question");
-    await correct.click();
-    await click("Finish & save 2 questions");
-    await expect(page.getByText(/2 of 2 correct/)).toBeVisible();
-    const learned = await snapshot();
-    expect(learned.history).toEqual(finished.history);
-    expect(learned.cards.at(-2).question).toEqual("Why is shelf space scarce?");
-    await page.locator(".chapters summary").click();
-    await expect(page.getByText(followUp)).toBeVisible();
-    page.once("dialog", (d) => d.accept());
-    await click("Clear chat");
-    await expect(page.getByText(followUp)).toHaveCount(0);
-    await click("Explain more simply");
-    await expect(
-      page.getByText("A shelf is a simple example of a limit."),
-    ).toBeVisible();
-    page.once("dialog", (d) => d.accept());
-    await click("Clear chat");
-    await expect(
-      page.getByText("A shelf is a simple example of a limit."),
-    ).toHaveCount(0);
-
-    expect(await exportedChats()).toHaveLength(0);
-    const costBefore = calls.length;
-    await nav("Library");
-    await page.getByRole("link", { name: "Plans", exact: true }).click();
-    await expect(
-      page.locator("main").getByText("1 of 3 lessons complete"),
-    ).toBeVisible();
-    await page.locator(".library-tabs").getByText("Topics").click();
-    await page.getByLabel("Search topics").fill("scarcity");
-    await page
-      .locator("main .topic-row")
-      .getByText("Scarcity in Economics", { exact: true })
-      .click();
-    await page.getByText("Manage topic").click();
-    await page
-      .getByLabel("Aliases, separated by commas")
-      .fill("Resource Limits");
-    await click("Save topic");
-    await expect(page.getByText("Also known as Resource Limits")).toBeVisible();
-    await fits();
-    await page
-      .locator("main")
-      .getByRole("link", { name: "Learn a topic" })
-      .click();
-    const input = page.getByLabel("What would you like to understand?");
-    await input.fill("resource limits");
-    await click("Open existing plan");
-    await expect(page.getByText(/2 of 2 correct/)).toBeVisible();
-    await nav("Today");
-    await page.getByRole("link", { name: "Learn a topic" }).click();
-    await page.locator(".idea").filter({ hasText: "Market Prices" }).click();
-    await expect(input).toHaveValue("Market Prices");
-    expect(calls).toHaveLength(costBefore);
-    expect((await snapshot()).history).toEqual(learned.history);
-    await fits();
-    await page.goto("/");
-    await input.fill("Why is free time scarce for a synthetic learner?");
-    await chooseModel(/Tutor model,/, /6.2 Sol/);
-    await slider.press("End");
-    await expect(slider).toHaveAttribute("aria-valuetext", "Max");
-    await page.keyboard.press("Escape");
-    await click("Ask tutor");
-    await expect(page.getByText("Ask your tutor")).toBeVisible();
-    expect(JSON.parse(calls.at(-1) ?? "").model).toBe("gpt-6.2-sol");
-    expect(JSON.parse(calls.at(-1) ?? "").reasoning.effort).toBe("max");
-    await expect(
-      page.getByText("One hour of practice leaves one fewer hour to rest."),
-    ).toBeVisible();
-    const instant = await snapshot();
-    expect(instant.plans[0].opening).toContain("synthetic learner");
-    await nav("Progress");
-    await page
-      .locator(".level-row")
-      .filter({ hasText: "Scarcity in Economics" })
-      .click();
-    await click("Quiz this topic");
-    await dialog.getByText("Resources are limited.").click();
-    await expect(
-      dialog.getByRole("button", { name: "Next question" }),
-    ).toBeEnabled();
-    await click("Done");
-    await page.reload();
-    await expect(page.getByText(/3 graded answers/)).toBeVisible();
+    await expect(page.getByText(/4 graded answers/)).toBeVisible();
     await page.getByText("Quiz history").click();
-    await expect(page.locator(".history-line")).toContainText("3 graded");
+    await expect(page.locator(".history-line")).toContainText("4 graded");
     await fits();
   } finally {
     server.closeAllConnections();

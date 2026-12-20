@@ -41,7 +41,6 @@ function Guide() {
 export function TopicProgress({ data }: Pick<Props, "data">) {
   const [all, show] = useState(false);
   const started = new Set([
-    ...data.plans.map((p) => p.topicId),
     ...data.cards.flatMap((c) =>
       c.status === "active" ? (c.topicIds ?? []) : [],
     ),
@@ -58,9 +57,9 @@ export function TopicProgress({ data }: Pick<Props, "data">) {
       </div>
       {list.length === 0 ? (
         <p>
-          Start a lesson to track your first topic.{" "}
-          <a href={data.ai ? "#learn" : "#import"} className="link">
-            {data.ai ? "Ask your tutor" : "Import questions"}
+          Approve a question to start tracking a topic.{" "}
+          <a href="#import" className="link">
+            Import questions
           </a>
         </p>
       ) : (
@@ -69,7 +68,6 @@ export function TopicProgress({ data }: Pick<Props, "data">) {
             .slice(0, all ? undefined : 6)
             .map(({ topic, level, recent, score, total }) => {
               const last = recent.at(-1);
-              const plan = data.plans.find((p) => p.topicId === topic.id);
               return (
                 <a
                   key={topic.id}
@@ -81,12 +79,7 @@ export function TopicProgress({ data }: Pick<Props, "data">) {
                     <small>
                       {last
                         ? total + " graded · " + fmt(last.at, zone)
-                        : plan
-                          ? plan.completed.length +
-                            " of " +
-                            plan.chapters.length +
-                            " lessons"
-                          : "No quiz results yet"}
+                        : "No quiz results yet"}
                     </small>
                   </div>
                   <Trail answers={recent} />
@@ -166,7 +159,7 @@ export function TopicEvidence({ data, run, topic }: Props & { topic: Topic }) {
         </div>
       )}
       <div className="quiz-actions">
-        {data.ai && (
+        {data.ai && cards.length > 0 && (
           <More run={run} revision={data.revision} from={{ topic: topic.id }} />
         )}
         {cards.length > 0 && (
@@ -175,7 +168,7 @@ export function TopicEvidence({ data, run, topic }: Props & { topic: Topic }) {
           </a>
         )}
       </div>
-      {data.ai && (
+      {data.ai && cards.length > 0 && (
         <small>
           Topic quizzes use OpenAI to write two fresh questions from this topic,
           relevant cards and recent results.
