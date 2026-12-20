@@ -47,7 +47,12 @@ export function ask<T>(
       store: false,
       reasoning: effort ? { effort } : undefined,
       max_output_tokens:
-        budget + (effort === "high" ? 6500 : effort ? 3000 : 0),
+        budget +
+        (effort
+          ? { low: 3000, medium: 3000, high: 6500, xhigh: 9500, max: 12000 }[
+              effort
+            ]
+          : 0),
       instructions,
       input: prompt,
       text: { format: zodTextFormat(schema, name) },

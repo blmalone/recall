@@ -40,7 +40,7 @@ test("an injected generator runs only for new text and never for JSON", async ()
   assert.equal(calls, 1);
 });
 
-test("generation retries a temporary failure once, skips quota and input errors and hides provider details", async (t) => {
+test("only Mini Instant retries temporary errors and provider details stay private", async (t) => {
   process.env.OPENAI_API_KEY = "synthetic";
   process.env.OPENAI_BASE_URL = "https://example.invalid/v1";
   let status = 503;
@@ -50,12 +50,15 @@ test("generation retries a temporary failure once, skips quota and input errors 
       { status },
     ),
   );
-  const program = Effect.flip(generate(input.text, []));
-  for (const [code, attempts] of [
-    [503, 2],
-    [429, 1],
-    [400, 1],
-  ]) {
+  for (const [model, code, attempts] of [
+    ["gpt-5.4-mini", 503, 2],
+    ["gpt-5.4-mini", 429, 1],
+    ["gpt-5.4-mini", 400, 1],
+    ["astra-high", 503, 1],
+    ["astra-high", 429, 1],
+    ["mini-high", 503, 1],
+  ] as const) {
+    const program = Effect.flip(generate(input.text, [], undefined, model));
     status = code;
     stub.mock.resetCalls();
     const error = await Effect.runPromise(program);

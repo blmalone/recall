@@ -375,16 +375,25 @@ test("private selection, structured generation, approval, scheduling, export and
       ).status(),
     ).toBe(400);
     await nav("Settings");
-    await page.getByRole("button", { name: /Quizzes & imports,/ }).click();
+    const slider = page.getByRole("slider", { name: "Thinking effort" });
+    async function chooseModel(label: RegExp, model: RegExp) {
+      await page.getByRole("button", { name: label }).click();
+      await page.getByRole("button", { name: /Change model,/ }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: model })
+        .click();
+    }
+    await expect(
+      page.getByRole("button", { name: "New chats, 6.3 Astra, High" }),
+    ).toBeVisible();
+    await chooseModel(/Quizzes & imports, 6.3 Astra, High/, /6.2 Sol/);
+    await slider.press("Enter");
     await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /GPT-6.2 Sol/ })
+      .getByRole("button", { name: "Written grading, 6.3 Astra, High" })
       .click();
-    await page.getByRole("button", { name: /Written grading,/ }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /GPT-6.3 Astra/ })
-      .click();
+    await slider.press("ArrowLeft");
+    await slider.press("Enter");
     await click("Save settings");
     await expect(page.getByText("Changes saved.")).toBeVisible();
     await nav("Today");
@@ -421,6 +430,11 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(quizzed.cards).toEqual(state.cards);
     expect((await snapshot()).history).toEqual(state.history);
     expect(calls).toHaveLength(4);
+    expect(JSON.parse(calls[0])).toMatchObject({
+      model: "gpt-6.3-astra",
+      reasoning: { effort: "high" },
+    });
+    expect(JSON.parse(calls[3]).reasoning.effort).toBe("medium");
     expect(JSON.parse(calls[2]).model).toBe("gpt-6.2-sol");
     expect(JSON.parse(calls[3]).model).toBe("gpt-6.3-astra");
     expect(JSON.parse(calls[3]).store).toBe(false);
@@ -620,11 +634,18 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(page.getByText("Question 1 of 2")).toHaveCount(0);
     await fits();
     const startChat = await snapshot();
-    await page.getByRole("button", { name: /Tutor model, GPT-5.4/ }).click();
+    expect(startChat.defaultModel).toBe("astra-high");
+    expect(JSON.parse(calls.at(-1) ?? "")).toMatchObject({
+      model: "gpt-6.3-astra",
+      reasoning: { effort: "high" },
+    });
     await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /Astra · High/ })
+      .getByRole("button", { name: "Tutor model, 6.3 Astra, High" })
       .click();
+    await expect(slider).toHaveAttribute("aria-valuetext", "High");
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Extra high");
+    await slider.press("Enter");
     await click("Show me an example");
     await expect(
       page.getByText("A shelf is a simple example of a limit."),
@@ -649,7 +670,7 @@ test("private selection, structured generation, approval, scheduling, export and
     ).toBeVisible();
     const latestRequest = JSON.parse(calls.at(-1) ?? "");
     expect(latestRequest.model).toBe("gpt-6.3-astra");
-    expect(latestRequest.reasoning.effort).toBe("high");
+    expect(latestRequest.reasoning.effort).toBe("xhigh");
     expect((await snapshot()).revision).not.toBe(startChat.revision);
     async function exportedChats() {
       const response = await request.post("/api/recall", {
@@ -664,6 +685,9 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(await exportedChats()).toHaveLength(2);
     await page.reload();
     await expect(page.getByText(followUp)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Tutor model, 6.3 Astra, Extra high" }),
+    ).toBeVisible();
     await fits();
     await click("Quiz me");
     await expect(page.getByText("Why is shelf space scarce?")).toBeVisible();
@@ -729,14 +753,14 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
     await page.goto("/");
     await input.fill("Why is free time scarce for a synthetic learner?");
-    await page.getByRole("button", { name: /Tutor model,/ }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /GPT-6.2 Sol/ })
-      .click();
+    await chooseModel(/Tutor model,/, /6.2 Sol/);
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Max");
+    await page.keyboard.press("Escape");
     await click("Ask tutor");
     await expect(page.getByText("Ask your tutor")).toBeVisible();
     expect(JSON.parse(calls.at(-1) ?? "").model).toBe("gpt-6.2-sol");
+    expect(JSON.parse(calls.at(-1) ?? "").reasoning.effort).toBe("max");
     await expect(
       page.getByText("One hour of practice leaves one fewer hour to rest."),
     ).toBeVisible();

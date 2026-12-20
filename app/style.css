@@ -2066,37 +2066,45 @@ dialog .practice [role="status"] {
 }
 .model-actions .model-trigger,
 .model-settings .model-trigger {
-  display: flex;
-  align-items: center;
-  color: var(--muted);
-  gap: 6px;
-  background: transparent;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 12px;
-  min-height: 40px;
-  font-size: 14px;
-  font-weight: 450;
-  white-space: nowrap;
-}
-.model-trigger svg {
-  width: 15px;
-  height: 15px;
-}
-.models {
-  position: fixed;
-  inset: var(--menu-y, 10px) auto auto var(--menu-x, 10px);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  min-height: 36px;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--soft);
   color: var(--ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 0 13px;
+  font-size: 14px;
+  font-weight: 480;
+  white-space: nowrap;
+  transition: background 0.14s;
+}
+.model-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-trigger:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--ink) 11%, var(--surface));
+}
+.effort-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+dialog.models {
+  position: fixed;
+  inset: 0 auto auto 0;
   margin: 0;
   padding: 0;
-  width: 326px;
+  width: 266px;
+  max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 20px;
   box-shadow:
-    0 10px 46px #0002,
+    0 12px 40px #0002,
     0 2px 7px #0001;
-  border-radius: 19px;
 }
 .models::backdrop {
   background: transparent;
@@ -2104,52 +2112,140 @@ dialog .practice [role="status"] {
 .models[open] {
   animation: enter 0.15s ease-out;
 }
-.models > fieldset {
-  padding: 7px;
+.model-panel {
+  padding: 5px 12px 9px;
 }
-.models > fieldset > small {
-  display: block;
-  padding: 9px 12px;
-  font-size: 12px;
+.model-panel fieldset {
+  padding: 0 0 6px;
+  margin: 0;
 }
-.models > fieldset > small:first-child {
-  font-weight: 550;
-}
-.models > fieldset > small:last-child {
-  border-top: 1px solid var(--border);
-  margin-top: 5px;
+.model-panel fieldset:has(+ button) {
+  border-bottom: 1px solid var(--border);
 }
 dialog.models button {
   display: flex;
-  text-align: left;
+  align-items: center;
   justify-content: space-between;
-  width: 100%;
-  padding: 10px 12px;
   gap: 6px;
+  width: 100%;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
   border: 0;
   border-radius: 12px;
   font-size: 15px;
   font-weight: 510;
-  color: var(--ink);
-  background: none;
+  padding: 8px;
+  min-height: 44px;
 }
-.models button small {
+.models button span {
+  overflow-wrap: anywhere;
+}
+.models small {
   display: block;
   font-size: 12px;
   font-weight: 400;
-  margin-top: 1px;
 }
-.models button[aria-pressed="true"],
-dialog.models button:hover {
-  background: var(--soft);
+.model-panel fieldset > small {
+  padding: 6px 8px 0;
+}
+.models button:is([aria-pressed="true"], :hover) {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .models button:focus-visible {
   outline-offset: -2px;
 }
 .models button svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 2.1;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+dialog.models .model-row {
+  position: relative;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 20px;
+}
+.model-row svg:first-child {
+  position: absolute;
+  left: 3px;
+}
+.model-row[aria-expanded="true"] svg:last-child {
+  transform: rotate(-90deg);
+}
+.effort-track {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+.effort-rail {
+  width: 100%;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  box-shadow: inset 0 0 0 1px #8883;
+  border-radius: 99px;
+  padding-inline: 14px;
+}
+.effort-marks {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 24px;
+}
+.effort-marks i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 58%, transparent);
+  margin-inline: -2px;
+}
+.effort-marks span {
+  position: absolute;
+  height: 28px;
+  width: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 5px #0003;
+}
+.effort-fill {
+  position: absolute;
+  left: -14px;
+  height: 24px;
+  border-radius: 99px 0 0 99px;
+  background: #0a88fa;
+}
+.effort-marks i.filled {
+  position: relative;
+  background: #fff7;
+}
+.effort-track input[type="range"] {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.effort-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+}
+.effort-track input::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+}
+.effort-track:has(input:focus-visible) .effort-marks span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .model-settings {
   border-block: 1px solid var(--border);
@@ -2287,27 +2383,8 @@ dialog.models button:hover {
   font-weight: 620;
 }
 @media (max-width: 600px) {
-  .models {
-    inset: auto 0 0;
-    width: 100%;
-    max-width: none;
-    border-radius: 23px 23px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
   .models::backdrop {
-    background: #0006;
-  }
-  .models > fieldset:before {
-    content: "";
-    display: block;
-    margin: 3px auto;
-    background: var(--border);
-    height: 4px;
-    width: 36px;
-    border-radius: 4px;
-  }
-  dialog.models button {
-    min-height: 64px;
+    background: #0002;
   }
   .ask-box .guided span {
     display: none;
@@ -2316,8 +2393,8 @@ dialog.models button:hover {
     min-width: 44px;
   }
   .model-actions .model-trigger {
-    min-height: 44px;
-    padding-inline: 7px;
+    min-height: 40px;
+    padding-inline: 10px;
     font-size: 13px;
   }
   .controls-row:has(.guided[aria-pressed="true"]) .model-actions {

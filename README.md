@@ -57,11 +57,14 @@ Completed conversations are saved with the lesson so you can reopen them on anot
 
 ### Choosing a model
 
-Tap the model name beside the send arrow on desktop or mobile. A successful send saves that choice for the plan. In **Settings → AI models**, set defaults for new chats, quizzes and imports, and written grading separately. Choose **Save settings**. The questions included with a lesson use the tutor model. A new quiz based on the discussion uses the quiz model.
+**6.3 Astra High** is the default across lessons, chat, imports, quizzes, extra practice and written grading. Higher effort can increase response time and API costs. For a lower-cost setup, use `OPENAI_MODEL=gpt-5.4-mini`.
 
-- **GPT-5.4 Mini** is the default for a new installation unless you set `OPENAI_MODEL`.
-- **GPT-6.2 Sol** uses low reasoning effort.
-- **GPT-6.3 Astra** uses medium effort. **Astra · High** allows more reasoning and can cost more.
+Tap the model name beside the send arrow. Drag the slider or use the arrow keys to adjust thinking effort. Tap the name inside the picker to change models. Tap outside or press Escape to dismiss. A successful send saves the choice for that plan.
+
+In **Settings → AI models**, set separate defaults for new chats, quizzes and imports, and written grading. Choose **Save settings**. Questions included with a lesson use the tutor model. A fresh quiz based on the discussion uses the quiz model.
+
+- **6.3 Astra** and **6.2 Sol** support Low, Medium, High, Extra high and Max.
+- **5.4 Mini** starts at Instant and goes up to Extra high.
 - **Automatic** is optional. A local rule selects Astra for prompts over 700 characters or containing phrases like “go deeper” or “step by step”. Otherwise it selects Mini. The rule uses the question when available and the request input otherwise.
 
 OpenAI bills API use separately from ChatGPT. Your API project must have access to the model you choose. If a request fails, you can switch models and resend. Recall never silently substitutes a different model.
@@ -189,7 +192,7 @@ All values are server-side. Copy [.env.example](.env.example) for development. K
 | `GOOGLE_SUB` | Optional additional account ID check as described above |
 | `SESSION_SECRET` | Generate with `openssl rand -hex 32`. Rotate to invalidate all sessions |
 | `OPENAI_API_KEY` | Optional. Leave blank to disable paid generation and regeneration |
-| `OPENAI_MODEL` | Server default before you choose a model. Defaults to `gpt-5.4-mini`. Requires Responses API and Structured Outputs support |
+| `OPENAI_MODEL` | Defaults to `astra-high`, Recall’s name for `gpt-6.3-astra` with high reasoning effort. Accepts [picker choices](lib/models.ts) for specific models or a model ID supporting Responses and Structured Outputs |
 
 Hosting and database plans have usage limits. Check eligibility and quotas before deploying. API generation incurs provider charges. Keep the key unset for the no-API workflow. There are no scheduled workers, vector database or background model calls.
 
@@ -221,7 +224,7 @@ Use [this reusable prompt](docs/prompt.txt) or produce JSON with another tool. A
 The server uses [Effect 4](https://effect.website/docs/v4/getting-started/creating-effects) to describe work that can fail or be canceled. The React app and Chrome extension use their usual browser APIs. To follow one import through the code, start here.
 
 1. [Prepare an import](lib/prepare.ts). Read `yield*` like `await` inside an Effect generator. A duplicate stops the workflow before any API call. JSON imports skip generation altogether.
-2. [Generate questions](lib/generate.ts). `CardGenerator` describes the operation the import needs. The server supplies the OpenAI implementation. [The tests](tests/effect.test.ts) supply a local function instead. Mini has a 48-second budget per attempt and one retry after 500 ms for a server error before any text arrives. Sol and Astra have 105 seconds with no retry. The SDK's own retries are disabled. Quota errors, timeouts and rejected input stop immediately.
+2. [Generate questions](lib/generate.ts). `CardGenerator` describes the operation the import needs. The server supplies the OpenAI implementation. [The tests](tests/effect.test.ts) supply a local function instead. Mini at Instant has a 48-second budget per attempt and one retry after 500 ms for a server error before any text arrives. All explicit thinking levels have 105 seconds with no retry. The SDK's own retries are disabled. Quota errors, timeouts and rejected input stop immediately.
 3. [Save the result](lib/db.ts). One Effect represents a whole PostgreSQL transaction. The driver rolls back on failure before the application converts it to a safe error. SQL writes are never automatically retried. The library revision is checked both before generation and inside the final write transaction.
 4. [Run the workflow](app/api/recall/route.ts). Next.js passes the request's cancellation signal to `Effect.runPromiseExit`. The route handles the result in one place, keeping raw database and provider errors out of responses. Cancellation can stop pending network calls. It cannot undo a committed transaction or guarantee that a provider has stopped processing a request.
 

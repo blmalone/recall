@@ -11,7 +11,7 @@ import {
   type Exchange,
   type Question,
 } from "../../../lib/model";
-import { selectModel } from "../../../lib/models";
+import { selectModel, serverModel } from "../../../lib/models";
 import type { Preview } from "../../../lib/ai";
 import { recordQuiz } from "../../../lib/understanding";
 import { changeTopic } from "../../../lib/topics";
@@ -61,7 +61,7 @@ const handle = Effect.fnUntraced(function* (
       history,
       now,
       ai: !!process.env.OPENAI_API_KEY,
-      defaultModel: selectModel().model,
+      defaultModel: serverModel(),
       turn,
       ...metrics(s, data, history, now),
     });

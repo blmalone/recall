@@ -83,6 +83,7 @@ export const teach = Effect.fnUntraced(function* (
   preview?: Preview,
 ) {
   if (a.op === "plan") {
+    const model = a.model ?? data.settings.tutorModel ?? "default";
     if (existingPlan(data, a.topic))
       return yield* Effect.fail(
         new Problem(
@@ -109,7 +110,7 @@ export const teach = Effect.fnUntraced(function* (
             progress: tutorContext(data, findTopic(data.topics, a.topic)?.id),
           },
           4500,
-          a.model ?? data.settings.tutorModel,
+          model,
           preview,
         )
       : undefined;
@@ -124,7 +125,7 @@ export const teach = Effect.fnUntraced(function* (
             groundRules + instructions + beginner,
             { topic },
             600,
-            a.model ?? data.settings.tutorModel,
+            model,
           )
         : yield* ask(
             outline,
@@ -134,7 +135,7 @@ export const teach = Effect.fnUntraced(function* (
               " Give a diagnostic warm-up on a core idea that will help calibrate lesson one.",
             { topic, library: related(topic, data.cards) },
             1400,
-            a.model ?? data.settings.tutorModel,
+            model,
           ));
     return yield* validate((): Plan => {
       const chapters = result.chapters.map((t) => clean(t, 100));
@@ -142,7 +143,7 @@ export const teach = Effect.fnUntraced(function* (
         throw new Problem("Invalid plan.");
       return {
         id: crypto.randomUUID(),
-        model: a.model ?? data.settings.tutorModel,
+        model,
         opening: direct ? a.topic : undefined,
         topic: direct ? clean(direct.subject, 48).replaceAll(",", " ") : topic,
         lesson: direct
