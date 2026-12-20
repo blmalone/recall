@@ -24,16 +24,13 @@ function counts(d: Snapshot) {
 }
 function activity(d: Snapshot) {
   const zone = d.settings.zone;
-  const rows = d.sources.map((s) => ({
-    date: s.created,
-    title: s.title,
-    sub:
-      (s.method === "lesson" ? "Lesson · " : "Imported · ") +
-      s.count +
-      " question" +
-      (s.count === 1 ? "" : "s"),
-    href: "#library/" + s.id,
-  }));
+  const rows: {
+    date: string;
+    title: string;
+    sub: string;
+    href: string;
+    review: boolean;
+  }[] = [];
   const sessions = new Map<string, typeof d.history>();
   for (const h of d.history) {
     const key = day(h.at, zone);
@@ -45,6 +42,7 @@ function activity(d: Snapshot) {
     rows.push({
       date: events[events.length - 1].at,
       title: "Daily review",
+      review: true,
       sub:
         events.length +
         " reviewed · " +
@@ -56,18 +54,33 @@ function activity(d: Snapshot) {
     });
   const quizzes = new Map<string, typeof d.attempts>();
   for (const a of d.attempts) {
-    const key = day(a.at, zone);
+    // Keep a multi-topic answer together so it appears just once.
+    const key = [day(a.at, zone), ...[...a.topicIds].sort()].join("/");
     const group = quizzes.get(key) ?? [];
     group.push(a);
     quizzes.set(key, group);
   }
-  for (const group of quizzes.values())
+  const names = new Map(d.topics.map((t) => [t.id, t.name]));
+  for (const group of quizzes.values()) {
+    const last = group[group.length - 1];
+    const topics = last.topicIds;
     rows.push({
-      date: group[group.length - 1].at,
-      title: "Quiz practice",
-      sub: group.length + " graded · " + accuracy(group) + "% score",
-      href: "#progress",
+      date: last.at,
+      title:
+        topics
+          .map((id) => names.get(id))
+          .filter(Boolean)
+          .join(" · ") || "Quiz practice",
+      sub:
+        group.length +
+        (group.length === 1 ? " answer" : " answers") +
+        " · " +
+        accuracy(group) +
+        "% score",
+      href: topics.length === 1 ? "#library/topics/" + topics[0] : "#progress",
+      review: false,
     });
+  }
   return rows.sort((a, b) => b.date.localeCompare(a.date));
 }
 export function Today({
@@ -81,7 +94,8 @@ export function Today({
     zone = d.settings.zone;
   const recent = activity(d).slice(0, 4);
   const nextPlan = d.plans.find((p) => p.completed.length < p.chapters.length);
-  const quiz = d.cards.some((c) => c.status === "active") && (
+  const hasCards = d.cards.some((c) => c.status === "active");
+  const quiz = hasCards && (
     <a className="quiz-link" href="#quiz">
       <ListChecks /> Quiz me
     </a>
@@ -108,11 +122,11 @@ export function Today({
         <h2>
           {all.length
             ? "Daily review"
-            : !d.cards.length
-              ? d.ai
-                ? "Ready to learn?"
-                : "Your first review"
-              : "All caught up"}
+            : !hasCards && d.ai
+              ? "Ready to learn?"
+              : !d.cards.length
+                ? "Your first review"
+                : "All caught up"}
         </h2>
         {all.length ? (
           <>
@@ -144,21 +158,21 @@ export function Today({
         ) : (
           <>
             <p>
-              {!d.cards.length
-                ? d.ai
-                  ? "Ask a question, explore an idea or test yourself."
-                  : "Start with your own notes or questions."
-                : drafts && !d.ai
-                  ? drafts + " questions awaiting approval."
-                  : next
-                    ? "Next review " +
-                      new Date(next).toLocaleString("en-US", {
-                        timeZone: zone,
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }) +
-                      "."
-                    : "No questions due right now."}
+              {!hasCards && d.ai
+                ? "Ask a question, explore an idea or test yourself."
+                : !d.cards.length
+                  ? "Start with your own notes or questions."
+                  : drafts && !d.ai
+                    ? drafts + " questions awaiting approval."
+                    : next
+                      ? "Next review " +
+                        new Date(next).toLocaleString("en-US", {
+                          timeZone: zone,
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }) +
+                        "."
+                      : "No questions due right now."}
             </p>
             <div className="study-actions">
               <a
@@ -206,16 +220,20 @@ export function Today({
         <section>
           <div className="row">
             <h2>Recent activity</h2>
-            <a className="link" href="#library">
-              Library <ArrowRight />
+            <a className="link" href="#progress">
+              Progress <ArrowRight />
             </a>
           </div>
           {recent.length ? (
             recent.map((r) => {
-              const review = r.href === "#progress";
+              const review = r.review;
               const Icon = review ? Check : BookOpen;
               return (
-                <a key={r.href + r.date} className="activity" href={r.href}>
+                <a
+                  key={r.href + r.date + r.title}
+                  className="activity"
+                  href={r.href}
+                >
                   <span className={"tile " + (review ? "mint" : "")}>
                     <Icon />
                   </span>
@@ -235,7 +253,7 @@ export function Today({
               );
             })
           ) : (
-            <p>Quizzes, lessons and reviews will appear here.</p>
+            <p>Your quiz results and daily reviews will appear here.</p>
           )}
         </section>
         <section className="week">

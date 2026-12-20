@@ -292,6 +292,12 @@ test("private selection, structured generation, approval, scheduling, export and
     expect((await snapshot()).revision).toBe(draft.revision);
     expect(calls).toHaveLength(1);
     await fits();
+    await nav("Today");
+    await expect(page.getByText("Ready to learn?")).toBeVisible();
+    await expect(
+      page.getByText("Your quiz results and daily reviews will appear here."),
+    ).toBeVisible();
+    await expect(page.locator(".activity")).toHaveCount(0);
     await nav("Library");
     await page
       .locator(".library-tabs")
@@ -488,6 +494,15 @@ test("private selection, structured generation, approval, scheduling, export and
       tags: ["Opportunity Cost", "Capacity"],
     });
     await nav("Today");
+    const lessonRow = page
+      .locator(".activity")
+      .filter({ hasText: "Opportunity Cost" });
+    await expect(lessonRow).toHaveCount(1);
+    await expect(lessonRow).toContainText("2 answers · 50% score");
+    await expect(lessonRow).toHaveAttribute(
+      "href",
+      "#library/topics/" + afterLesson.plans[0].topicId,
+    );
     await page.getByText("Continue learning", { exact: false }).click();
     await click("Keep going");
     const dialog = page.getByRole("dialog", { name: "Extra practice" });

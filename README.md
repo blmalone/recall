@@ -67,7 +67,7 @@ Levels use the most recent ten graded answers per topic. A correct answer earns 
 | Developing | At least four answers and a score of 60% or more, until the Strong criteria are met |
 | Strong | At least four answers, at least 80%, two local study days and three distinct cards or concepts |
 
-These levels describe recent performance. They are separate from estimated memory retention. A card with multiple topics contributes once to each, and once to the activity chart. Merging topics combines results without double counting. Deleting a card removes its linked quiz results. Lesson results save together when you finish the lesson, even if you keep neither card. Older plans retain their lesson scores. The dated history starts with newly recorded answers.
+These levels describe recent performance. They are separate from estimated memory retention. A card with multiple topics contributes once to each, and once to the activity chart. Today groups graded answers by day and topic alongside daily reviews. Imports stay in Library and never count as study activity. Merging topics combines results without double counting. Deleting a card removes its linked quiz results. Lesson results save together when you finish the lesson, even if you keep neither card. Older plans retain their lesson scores. The dated history starts with newly recorded answers.
 
 ### Practice quizzes
 
