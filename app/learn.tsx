@@ -1,7 +1,14 @@
 import { useState, useRef } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ListTree,
+  ArrowUp,
+  BookOpen,
+} from "lucide-react";
 import { recommendations, existingPlan } from "../lib/topics";
-import type { Plan } from "../lib/model";
+import { byTopic } from "../lib/understanding";
+import { queue, type Plan } from "../lib/model";
 import { go, type Props, type Run } from "./client";
 import { More } from "./more";
 import { Tutor } from "./tutor";
@@ -17,19 +24,39 @@ export function Learn({
   const [topic, setTopic] = useState(
     () => data.topics.find((t) => t.id === id)?.name ?? "",
   );
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [guided, setGuided] = useState(false);
   const [offset, setOffset] = useState(0);
   const [beginner, setBeginner] = useState(true);
   const plan = data.plans.find((p) => p.id === id);
   const ideas = !plan && data.ai ? recommendations(data) : [];
+  const current = data.plans
+    .filter((p) => p.completed.length < p.chapters.length)
+    .slice(0, 3);
+  const levels = byTopic(data);
+  const progress = levels.find((l) => l.topic.id === plan?.topicId);
+  const weak = levels
+    .filter((l) => l.revisit.length)
+    .sort((a, b) => (a.score ?? 100) - (b.score ?? 100))[0];
+  const due = queue(data, data.history, new Date(data.now)).all.length;
   const existing = topic.trim() && existingPlan(data, topic);
   return (
     <div className="narrow learn">
       {plan ? (
         <>
-          <a className="link" href="#library/plans">
-            <ArrowLeft /> Learning plans
-          </a>
+          <div className="row lesson-nav">
+            <a className="link" href="#learn">
+              <ArrowLeft /> Learn
+            </a>
+            {plan.topicId && (
+              <a className="link" href={"#library/topics/" + plan.topicId}>
+                {progress && progress.score !== null
+                  ? progress.level + " · " + progress.score + "%"
+                  : "Topic progress"}{" "}
+                <ArrowRight />
+              </a>
+            )}
+          </div>
           {plan.lesson ? (
             <Lesson
               key={plan.completed.length}
@@ -56,7 +83,7 @@ export function Learn({
             onClick={async () => {
               if (
                 confirm(
-                  "Delete this plan and its lessons? Saved questions and reviews will stay in your library.",
+                  "Delete this plan and its lessons? Saved questions, reviews and topic scores will stay.",
                 ) &&
                 (await run({ op: "deletePlan", id: plan.id }))
               )
@@ -69,75 +96,164 @@ export function Learn({
       ) : (
         <>
           <div className="title">
-            <h1>{data.ai ? "Learn a topic" : "Learn"}</h1>
-            <a className="link" href="#library/plans">
-              My plans <ArrowRight />
-            </a>
+            <h1>Learn</h1>
+            {due ? (
+              <a className="link" href="#today">
+                {due} ready for review <ArrowRight />
+              </a>
+            ) : (
+              <a className="link" href="#progress">
+                My progress <ArrowRight />
+              </a>
+            )}
           </div>
           {data.ai && (
             <form
-              className="stack"
+              className="ask"
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (busy || !topic.trim()) return;
                 if (existing) return go("learn/" + existing.id);
-                const result = await run({ op: "plan", topic, beginner });
-                if (result && location.hash.split("/")[0] === "#learn")
+                input.current?.blur();
+                const start = location.hash;
+                const result = await run({
+                  op: "plan",
+                  topic,
+                  beginner: guided ? beginner : true,
+                  instant: !guided,
+                });
+                if (result && location.hash === start)
                   go("learn/" + result.plans[0].id);
               }}
             >
-              <label>
-                What would you like to understand?
-                <input
+              <div className="ask-box">
+                <label htmlFor="goal">What would you like to understand?</label>
+                <textarea
+                  id="goal"
                   ref={input}
-                  type="text"
-                  maxLength={180}
+                  rows={2}
                   required
+                  maxLength={1200}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Why do markets have bubbles?"
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      window.matchMedia("(pointer:fine)").matches
+                    ) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  placeholder="Ask a question or name a topic…"
                 />
-              </label>
-              <fieldset className="starting-level">
-                <legend>Where should we start?</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="level"
-                    checked={beginner}
-                    onChange={() => setBeginner(true)}
-                  />
-                  <span>
-                    Teach me from scratch
-                    <small>Start with the basics. No opening quiz.</small>
-                  </span>
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="level"
-                    checked={!beginner}
-                    onChange={() => setBeginner(false)}
-                  />
-                  <span>
-                    Test my understanding
-                    <small>Use a warm-up question to set the pace.</small>
-                  </span>
-                </label>
-              </fieldset>
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || !topic.trim()}
-              >
-                {existing ? "Open existing plan" : "Create plan"} <ArrowRight />
-              </button>
+                <div className="row">
+                  {existing ? (
+                    <span />
+                  ) : (
+                    <button
+                      type="button"
+                      aria-pressed={guided}
+                      className="guided"
+                      onClick={() => setGuided(!guided)}
+                    >
+                      <ListTree /> Guided plan
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="primary"
+                    disabled={busy || !topic.trim()}
+                  >
+                    {existing
+                      ? "Open existing plan"
+                      : guided
+                        ? "Create plan"
+                        : "Ask tutor"}{" "}
+                    <ArrowUp />
+                  </button>
+                </div>
+              </div>
+              {guided && !existing && (
+                <fieldset className="starting-level">
+                  <legend>Where should we start?</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name="level"
+                      checked={beginner}
+                      onChange={() => setBeginner(true)}
+                    />
+                    <span>
+                      Teach me from scratch
+                      <small>Start with the basics. No opening quiz.</small>
+                    </span>
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="level"
+                      checked={!beginner}
+                      onChange={() => setBeginner(false)}
+                    />
+                    <span>
+                      Test my understanding
+                      <small>Use a warm-up question to set the pace.</small>
+                    </span>
+                  </label>
+                </fieldset>
+              )}
               <small>
-                Your plan includes 3–5 short lessons. OpenAI uses your topic
-                {!beginner && ", related questions you’ve studied"} and practice
-                results. AI can make mistakes and uses API credit.
+                {guided
+                  ? "Plan 3–5 lessons."
+                  : "Ask follow-ups or try a quiz after your lesson."}{" "}
+                OpenAI uses your question
+                {guided && !beginner ? ", related cards" : ""} and relevant
+                results. API charges apply.
               </small>
             </form>
           )}
+          {current.length > 0 && (
+            <section>
+              <div className="row">
+                <h2>Continue learning</h2>
+                <a href="#library/plans" className="link">
+                  All plans <ArrowRight />
+                </a>
+              </div>
+              {current.map((p) => {
+                const level = levels.find((l) => l.topic.id === p.topicId);
+                const index = p.completed.length;
+                return (
+                  <a
+                    className="topic-row resume"
+                    href={"#learn/" + p.id}
+                    key={p.id}
+                  >
+                    <BookOpen />
+                    <div>
+                      <b>{p.topic}</b>
+                      <small>
+                        Lesson {index + 1} of {p.chapters.length} ·{" "}
+                        {p.chapters[index]}
+                      </small>
+                      {level && level.score !== null && (
+                        <small>
+                          {level.level} · {level.score}% on{" "}
+                          {level.recent.length} graded{" "}
+                          {level.recent.length === 1 ? "answer" : "answers"}
+                        </small>
+                      )}
+                    </div>
+                    <ArrowRight />
+                  </a>
+                );
+              })}
+            </section>
+          )}
+          {data.ai && <Revisit data={data} run={run} suggestion={weak} />}
           {ideas.length > 0 && (
             <section>
               <div className="row">
@@ -181,6 +297,36 @@ export function Learn({
   );
 }
 
+function Revisit({
+  data,
+  run,
+  suggestion,
+}: Props & { suggestion?: ReturnType<typeof byTopic>[number] }) {
+  // Keep the quiz open if the suggested topic changes after the first answer.
+  const [active, setActive] = useState<typeof suggestion>();
+  const weak = active ?? suggestion;
+  if (!weak) return null;
+  const miss = weak.revisit[0];
+  return (
+    <section className="refresh" key={weak.topic.id}>
+      <div>
+        <small>Worth revisiting</small>
+        <a href={"#library/topics/" + weak.topic.id}>
+          <b>{weak.topic.name}</b>
+        </a>
+        <p>
+          {miss.concept ?? data.cards.find((c) => c.id === miss.card)?.question}
+        </p>
+      </div>
+      <More
+        revision={data.revision}
+        run={run}
+        from={{ topic: weak.topic.id }}
+        onOpenChange={(open) => setActive(open ? weak : undefined)}
+      />
+    </section>
+  );
+}
 function Outline({
   revision,
   plan,
@@ -270,7 +416,9 @@ function Outline({
       ) : (
         <p>Enable OpenAI to generate the next lesson.</p>
       )}
-      {ai && previous && <More revision={revision} from={{ plan: plan.id }} />}
+      {ai && previous && (
+        <More run={run} revision={revision} from={{ plan: plan.id }} />
+      )}
     </div>
   );
 }

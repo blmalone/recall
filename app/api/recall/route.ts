@@ -10,6 +10,7 @@ import {
   type Plan,
   type Question,
 } from "../../../lib/model";
+import { recordQuiz } from "../../../lib/understanding";
 import { changeTopic } from "../../../lib/topics";
 import { quiz } from "../../../lib/quiz";
 import {
@@ -153,7 +154,8 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
     const s = await scheduler(data.settings.retention);
     const now = new Date();
     if (a.op === "finishLesson") imported = finishLesson(data, a);
-    if (plan) {
+    if (a.op === "recordQuiz") recordQuiz(data, a, now);
+    else if (plan) {
       const updated = plan;
       data.plans = [updated, ...data.plans.filter((p) => p.id !== updated.id)];
     } else if (
@@ -235,6 +237,7 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
           break;
         case "remove":
           await sql`delete from recall.reviews where card_id=${c.id}`;
+          data.attempts = data.attempts.filter((x) => x.card !== c.id);
           data.cards = data.cards.filter((x) => x !== c);
           if (!data.cards.some((x) => x.source === c.source)) {
             data.sources = data.sources.filter((x) => x.id !== c.source);

@@ -133,7 +133,11 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
             recalled · {events.filter((e) => e.fresh).length} new
           </p>
           {data.ai && index > 0 && (
-            <More revision={data.revision} from={{ ids: ids.slice(-5) }} />
+            <More
+              run={run}
+              revision={data.revision}
+              from={{ card: ids[ids.length - 1] }}
+            />
           )}
           <button type="button" className="primary" onClick={() => go("today")}>
             Back to Today <ArrowRight />

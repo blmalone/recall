@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clipboard, Copy, ArrowRight } from "lucide-react";
+import { Clipboard, Copy, ArrowLeft, ArrowRight } from "lucide-react";
 import { extract, parseDeck, prompt, type Input } from "../lib/imports";
 import { QuestionRow } from "./library";
 import type { Props } from "./client";
@@ -73,11 +73,9 @@ export function Import({ data, run }: Props) {
     <div className="narrow">
       <div className="title">
         <h1>Import</h1>
-        {(data.ai || data.plans.length > 0) && (
-          <a className="link" href={data.ai ? "#learn" : "#library/plans"}>
-            {data.ai ? "Learn a topic" : "Your topics"} <ArrowRight />
-          </a>
-        )}
+        <a className="link" href="#library">
+          <ArrowLeft /> Library
+        </a>
       </div>
       <div className="tabs">
         {tabs.map((name, i) => (

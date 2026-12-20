@@ -990,18 +990,6 @@ aside button {
     width: 21px;
     height: 21px;
   }
-  .nav-import {
-    order: 0;
-    border: 0;
-    padding: 9px 0 5px;
-    box-shadow: none;
-  }
-  .nav-progress {
-    order: 1;
-  }
-  .nav-settings {
-    order: 2;
-  }
   nav a i {
     position: absolute;
     top: 9px;
@@ -1630,8 +1618,7 @@ dialog .practice [role="status"] {
   font-size: 22px;
 }
 .toggle-sidebar,
-.shortcuts,
-.nav-learn {
+.shortcuts {
   display: none;
 }
 .side-top {
@@ -1665,8 +1652,15 @@ dialog .practice [role="status"] {
     width: auto;
     height: 100%;
     padding: 20px 12px;
-    gap: 20px;
+    gap: 3px;
     overflow-y: auto;
+  }
+  .side-top {
+    margin-bottom: 16px;
+  }
+  nav .nav-settings {
+    order: 2;
+    margin-top: auto;
   }
   .bar .brand {
     font-size: 24px;
@@ -1690,10 +1684,7 @@ dialog .practice [role="status"] {
     height: 20px;
   }
   nav {
-    flex: none;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
+    display: contents;
   }
   nav a.nav-learn,
   nav a {
@@ -1722,6 +1713,8 @@ dialog .practice [role="status"] {
     flex-direction: column;
     overflow-y: auto;
     min-height: 0;
+    margin-block: 12px;
+    flex: 1;
   }
   .shortcuts a {
     padding: 9px 13px;
@@ -1782,5 +1775,285 @@ dialog .practice [role="status"] {
   .below {
     gap: 5%;
     grid-template-columns: 1.65fr 1fr;
+  }
+}
+.ask-box {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 20px 20px 14px;
+  box-shadow: 0 4px 16px #141f4d06;
+  transition: border-color 0.2s;
+}
+.ask-box:focus-within {
+  border-color: var(--accent);
+}
+.ask-box label {
+  font: 490 clamp(20px, 3vw, 24px)/1.25 var(--display);
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  height: 100px;
+  background: var(--sky);
+  color: white;
+  padding: 0 38% 0 22px;
+  margin: -20px -20px 2px;
+  border-radius: 15px 15px 0 0;
+  overflow: hidden;
+}
+.ask-box label:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url("/lake.webp") right 34% / min(65%, 390px) auto no-repeat;
+  mask-image: linear-gradient(90deg, transparent 46%, black 78%);
+  opacity: var(--dim);
+}
+.ask-box textarea {
+  border: 0;
+  resize: none;
+  field-sizing: content;
+  padding: 0;
+  margin: 12px 0;
+  outline: none;
+  background: transparent;
+  font-size: 16px;
+  min-height: 68px;
+  max-height: 32vh;
+}
+.ask-box button {
+  border-radius: 9px;
+  gap: 9px;
+  min-height: 44px;
+  padding-inline: 15px;
+  font-size: 14px;
+}
+.ask-box .guided {
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+  padding-inline: 8px;
+  margin-left: -8px;
+}
+.ask-box .guided[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.ask fieldset {
+  margin: 16px 0;
+}
+.ask > small {
+  display: block;
+  margin: 12px 3px 0;
+  line-height: 1.55;
+}
+.learn > .ask ~ section {
+  margin-top: 32px;
+}
+.learn .lesson-nav {
+  margin-bottom: 18px;
+}
+.resume small,
+.level-row small {
+  display: block;
+  margin-top: 3px;
+}
+.refresh {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--wash);
+  border-radius: 9px;
+  padding: 18px 20px;
+  flex-wrap: wrap;
+}
+.refresh > div:first-child {
+  flex: 1 1 180px;
+}
+.refresh b {
+  display: block;
+  margin: 2px 0;
+}
+.refresh p {
+  font-size: 14px;
+}
+.quick-quiz button {
+  color: var(--accent);
+  border-radius: 8px;
+  min-height: 44px;
+}
+.understanding {
+  margin: 0 0 40px;
+}
+.understanding > .row {
+  margin-bottom: 12px;
+  gap: 12px;
+}
+.understanding .link {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+.level-row,
+.history-line {
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+  padding-block: 16px;
+}
+.level-row {
+  grid-template-columns: minmax(0, 1fr) 132px 124px 52px 16px;
+}
+.level-row:hover b:first-child,
+.level-row:hover svg {
+  color: var(--accent);
+}
+.level-row svg,
+.level {
+  color: var(--muted);
+}
+.level {
+  text-align: right;
+  font-size: 14px;
+}
+.level[data-level="Strong"] {
+  color: var(--green);
+}
+.level[data-level="Needs practice"] {
+  color: var(--danger);
+}
+.percentage {
+  text-align: right;
+  font: 500 15px var(--mono);
+}
+.trail {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.trail i {
+  width: 9px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--green);
+}
+.trail i[data-grade="partial"] {
+  background: var(--accent);
+  height: 8px;
+}
+.trail i[data-grade="incorrect"] {
+  background: var(--danger);
+  height: 5px;
+}
+.guide summary {
+  color: var(--accent);
+  font-size: 14px;
+  padding-block: 14px;
+}
+.guide p,
+.missed p {
+  font-size: 14px;
+  max-width: 68ch;
+  margin: 0 0 8px;
+}
+.evidence {
+  margin-top: 20px;
+}
+.evidence .row h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 520;
+}
+.missed {
+  margin: 16px 0;
+}
+.quiz-actions {
+  display: flex;
+  gap: 8px 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 16px 0 8px;
+}
+.history-line {
+  grid-template-columns: 1fr auto 54px;
+  font-size: 14px;
+}
+.history-line b {
+  text-align: right;
+}
+.history-line:last-child {
+  border: 0;
+}
+@media (max-width: 720px) {
+  .library-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .library-tabs a {
+    font-size: 13px;
+  }
+  .ask-box {
+    padding: 16px 14px 12px;
+  }
+
+  .ask-box label {
+    margin: -16px -14px 0;
+    padding: 0 35% 0 14px;
+    height: 94px;
+  }
+  .ask-box label:before {
+    background-size: 225px auto;
+    mask-image: linear-gradient(90deg, transparent 51%, black 82%);
+  }
+  .ask-box textarea {
+    min-height: 54px;
+  }
+  .ask-box button {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .ask-box .row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .level-row {
+    grid-template-columns: minmax(0, 1fr) auto 46px;
+    gap: 4px 8px;
+  }
+  .level-row > div {
+    grid-column: 1/3;
+  }
+  .level-row svg {
+    display: none;
+  }
+  .level-row .level {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+  }
+  .level-row .trail {
+    grid-column: 2/4;
+    grid-row: 2;
+  }
+  .level-row .percentage {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .trail {
+    gap: 3px;
+  }
+  .trail i {
+    width: 8px;
+  }
+  .understanding h2 {
+    font-size: 21px;
+  }
+  .evidence .row {
+    flex-wrap: wrap;
   }
 }

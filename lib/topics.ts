@@ -91,6 +91,7 @@ export function indexTopics(data: Collection) {
   const sources = new Map(data.sources.map((s) => [s.id, new Set<string>()]));
   data.connections = data.connections.filter((c) => !c.card);
   const used = new Set(data.plans.map((p) => p.topicId));
+  for (const a of data.attempts) for (const id of a.topicIds) used.add(id);
   for (const c of data.cards) {
     const topics = new Set(
       c.tags.map((raw) => {
@@ -195,6 +196,16 @@ export function changeTopic(data: Collection, a: Change) {
       p.topicId = target?.id ?? null;
       if (target && p.topic === prior) p.topic = target.name;
     }
+  for (const a of data.attempts) {
+    a.topicIds = [
+      ...new Set(
+        a.topicIds.flatMap((id) =>
+          id !== source.id ? [id] : target ? [target.id] : [],
+        ),
+      ),
+    ];
+    if (!a.topicIds.length) delete a.concept;
+  }
   const seen = new Set<string>();
   data.connections = data.connections.filter((c) => {
     if (c.card) return false;

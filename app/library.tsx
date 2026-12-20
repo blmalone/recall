@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Plus,
   Landmark,
   ChevronDown,
   Search,
@@ -233,7 +234,11 @@ export function Library({
   filter,
   sub,
 }: { filter?: string; sub?: string } & Props) {
-  const tab = filter === "plans" || filter === "topics" ? filter : "";
+  const drafts = data.cards.filter((c) => c.status === "draft").length;
+  const tab =
+    filter === "drafts" || filter === "plans" || filter === "topics"
+      ? filter
+      : "";
   const topic =
     tab === "topics" ? data.topics.find((t) => t.id === sub) : undefined;
   const [query, search] = useState(""),
@@ -244,6 +249,9 @@ export function Library({
   const items = data.cards
     .filter(
       (c) =>
+        (tab === "drafts"
+          ? c.status === "draft"
+          : topic || source || c.status !== "draft") &&
         (!topic || c.topicIds?.includes(topic.id)) &&
         (!type || type === c.type) &&
         (!tag || c.tags.includes(tag)) &&
@@ -265,21 +273,18 @@ export function Library({
     <>
       <div className="title">
         <h1>Library</h1>
-        {data.ai ? (
-          <a className="link" href="#learn">
-            Learn a topic
-          </a>
-        ) : (
-          <a className="link" href="#import">
-            Import
-          </a>
-        )}
+        <a href="#import" className="link">
+          <Plus /> Import
+        </a>
       </div>
       <div className="library-tabs">
         {[
           ["", "Questions"],
           ["plans", "Plans"],
           ["topics", "Topics"],
+          ...(drafts || tab === "drafts"
+            ? [["drafts", "Drafts" + (drafts ? " · " + drafts : "")]]
+            : []),
         ].map(([key, label]) => (
           <a
             key={key}
@@ -359,12 +364,25 @@ export function Library({
             items.map((c) => (
               <QuestionRow key={c.id} data={data} run={run} card={c} />
             ))
+          ) : tab === "drafts" && !drafts ? (
+            <p>All drafts reviewed.</p>
           ) : (
             <p>
-              No matching questions.{" "}
-              <a className="link" href="#import">
-                Import questions
-              </a>
+              {drafts && !query && !type && !source && !tag && !topic ? (
+                <>
+                  You have drafts awaiting approval.{" "}
+                  <a className="link" href="#library/drafts">
+                    Review drafts
+                  </a>
+                </>
+              ) : (
+                <>
+                  No matching questions.{" "}
+                  <a className="link" href="#import">
+                    Import questions
+                  </a>
+                </>
+              )}
             </p>
           )}
         </>

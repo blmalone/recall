@@ -53,9 +53,9 @@ export async function load(
   let [row] =
     await sql`select data,revision from recall.collections ${lock ? sql`for update` : sql``}`;
   // Upgrade old collections once, under the same lock as a normal save.
-  if (!row.data.topics && !lock)
+  if ((!row.data.topics || !row.data.attempts) && !lock)
     [row] = await sql`select data,revision from recall.collections for update`;
-  if (!row.data.topics) {
+  if (!row.data.topics || !row.data.attempts) {
     const data: Collection = { ...empty(zone), ...row.data };
     row = { data, revision: await save(sql, data) };
   }

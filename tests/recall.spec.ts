@@ -85,6 +85,16 @@ test("private selection, structured generation, approval, scheduling, export and
     };
     const chapter = JSON.parse(input).currentChapter;
     const lessonReplies: Record<string, unknown> = {
+      first_lesson: {
+        subject: "Scarcity",
+        suggestions: ["Market prices", "Incentives"],
+        chapters: ["Time limits", "Choosing priorities", "Trade-offs"],
+        text: "One hour of practice leaves one fewer hour to rest.",
+        questions: [
+          { ...check, question: "Why is free time scarce?" },
+          { ...check, question: "Why do people budget time?" },
+        ],
+      },
       beginner_plan: {
         subject: "Scarcity",
         suggestions: ["Opportunity cost", "Market prices"],
@@ -282,6 +292,11 @@ test("private selection, structured generation, approval, scheduling, export and
     expect((await snapshot()).revision).toBe(draft.revision);
     expect(calls).toHaveLength(1);
     await fits();
+    await nav("Library");
+    await page
+      .locator(".library-tabs")
+      .getByText(/Drafts/)
+      .click();
     await click("Regenerate");
     await expect(
       page.getByText("Why can a target distort incentives?"),
@@ -292,7 +307,7 @@ test("private selection, structured generation, approval, scheduling, export and
       .fill("How can a proxy distort incentives?");
     await click("Save changes");
     await click("Approve");
-    await expect(page.getByText("Review drafts")).toHaveCount(0);
+    await expect(page.getByText("All drafts reviewed.")).toBeVisible();
     await nav("Today");
     await click("Start review");
     await expect(page.getByText("Show answer")).toBeVisible();
@@ -356,7 +371,15 @@ test("private selection, structured generation, approval, scheduling, export and
     await fits();
     await click("Finish quiz");
     await page.getByRole("link", { name: "Back to Today" }).click();
-    expect((await snapshot()).revision).toEqual(state.revision);
+    const quizzed = await snapshot();
+    expect(quizzed.attempts).toMatchObject([
+      { mode: "choice", grade: "incorrect" },
+      { mode: "written", grade: "partial" },
+    ]);
+    expect(JSON.stringify(quizzed)).not.toContain(
+      "Targets change how people work.",
+    );
+    expect(quizzed.cards).toEqual(state.cards);
     expect((await snapshot()).history).toEqual(state.history);
     expect(calls).toHaveLength(4);
     expect(JSON.parse(calls[3]).store).toBe(false);
@@ -384,7 +407,8 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(exported.cards[0].excerpt).toBe("");
     expect(exported.history[0].after).toEqual(state.cards[0].memory);
     const callsBeforeJson = calls.length;
-    await nav("Import");
+    await nav("Library");
+    await page.getByRole("link", { name: "Import", exact: true }).click();
     await click("JSON cards");
     for (let i = 0; i < 2; i++) {
       await expect(
@@ -414,6 +438,7 @@ test("private selection, structured generation, approval, scheduling, export and
     await page
       .getByLabel("What would you like to understand?")
       .fill("Opportunity cost");
+    await click("Guided plan");
     await page.getByRole("radio", { name: /Test my understanding/ }).check();
     await click("Create plan");
     await expect(page.getByText("What does scarcity mean?")).toBeVisible();
@@ -481,7 +506,14 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(extra.missed).toEqual(["Scarcity"]);
     await fits();
     await click("Done");
-    expect((await snapshot()).revision).toEqual(afterLesson.revision);
+    const practiced = await snapshot();
+    expect(practiced.history).toEqual(afterLesson.history);
+    expect(practiced.attempts.slice(-4)).toMatchObject([
+      { mode: "lesson", grade: "correct" },
+      { mode: "lesson", grade: "incorrect" },
+      { mode: "practice", grade: "incorrect" },
+      { mode: "practice", grade: "correct" },
+    ]);
     await click("Next lesson");
     await click("Quiz me");
     await expect(page.getByText("Question 1 of 2")).toBeVisible();
@@ -493,7 +525,7 @@ test("private selection, structured generation, approval, scheduling, export and
     });
     page.once("dialog", (d) => d.accept());
     await click("Delete plan");
-    await expect(page.getByText("Create plan")).toBeVisible();
+    await expect(page.getByText("Ask tutor", { exact: true })).toBeVisible();
     const deleted = await snapshot();
     expect(deleted.plans).toEqual([]);
     expect(deleted.cards).toEqual(afterLesson.cards);
@@ -518,6 +550,7 @@ test("private selection, structured generation, approval, scheduling, export and
     expect((await snapshot()).revision).toEqual(finished.revision);
     await click("Back to Today");
     await page.getByRole("link", { name: "Learn a topic" }).click();
+    await click("Guided plan");
     await expect(
       page.getByRole("radio", { name: /Teach me from scratch/ }),
     ).toBeChecked();
@@ -611,6 +644,30 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(input).toHaveValue("Market Prices");
     expect(calls).toHaveLength(costBefore);
     expect((await snapshot()).history).toEqual(learned.history);
+    await fits();
+    await page.goto("/");
+    await input.fill("Why is free time scarce for a synthetic learner?");
+    await click("Ask tutor");
+    await expect(
+      page.getByText("One hour of practice leaves one fewer hour to rest."),
+    ).toBeVisible();
+    const instant = await snapshot();
+    expect(JSON.stringify(instant)).not.toContain("synthetic learner");
+    await nav("Progress");
+    await page
+      .locator(".level-row")
+      .filter({ hasText: "Scarcity in Economics" })
+      .click();
+    await click("Quiz this topic");
+    await dialog.getByText("Resources are limited.").click();
+    await expect(
+      dialog.getByRole("button", { name: "Next question" }),
+    ).toBeEnabled();
+    await click("Done");
+    await page.reload();
+    await expect(page.getByText(/3 graded answers/)).toBeVisible();
+    await page.getByText("Quiz history").click();
+    await expect(page.locator(".history-line")).toContainText("3 graded");
     await fits();
   } finally {
     server.closeAllConnections();

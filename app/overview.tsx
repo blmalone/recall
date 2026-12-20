@@ -6,16 +6,17 @@ import {
   Layers,
   Check,
   CalendarDays,
-  Plus,
   ArrowUpRight,
   ListChecks,
 } from "lucide-react";
 import { day, queue, type Snapshot } from "../lib/model";
+import { TopicProgress } from "./understanding";
+import { accuracy } from "../lib/understanding";
 import { fmt, days } from "./client";
 
 function counts(d: Snapshot) {
   const map = new Map<string, number>();
-  for (const h of d.history) {
+  for (const h of [...d.history, ...d.attempts]) {
     const key = day(h.at, d.settings.zone);
     map.set(key, (map.get(key) || 0) + 1);
   }
@@ -51,6 +52,20 @@ function activity(d: Snapshot) {
           (events.filter((e) => e.grade !== 1).length / events.length) * 100,
         ) +
         "% recalled",
+      href: "#progress",
+    });
+  const quizzes = new Map<string, typeof d.attempts>();
+  for (const a of d.attempts) {
+    const key = day(a.at, zone);
+    const group = quizzes.get(key) ?? [];
+    group.push(a);
+    quizzes.set(key, group);
+  }
+  for (const group of quizzes.values())
+    rows.push({
+      date: group[group.length - 1].at,
+      title: "Quiz practice",
+      sub: group.length + " graded · " + accuracy(group) + "% score",
       href: "#progress",
     });
   return rows.sort((a, b) => b.date.localeCompare(a.date));
@@ -94,7 +109,9 @@ export function Today({
           {all.length
             ? "Daily review"
             : !d.cards.length
-              ? "Your first review"
+              ? d.ai
+                ? "Ready to learn?"
+                : "Your first review"
               : "All caught up"}
         </h2>
         {all.length ? (
@@ -128,8 +145,10 @@ export function Today({
           <>
             <p>
               {!d.cards.length
-                ? "Start with a conversation, a note or a set of questions."
-                : drafts
+                ? d.ai
+                  ? "Ask a question, explore an idea or test yourself."
+                  : "Start with your own notes or questions."
+                : drafts && !d.ai
                   ? drafts + " questions awaiting approval."
                   : next
                     ? "Next review " +
@@ -142,8 +161,16 @@ export function Today({
                     : "No questions due right now."}
             </p>
             <div className="study-actions">
-              <a className="primary" href="#import">
-                {drafts ? "Review drafts" : "Import questions"} <Plus />
+              <a
+                className="primary"
+                href={d.ai ? "#learn" : drafts ? "#library/drafts" : "#import"}
+              >
+                {d.ai
+                  ? "Ask your tutor"
+                  : drafts
+                    ? "Review drafts"
+                    : "Import questions"}{" "}
+                <ArrowRight />
               </a>
               {quiz}
             </div>
@@ -208,7 +235,7 @@ export function Today({
               );
             })
           ) : (
-            <p>Imports and completed reviews will appear here.</p>
+            <p>Quizzes, lessons and reviews will appear here.</p>
           )}
         </section>
         <section className="week">
@@ -220,7 +247,7 @@ export function Today({
           </div>
           <div className="bars">
             {week.map((date, i) => (
-              <div key={date} title={date + " · " + values[i] + " reviews"}>
+              <div key={date} title={date + " · " + values[i] + " answers"}>
                 <span>
                   <i
                     style={{
@@ -234,7 +261,7 @@ export function Today({
           </div>
           <div className="fact">
             <Layers />
-            Questions reviewed<b>{count}</b>
+            Questions answered<b>{count}</b>
           </div>
           <div className="fact">
             <Clock3 />
@@ -267,6 +294,8 @@ export function Progress({ data: d }: { data: Snapshot }) {
   return (
     <>
       <h1>Progress</h1>
+      <TopicProgress data={d} />
+      <h2>Daily review</h2>
       <div className="stats overview">
         <div>
           <strong>{active.filter((c) => c.memory.reps).length}</strong>Concepts
@@ -299,7 +328,7 @@ export function Progress({ data: d }: { data: Snapshot }) {
             return (
               <span
                 key={date}
-                title={date + " · " + n + " reviews"}
+                title={date + " · " + n + " answers"}
                 style={{
                   background: n ? "var(--accent)" : undefined,
                   opacity: n ? Math.min(1, 0.3 + n / 20) : 1,
@@ -329,7 +358,7 @@ export function Progress({ data: d }: { data: Snapshot }) {
           ))}
         </section>
         <section>
-          <h2>Topics</h2>
+          <h2>Questions by topic</h2>
           {[...topics.entries()]
             .sort((a, b) => b[1] - a[1])
             .map(([t, n]) => (

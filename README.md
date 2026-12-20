@@ -1,16 +1,18 @@
 # Recall
 
-A private, single-user spaced repetition app for the ideas you want to explain again six months from now.
+A private AI tutor that helps you learn a topic, practise explaining it and remember it months later.
 
-Bring in a conversation or a passage, choose which questions deserve a place in your library, then work through a short daily review. Recall runs on your own infrastructure. **No OpenAI API key is required** to import, edit or study a set of questions.
+Start with a question, ask follow-ups and test your reasoning. See where you’re improving by topic, then add the questions you want to remember to a daily spaced repetition review. Recall runs on your own infrastructure. **No OpenAI API key is required** to import, edit or study a set of flashcards.
 
-![The daily review and weekly study history, using synthetic data](docs/today.png)
+![Recall’s tutor, using synthetic lessons and results](docs/learn.png)
 
-[Run locally](#run-locally) · [Generate cards in ChatGPT](docs/prompt.txt) · [Example deck](docs/cards.json) · [Deploy your own](#deploy-your-own) · [Phone layout](docs/iphone.png) · [Dark mode review](docs/review.png)
+[Daily review](docs/today.png) · [Topic progress on mobile](docs/progress.png) · [Run locally](#run-locally) · [Generate cards in ChatGPT](docs/prompt.txt) · [Example deck](docs/cards.json) · [Deploy your own](#deploy-your-own) · [Phone layout](docs/iphone.png) · [Dark mode review](docs/review.png)
 
 ## A first session
 
-1. Open **Import → JSON cards** and copy the prompt. Paste it into an existing ChatGPT conversation. Copy the resulting JSON back into Recall, or try the [synthetic example](docs/cards.json).
+With an OpenAI API key, open **Learn**, ask a question and choose **Quiz me** after your lesson. **Progress** shows the results by topic. To get started without API costs, follow these steps.
+
+1. Open **Library → Import → JSON cards** and copy the prompt. Paste it into an existing ChatGPT conversation. Copy the resulting JSON back into Recall, or try the [synthetic example](docs/cards.json).
 2. Inspect each answer, the required points and the source excerpt. Edit, discard or approve. Only approved questions enter the review queue.
 3. On **Today**, start your review. Try to explain the answer before revealing it. Use **Again** for a miss, **Hard** for a correct answer with effort, **Good** for a comfortable answer or **Easy** for immediate recall.
 4. **Library** searches questions, answers, key points, tags and excerpts. Filter by source, topic or type. Suspending a question preserves its schedule. **Progress** shows activity, repeat-review accuracy, estimated retention, workload and topics.
@@ -24,7 +26,7 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 
 ### Topics and plans
 
-The desktop sidebar can collapse to icons and remembers that choice on this device. On smaller screens use the bottom navigation. **Library** has three views.
+The desktop sidebar can collapse to icons and remembers that choice on this device. On smaller screens use the bottom navigation. **Library** includes **Import** and a **Drafts** tab when there are questions to approve.
 
 - **Questions** searches your cards and topic aliases.
 - **Plans** reopens a course at its current lesson.
@@ -36,9 +38,11 @@ Choose **Connect another topic** to explain a relationship in your own words. Ap
 
 ### Learn a topic
 
-Open **Today → Learn a topic** or **Import → Learn a topic** and enter something you want to understand. Recall creates 3–5 short lessons.
+With AI enabled, Recall opens on **Learn**. Enter a question or subject and choose **Ask tutor**. One request creates a short explanation, two checks and an outline for continuing. Recall saves the generated lesson and topic. The initial question isn’t saved as a separate chat message. Generated content can still reflect what you enter.
 
-- **Teach me from scratch** starts with everyday examples and introduces new terms as you go. This is the default. There’s no opening quiz and the plan and lessons don’t use your existing library.
+Choose **Guided plan** to plan 3–5 lessons first. Guided plans store the goal you enter.
+
+- **Teach me from scratch** starts with everyday examples and introduces new terms as you go. This is the default. There’s no opening quiz and the tutor starts without sending your library cards.
 - **Test my understanding** uses an optional warm-up and up to six related questions and tags from studied cards to set the starting level.
 
 **Recommended topics** draws on missed lesson concepts, suggestions returned with your plans, active card topics and a few starter subjects. It skips existing plans. Choosing a suggestion fills the form. Only creating a plan uses API credit.
@@ -47,7 +51,23 @@ Read the lesson, then ask a question in **Ask your tutor**. You can request a si
 
 When you’re ready, choose **Quiz me**. If you’ve chatted, Recall uses that discussion to replace the two lesson questions. Choose **Use existing questions instead** to skip this extra request. Select which questions to keep. **Finish & save** approves those for daily review under your usual new-card limit. Practice leaves review history and scheduling alone. Later lessons can revisit concepts you missed.
 
-Each plan, lesson, tutor reply and chat-based quiz uses an OpenAI request. Lessons use your topic, outline and any warm-up result or previous score and missed concepts. Chat requests include the current lesson and up to four recent exchanges. Check important claims. Recall keeps the chat in memory while you’re in the lesson. Clear it anytime with **Clear chat**. Leaving or reloading clears the chat and unfinished answers. The generated quiz can reflect details from the chat, so keep sensitive details out. Your export includes plans, lesson text, open quiz questions and progress. Deleting a plan leaves saved cards and their source labels intact.
+Each plan, lesson, tutor reply and chat-based quiz uses an OpenAI request. Lessons use your topic, outline and any warm-up result or previous score and missed concepts. Chat requests include the current lesson and up to four recent exchanges. Check important claims. Recall keeps the chat in memory while you’re in the lesson. Clear it anytime with **Clear chat**. Leaving or reloading clears the chat and unfinished answers. The generated quiz can reflect details from the chat, so keep sensitive details out. Your export includes plans, lesson text, open quiz questions and progress. Deleting a plan leaves saved cards, source labels and topic scores intact.
+
+### Understanding by topic
+
+Open **Progress** and select a topic to see quiz history, missed ideas, lessons, cards and a new two-question quiz. **Quiz this topic** works even without saved cards. It uses the topic name, recent quiz results, missed concepts, up to eight studied chapter titles and up to four active card questions. Lessons and follow-ups can also use the recent score and missed concepts.
+
+Levels use the most recent ten graded answers per topic. A correct answer earns one point, a partial answer earns half and a miss earns zero. Reveals, warm-ups and daily review ratings are excluded.
+
+| Level | Evidence |
+| --- | --- |
+| Untested | No graded answers |
+| Getting started | One to three graded answers |
+| Needs practice | At least four answers and a score under 60% |
+| Developing | At least four answers and a score of 60% or more, until the Strong criteria are met |
+| Strong | At least four answers, at least 80%, two local study days and three distinct cards or concepts |
+
+These levels describe recent performance. They are separate from estimated memory retention. A card with multiple topics contributes once to each, and once to the activity chart. Merging topics combines results without double counting. Deleting a card removes its linked quiz results. Lesson results save together when you finish the lesson, even if you keep neither card. Older plans retain their lesson scores. The dated history starts with newly recorded answers.
 
 ### Practice quizzes
 
@@ -56,11 +76,11 @@ Choose **Quiz me** on Today, pick a topic and practise up to five approved cards
 - **Multiple choice** uses one OpenAI request per round to create plausible alternatives. Tap an option for immediate feedback and compare it with the original answer.
 - **Written answer** lets you explain your reasoning. **Check answer** sends the question, reference, key points and your response to OpenAI for feedback. AI evaluations can be wrong. **Reveal answer** skips the API call. Without an API key, written practice uses self-comparison only.
 
-Recall keeps quiz responses in the open tab only. Generation and grading can incur API charges.
+The private collection and JSON export include each grade, time, quiz mode and applicable topic and card IDs or concept label. Written responses stay in the tab after grading. Generation and grading can incur API charges.
 
 ### Keep going
 
-After a daily review, quiz or lesson, tap **Keep going** for two new practice questions. Ask for another pair as often as you like. Each pair uses one OpenAI request with up to five active questions and answers from that session or your most recent lesson, plus up to eight recent practice prompts and missed concept labels. Extra practice stays in the tab. It never adds cards or changes review history.
+After a daily review, quiz or lesson, tap **Keep going** for two new practice questions. Ask for another pair as often as you like. Each pair uses one OpenAI request with one active card from the session or your most recent lesson, plus up to eight recent practice prompts and missed concept labels. Extra practice updates topic scores. It never adds cards or changes review history.
 
 ### On iPhone
 
@@ -110,7 +130,7 @@ Visit [127.0.0.1:3127](http://127.0.0.1:3127). The development server binds only
 
 [Install and pin the Chrome extension](#chrome-on-desktop). On a regular webpage, highlight a passage or leave nothing selected for the main text, then click Recall in the toolbar. Review the title and text in Recall. **Generate questions** sends the edited text to your Recall server and OpenAI. Cancel to discard the preview. Recall keeps the title and short card excerpts. The page URL is omitted.
 
-Chrome grants [temporary access to the current tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) when you click. The extension reads rendered text locally, skipping forms, editors, embedded frames and hidden sections. Check the preview for private material and missing passages. For long pages, select up to 90,000 characters. Chrome can block internal pages, extension stores and PDF viewers. On iPhone, copy a passage and tap **Import → Paste from clipboard**.
+Chrome grants [temporary access to the current tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) when you click. The extension reads rendered text locally, skipping forms, editors, embedded frames and hidden sections. Check the preview for private material and missing passages. For long pages, select up to 90,000 characters. Chrome can block internal pages, extension stores and PDF viewers. On iPhone, copy a passage and tap **Library → Import → Paste from clipboard**.
 
 ## Import from an open chat
 

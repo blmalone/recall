@@ -106,7 +106,23 @@ export const preferences = z.object({
     }
   }),
 });
+const result = z.enum(["correct", "partial", "incorrect"]);
+const target = z.union([
+  z.strictObject({ card: z.uuid() }),
+  z.strictObject({ plan: z.uuid() }),
+  z.strictObject({ topic: z.uuid() }),
+]);
+export type Attempt = {
+  id: string;
+  at: string;
+  topicIds: string[];
+  mode: "choice" | "written" | "lesson" | "practice";
+  grade: z.infer<typeof result>;
+  card?: string;
+  concept?: string;
+};
 export type Collection = {
+  attempts: Attempt[];
   topics: Topic[];
   connections: Connection[];
   plans: Plan[];
@@ -126,6 +142,7 @@ export type Snapshot = Collection & {
 };
 export function empty(zone: string): Collection {
   return {
+    attempts: [],
     topics: [],
     connections: [],
     plans: [],
@@ -159,17 +176,23 @@ export const action = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("disconnect"), id: z.uuid(), to: z.uuid() }),
   z.object({
+    op: z.literal("recordQuiz"),
+    id: z.uuid(),
+    from: target,
+    mode: z.enum(["choice", "written", "practice"]),
+    grade: result,
+    concept: line(48).optional(),
+  }),
+  z.object({
     op: z.literal("practice"),
-    from: z.union([
-      z.strictObject({ ids: z.array(z.uuid()).min(1).max(5) }),
-      z.strictObject({ plan: z.uuid() }),
-    ]),
+    from: target,
     recent: z.array(line(800)).max(8),
     missed: z.array(line(48)).max(2),
   }),
   z.object({
     op: z.literal("plan"),
-    topic: line(180),
+    topic: line(1200),
+    instant: z.boolean().optional(),
     beginner: z.boolean().optional(),
   }),
   z.object({

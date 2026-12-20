@@ -1,3 +1,4 @@
+import { useScore } from "./use-score";
 import { More } from "./more";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -10,8 +11,8 @@ import {
 } from "lucide-react";
 import { Choices } from "./choices";
 import type { Choice, Feedback } from "../lib/quiz";
-import type { Item, Snapshot } from "../lib/model";
-import { go, request } from "./client";
+import type { Item } from "../lib/model";
+import { go, request, type Props } from "./client";
 import { Answer } from "./review";
 
 type Prompt = { card: Item; choices?: Choice[] };
@@ -31,8 +32,15 @@ const labels = {
   revealed: "Answer revealed",
 };
 
-export function Quiz({ data }: { data: Snapshot }) {
-  const [topic, setTopic] = useState("");
+export function Quiz({
+  data,
+  run,
+  initialTopic,
+}: Props & { initialTopic?: string }) {
+  const score = useScore(run);
+  const [topic, setTopic] = useState(
+    () => data.topics.find((t) => t.id === initialTopic)?.name ?? "",
+  );
   const [round, setRound] = useState<Prompt[]>([]);
   const [scores, setScores] = useState<Result[]>([]);
   const [answer, setAnswer] = useState("");
@@ -103,6 +111,11 @@ export function Quiz({ data }: { data: Snapshot }) {
         signal,
       );
       setResult(outcome);
+      void score.record({
+        mode: "written",
+        from: { card: prompt.card.id },
+        grade: outcome.grade,
+      });
     });
   }
 
@@ -210,7 +223,8 @@ export function Quiz({ data }: { data: Snapshot }) {
                 <small>
                   Multiple choice sends the selected cards to OpenAI once.
                   Checking a written answer sends that answer and its card. API
-                  charges may apply. Recall doesn’t save your responses.
+                  charges may apply. Recall saves grades without your written
+                  answers. Reveals don’t count.
                 </small>
               )}
             </>
@@ -229,7 +243,12 @@ export function Quiz({ data }: { data: Snapshot }) {
           {data.ai && (
             <More
               revision={data.revision}
-              from={{ ids: round.map((p) => p.card.id) }}
+              run={run}
+              from={{
+                card: (
+                  round.find((_, i) => scores[i] === "incorrect") ?? round[0]
+                ).card.id,
+              }}
             />
           )}
           <button
@@ -242,6 +261,9 @@ export function Quiz({ data }: { data: Snapshot }) {
           >
             New quiz <ArrowRight />
           </button>
+          <a className="link" href="#progress">
+            View topic progress
+          </a>
           <a className="link" href="#today">
             Back to Today
           </a>
@@ -263,6 +285,11 @@ export function Quiz({ data }: { data: Snapshot }) {
                   const choice = prompt.choices?.[i];
                   if (!choice) return;
                   pick(i);
+                  void score.record({
+                    mode: "choice",
+                    from: { card: prompt.card.id },
+                    grade: choice.correct ? "correct" : "incorrect",
+                  });
                   setResult({
                     grade: choice.correct ? "correct" : "incorrect",
                     feedback: choice.why,
@@ -312,8 +339,17 @@ export function Quiz({ data }: { data: Snapshot }) {
       )}
       {prompt && (
         <footer className="quiz-footer">
-          {result ? (
-            <button className="primary" type="button" onClick={next}>
+          {score.failed ? (
+            <button type="button" onClick={score.retry}>
+              Retry saving score
+            </button>
+          ) : result ? (
+            <button
+              className="primary"
+              type="button"
+              disabled={score.saving}
+              onClick={next}
+            >
               {index + 1 === round.length ? "Finish quiz" : "Next question"}{" "}
               <ArrowRight />
             </button>

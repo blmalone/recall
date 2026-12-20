@@ -5,7 +5,6 @@ import {
   ChartNoAxesColumn,
   Settings,
   Sun,
-  Plus,
   LoaderCircle,
   X,
   ArrowRight,
@@ -36,11 +35,10 @@ const nav = [
   ["learn", "Learn", GraduationCap],
   ["library", "Library", BookOpen],
   ["progress", "Progress", ChartNoAxesColumn],
-  ["import", "Import", Plus],
   ["settings", "Settings", Settings],
 ] as const;
 export default function Home() {
-  const [page, setPage] = useState("today"),
+  const [page, setPage] = useState(""),
     [data, setData] = useState<Snapshot>(),
     [message, notify] = useState(""),
     [auth, setAuth] = useState<boolean>();
@@ -61,7 +59,7 @@ export default function Home() {
   }, []);
   useEffect(() => {
     function navigate() {
-      setPage(location.hash.slice(1) || "today");
+      setPage(location.hash.slice(1));
       window.scrollTo(0, 0);
       notify("");
     }
@@ -112,12 +110,16 @@ export default function Home() {
     waiting.current = true;
     setLoading(
       action.op === "plan"
-        ? "Planning lessons…"
+        ? action.instant
+          ? "Preparing your lesson…"
+          : "Planning lessons…"
         : action.op === "lesson"
           ? "Writing lesson…"
           : action.op === "lessonQuiz"
             ? "Preparing your questions…"
-            : "Working…",
+            : action.op === "recordQuiz"
+              ? "Saving score…"
+              : "Working…",
     );
     notify("");
     try {
@@ -176,7 +178,9 @@ export default function Home() {
       </main>
     );
   const props = { data, run };
-  const [view, filter, transfer] = page.split("/");
+  const [view, filter, transfer] = (
+    page || (data.ai ? "learn" : "today")
+  ).split("/");
   const focus = view === "review" || view === "quiz";
   const plans = data.plans.slice(0, 4);
   const topics = data.topics
@@ -214,13 +218,17 @@ export default function Home() {
                     key={id}
                     title={label}
                     aria-label={label}
-                    aria-current={view === id ? "page" : undefined}
+                    aria-current={
+                      (view === "import" ? "library" : view) === id
+                        ? "page"
+                        : undefined
+                    }
                     href={"#" + id}
                     className={"nav-" + id}
                   >
                     <Icon />
                     <span>{label}</span>
-                    {id === "import" &&
+                    {id === "library" &&
                       data.cards.some((c) => c.status === "draft") && <i />}
                   </a>
                 ),
@@ -263,7 +271,7 @@ export default function Home() {
           </button>
         </aside>
       )}
-      {busy && (
+      {busy && loading !== "Saving score…" && (
         <div role="status" className="loading">
           <LoaderCircle className="spin" />
           {loading}
@@ -273,7 +281,7 @@ export default function Home() {
         {view === "learn" ? (
           <Learn key={filter} {...props} id={filter} busy={busy} />
         ) : view === "quiz" ? (
-          <Quiz data={data} />
+          <Quiz {...props} initialTopic={filter} />
         ) : view === "review" ? (
           <Review {...props} busy={busy} />
         ) : view === "library" ? (

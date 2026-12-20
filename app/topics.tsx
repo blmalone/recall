@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Search } from "lucide-react";
 import type { Plan, Topic } from "../lib/model";
+import { TopicEvidence } from "./understanding";
 import { topicKey } from "../lib/topics";
 import { go, type Props } from "./client";
 
@@ -102,15 +103,16 @@ export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
       </a>
       <div className="row">
         <h2>{t.name}</h2>
-        {!plans.length && data.ai && (
-          <a className="link" href={"#learn/" + t.id}>
-            Create plan <ArrowRight />
+        {data.ai && (
+          <a className="link" href={plans.length ? "#learn" : "#learn/" + t.id}>
+            Learn a topic <ArrowRight />
           </a>
         )}
       </div>
       {t.aliases.length > 0 && (
         <small>Also known as {t.aliases.join(", ")}</small>
       )}
+      <TopicEvidence data={data} run={run} topic={t} />
       <details key={JSON.stringify(t)}>
         <summary>Manage topic</summary>
         <form
@@ -171,7 +173,7 @@ export function TopicDetail({ data, run, topic: t }: Props & { topic: Topic }) {
           onClick={async () => {
             if (
               confirm(
-                "Remove this topic, its aliases and its connections? Plans, sources, questions and review history will stay.",
+                "Remove this topic, its aliases, quiz associations and its connections? Plans, sources, questions and review history will stay.",
               ) &&
               (await run({ op: "deleteTopic", id }))
             )
