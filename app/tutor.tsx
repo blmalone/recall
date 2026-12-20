@@ -138,10 +138,12 @@ export function Tutor({
           </div>
         ))}
         {pending && (
-          <div ref={latest}>
+          <div ref={latest} key={thread.length} className="pending-turn">
             <p className="utterance">{pending}</p>
             {preview ? (
-              <RichText text={preview} />
+              <div className="streaming">
+                <RichText text={preview} />
+              </div>
             ) : (
               <p role="status">
                 <LoaderCircle className="spin" /> Thinking…

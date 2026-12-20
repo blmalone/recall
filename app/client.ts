@@ -22,6 +22,7 @@ export async function request(
     signal,
     headers: {
       ...(show && { Accept: "application/x-ndjson" }),
+      ...(action?.op === "recordQuiz" && { "X-Recall-Delta": "score" }),
       ...(action && {
         "Content-Type": "application/json",
         "X-Recall-Revision": revision || "",
@@ -64,6 +65,41 @@ export async function request(
   if (!res.ok) throw new Error(result.error || "Could not save. Try again.");
   return result;
 }
+// A connection can drop after PostgreSQL commits. Confirm by ID before asking
+// the learner to retry. Never automatically repeat a paid model request.
+export async function saveStudy(
+  action: Extract<Action, { op: "grade" | "recordQuiz" }>,
+  current: Snapshot,
+): Promise<Snapshot> {
+  try {
+    const result = await request(action, current.revision);
+    if (result.attempt)
+      return {
+        ...current,
+        revision: result.revision,
+        attempts: [...current.attempts, result.attempt],
+      };
+    return result;
+  } catch (error) {
+    if (!(error instanceof TypeError || error instanceof SyntaxError))
+      throw error;
+    const latest = (await request().catch(() => undefined)) as
+      Snapshot | undefined;
+    if (!latest?.revision)
+      throw Error(
+        "Couldn’t confirm this save. Reconnect and reload before continuing.",
+      );
+    const saved =
+      action.op === "grade"
+        ? latest.history.at(-1)?.id === action.reviewId && !!action.reviewId
+        : latest.attempts.some((a) => a.id === action.id);
+    if (saved) return latest;
+    if (latest.revision !== current.revision)
+      throw Error("Your library changed. Reload before continuing.");
+    throw Error("Your score wasn’t saved. Please try again.");
+  }
+}
+
 export const fmt = (
   date: string,
   zone: string,

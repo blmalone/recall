@@ -219,6 +219,16 @@ Use [this reusable prompt](docs/prompt.txt) or produce JSON with another tool. A
 - **Scheduling.** [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) runs FSRS-7 with a 90% target. Each session starts with all currently due reviews followed by up to five new questions per local day. Later arrivals appear on Today. The time estimate uses 25 seconds for a repeat and 40 seconds for a new question. Each rating records the algorithm's review log and complete before/after state in one transaction. Undo restores that state and removes the event. Historical accuracy excludes first encounters. Estimated retention averages predicted recall probability over active studied questions.
 - **Data control.** Full original text is opt-in. Deleting the source removes the title, excerpts and saved original, retaining the duplicate fingerprint and generated material. Check generated answers for sensitive wording too. Deleting a question deletes its history. Deleting the final question from a source also removes the source. Settings → Export all data downloads `recall-v1` JSON including settings, drafts, sources, retained originals, schedules and full history. This archive is separate from the card import format. Keep private backups outside the checkout. Settings → Delete all data clears the collection. Provider backups and external copies have independent retention.
 
+### Storage and recovery
+
+The app stores the library, schedules, topics, plans and quiz attempts together in one PostgreSQL JSON document per owner. This keeps related changes atomic. The cost is a whole-document write even for a single grade. If this becomes slow as a collection grows, measure the size and latency first. Separating quiz attempts and card schedules into indexed rows would let the app update them independently.
+
+A rating and its review event commit together. The next question can appear during the save, but Recall waits for confirmation before accepting another rating. If the connection drops, the browser checks for the same review or quiz ID. It never repeats a paid request automatically. A conflicting edit requires a reload.
+
+Run [check-integrity.sql](scripts/check-integrity.sql) with an administrator connection to check references, the last saved schedule for each reviewed card and database access settings. It only returns counts and a role check. The mismatch counts should be zero. All four application tables should enforce row-level security.
+
+For recovery, keep private PostgreSQL backups outside the repository and periodically restore one to an isolated, empty database. Check the restored database with the same script. The JSON download is portable learning data, and the card importer only accepts decks. It cannot restore a complete account.
+
 ### Exploring Effect in Recall
 
 The server uses [Effect 4](https://effect.website/docs/v4/getting-started/creating-effects) to describe work that can fail or be canceled. The React app and Chrome extension use their usual browser APIs. To follow one import through the code, start here.

@@ -1,32 +1,13 @@
-import Markdown from "react-markdown";
-import remarkMath from "remark-math";
-import remarkGfm from "remark-gfm";
-import rehypeKatex from "rehype-katex";
-import "katex/dist/katex.min.css";
+import { lazy, memo, Suspense } from "react";
 
-export function RichText({ text }: { text: string }) {
+// Keep math and Markdown processing out of the initial page load. Show readable
+// text straight away even when the formatter is still downloading.
+const FormattedText = lazy(() => import("./formatted-text"));
+
+export const RichText = memo(function RichText({ text }: { text: string }) {
   return (
-    <div className="prose">
-      <Markdown
-        skipHtml
-        disallowedElements={["img", "input"]}
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[
-          [rehypeKatex, { trust: false, maxSize: 10, maxExpand: 500 }],
-        ]}
-        components={{
-          a: ({ href, children }) =>
-            href?.startsWith("https://") ? (
-              <a href={href} target="_blank" rel="noreferrer">
-                {children}
-              </a>
-            ) : (
-              <span>{children}</span>
-            ),
-        }}
-      >
-        {text}
-      </Markdown>
-    </div>
+    <Suspense fallback={<div className="prose reading">{text}</div>}>
+      <FormattedText text={text} />
+    </Suspense>
   );
-}
+});

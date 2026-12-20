@@ -12,7 +12,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { day, type Snapshot, type Action } from "../lib/model";
-import { request, go, type Stream } from "./client";
+import { request, saveStudy, go, type Stream } from "./client";
 import { Today, Progress } from "./overview";
 import { Learn } from "./learn";
 import { Quiz } from "./quiz";
@@ -125,12 +125,16 @@ export default function Home() {
     );
     notify("");
     try {
-      const result = await request(
-        action,
-        snapshot.current?.revision,
-        stream?.signal,
-        stream?.show,
-      );
+      const current = snapshot.current;
+      const result =
+        current && (action.op === "grade" || action.op === "recordQuiz")
+          ? await saveStudy(action, current)
+          : await request(
+              action,
+              snapshot.current?.revision,
+              stream?.signal,
+              stream?.show,
+            );
       if (result.cleared) {
         location.replace("/");
         return;
@@ -277,18 +281,34 @@ export default function Home() {
       {message && (
         <aside role="alert">
           {message}
+          {message.toLowerCase().includes("reload") && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => location.reload()}
+            >
+              Reload
+            </button>
+          )}
           <button type="button" aria-label="Dismiss" onClick={() => notify("")}>
             <X />
           </button>
         </aside>
       )}
       {busy && loading !== "Replying…" && loading !== "Saving score…" && (
-        <div role="status" className="loading">
+        <div
+          role="status"
+          className={loading === "Working…" ? "loading saving" : "loading"}
+        >
           <LoaderCircle className="spin" />
           {loading}
         </div>
       )}
-      <main key={view} className={focus ? "focus" : ""} aria-busy={busy}>
+      <main
+        key={page || view}
+        className={focus ? "focus" : ""}
+        aria-busy={busy}
+      >
         {view === "learn" ? (
           <Learn key={filter} {...props} id={filter} busy={busy} />
         ) : view === "quiz" ? (

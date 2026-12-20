@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState, useDeferredValue, useMemo } from "react";
 import {
   Plus,
   Landmark,
@@ -13,7 +13,11 @@ import { kinds, type Item, type Question } from "../lib/model";
 import { request, type Props, fmt } from "./client";
 import { Plans, Topics, TopicDetail } from "./topics";
 import { Answer } from "./review";
-export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
+export const QuestionRow = memo(function QuestionRow({
+  data,
+  run,
+  card: c,
+}: { card: Item } & Props) {
   const [editing, edit] = useState(false),
     [body, setBody] = useState(""),
     [error, setError] = useState("");
@@ -227,7 +231,7 @@ export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
       )}
     </details>
   );
-}
+});
 export function Library({
   data,
   run,
@@ -245,30 +249,49 @@ export function Library({
     [type, setType] = useState(""),
     [source, setSource] = useState(tab ? "" : filter || ""),
     [tag, setTag] = useState("");
-  const aliases = new Map(data.topics.map((t) => [t.id, t.aliases]));
-  const items = data.cards
-    .filter(
-      (c) =>
-        (tab === "drafts"
-          ? c.status === "draft"
-          : topic || source || c.status !== "draft") &&
-        (!topic || c.topicIds?.includes(topic.id)) &&
-        (!type || type === c.type) &&
-        (!tag || c.tags.includes(tag)) &&
-        (!source || source === c.source) &&
-        [
-          c.question,
-          c.answer,
-          c.excerpt,
-          ...c.tags,
-          ...(c.topicIds ?? []).flatMap((id) => aliases.get(id) ?? []),
-          ...c.keyPoints,
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-    )
-    .reverse();
+  const needle = useDeferredValue(query.trim().toLowerCase());
+  const index = useMemo(() => {
+    const aliases = new Map(data.topics.map((t) => [t.id, t.aliases]));
+    return data.cards
+      .map(
+        (c) =>
+          [
+            c,
+            [
+              c.question,
+              c.answer,
+              c.excerpt,
+              ...c.tags,
+              ...(c.topicIds ?? []).flatMap((id) => aliases.get(id) ?? []),
+              ...c.keyPoints,
+            ]
+              .join(" ")
+              .toLowerCase(),
+          ] as const,
+      )
+      .reverse();
+  }, [data.cards, data.topics]);
+  const tags = useMemo(
+    () => [...new Set(data.cards.flatMap((c) => c.tags))].sort(),
+    [data.cards],
+  );
+  const items = useMemo(
+    () =>
+      index
+        .filter(
+          ([c, text]) =>
+            (tab === "drafts"
+              ? c.status === "draft"
+              : topic || source || c.status !== "draft") &&
+            (!topic || c.topicIds?.includes(topic.id)) &&
+            (!type || type === c.type) &&
+            (!tag || c.tags.includes(tag)) &&
+            (!source || source === c.source) &&
+            text.includes(needle),
+        )
+        .map(([c]) => c),
+    [index, tab, topic, source, type, tag, needle],
+  );
   return (
     <>
       <div className="title">
@@ -329,11 +352,9 @@ export function Library({
                   onChange={(e) => setTag(e.target.value)}
                 >
                   <option value="">All topics</option>
-                  {[...new Set(data.cards.flatMap((c) => c.tags))]
-                    .sort()
-                    .map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
+                  {tags.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
                 </select>
                 <select
                   aria-label="Source"

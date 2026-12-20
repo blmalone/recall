@@ -45,14 +45,18 @@ export function transaction<T>(
     catch: (error) => (error instanceof Problem ? error : new DatabaseError()),
   });
 }
-export async function load(
+export async function loadCollection(
   sql: postgres.TransactionSql,
   zone: string,
   lock = false,
 ) {
-  await sql`insert into recall.collections(data) values (${JSON.stringify(empty(zone))}::text::jsonb) on conflict do nothing`;
-  let [row] =
-    await sql`select data,revision from recall.collections ${lock ? sql`for update` : sql``}`;
+  const read = () =>
+    sql`select data,revision from recall.collections ${lock ? sql`for update` : sql``}`;
+  let [row] = await read();
+  if (!row) {
+    await sql`insert into recall.collections(data) values (${JSON.stringify(empty(zone))}::text::jsonb) on conflict do nothing`;
+    [row] = await read();
+  }
   // Upgrade old collections once, under the same lock as a normal save.
   if ((!row.data.topics || !row.data.attempts) && !lock)
     [row] = await sql`select data,revision from recall.collections for update`;
@@ -60,16 +64,27 @@ export async function load(
     const data: Collection = { ...empty(zone), ...row.data };
     row = { data, revision: await save(sql, data) };
   }
-  const events =
-    await sql`select event - 'before' - 'after' - 'log' as entry from recall.reviews order by seq`;
-  return {
-    data: row.data as Collection,
-    revision: row.revision as string,
-    history: events.map((e) => e.entry as Event),
-  };
+  return { data: row.data as Collection, revision: row.revision as string };
 }
-export async function save(sql: postgres.TransactionSql, data: Collection) {
-  indexTopics(data);
+export async function reviewHistory(sql: postgres.TransactionSql) {
+  const rows =
+    await sql`select event - 'before' - 'after' - 'log' as entry from recall.reviews order by seq`;
+  return rows.map((e) => e.entry as Event);
+}
+export async function load(
+  sql: postgres.TransactionSql,
+  zone: string,
+  lock = false,
+) {
+  const collection = await loadCollection(sql, zone, lock);
+  return { ...collection, history: await reviewHistory(sql) };
+}
+export async function save(
+  sql: postgres.TransactionSql,
+  data: Collection,
+  options?: { studyOnly: boolean },
+) {
+  if (!options?.studyOnly) indexTopics(data);
   const [row] =
     await sql`update recall.collections set data=${JSON.stringify(data)}::text::jsonb, revision=gen_random_uuid() returning revision`;
   return row.revision as string;

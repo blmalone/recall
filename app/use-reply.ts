@@ -11,9 +11,20 @@ export function useReply(run: Run) {
     const active = new AbortController();
     controller.current = active;
     setPreview("");
+    let frame = 0,
+      latest = "";
+    function show(text: string) {
+      latest = text;
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (!active.signal.aborted) setPreview(latest);
+        });
+    }
     try {
-      return await run(action, { signal: active.signal, show: setPreview });
+      return await run(action, { signal: active.signal, show });
     } finally {
+      cancelAnimationFrame(frame);
       controller.current = null;
       setPreview(undefined);
     }

@@ -67,9 +67,9 @@ export function Practice({
   useEffect(() => {
     if (pick !== undefined) feedback.current?.scrollIntoView({ block: "end" });
     else if (advance) section.current?.scrollIntoView({ block: "start" });
-  }, [pick, advance]);
+  }, [pick, advance, item.question]);
   return (
-    <div className="stack practice" ref={section}>
+    <div key={item.question} className="stack practice" ref={section}>
       <span className="meta">{label}</span>
       <h2>{item.question}</h2>
       <Choices

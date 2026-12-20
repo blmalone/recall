@@ -233,6 +233,7 @@ export const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("settings"), settings: preferences }),
   z.object({
     op: z.literal("grade"),
+    reviewId: z.uuid().optional(),
     id: z.uuid(),
     grade: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   }),

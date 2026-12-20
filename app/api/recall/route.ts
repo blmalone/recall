@@ -24,7 +24,15 @@ import {
   lessonQuiz,
 } from "../../../lib/learn";
 import { scheduler, metrics, rate, revert } from "../../../lib/schedule";
-import { transaction, append, load, save, chatContext } from "../../../lib/db";
+import {
+  transaction,
+  append,
+  load,
+  loadCollection,
+  reviewHistory,
+  save,
+  chatContext,
+} from "../../../lib/db";
 import { local, configured, identity } from "../../../lib/auth";
 import { CardGenerator, generate } from "../../../lib/generate";
 import { prepare, regenerate, type Prepared } from "../../../lib/prepare";
@@ -101,7 +109,7 @@ const handle = Effect.fnUntraced(function* (
     });
   if (a.op === "choices" || a.op === "assess" || a.op === "practice") {
     const collection = yield* transaction(owner, async (sql) => {
-      const { data, revision } = await load(sql, zone);
+      const { data, revision } = await loadCollection(sql, zone);
       check(revision);
       return data;
     });
@@ -133,7 +141,7 @@ const handle = Effect.fnUntraced(function* (
     const { data, body, discussion } = yield* transaction(
       owner,
       async (sql) => {
-        const { data, revision } = await load(sql, zone);
+        const { data, revision } = await loadCollection(sql, zone);
         check(revision);
         const id =
           a.op === "regenerate" &&
@@ -176,7 +184,7 @@ const handle = Effect.fnUntraced(function* (
       imported = yield* prepare(a, data);
   }
   const result = yield* transaction(owner, async (sql) => {
-    const { data, revision, history } = await load(sql, zone, true);
+    const { data, revision } = await loadCollection(sql, zone, true);
     check(revision);
     if (a.op === "export") {
       const sources = await sql`select id,body from recall.sources`;
@@ -201,11 +209,22 @@ const handle = Effect.fnUntraced(function* (
       await sql`delete from recall.collections`;
       return json({ cleared: true });
     }
-    const s = await scheduler(data.settings.retention);
     const now = new Date();
+    if (a.op === "recordQuiz") {
+      const existing = data.attempts.some((row) => row.id === a.id);
+      if (existing)
+        return { data, revision, history: await reviewHistory(sql) };
+      recordQuiz(data, a, now);
+      const next = await save(sql, data, { studyOnly: true });
+      // Older tabs expect a full snapshot. New tabs already hold the checked revision.
+      if (req.headers.get("x-recall-delta") === "score")
+        return json({ revision: next, attempt: data.attempts.at(-1) });
+      return { data, revision: next, history: await reviewHistory(sql) };
+    }
+    const history = await reviewHistory(sql);
+    const s = await scheduler(data.settings.retention);
     if (a.op === "finishLesson") imported = finishLesson(data, a);
-    if (a.op === "recordQuiz") recordQuiz(data, a, now);
-    else if (a.op === "askTutor" || a.op === "clearChat") {
+    if (a.op === "askTutor" || a.op === "clearChat") {
       const p = data.plans.find((p) => p.id === a.id);
       if (!p) throw new Problem("Open a lesson first.");
       if (a.op === "clearChat") {
@@ -266,17 +285,27 @@ const handle = Effect.fnUntraced(function* (
       if (!previous || !c) throw new Problem("No review to undo.");
       revert(c, previous.event, a.id);
       await sql`delete from recall.reviews where seq=${previous.seq}`;
+      history.pop();
     } else if ("id" in a && a.op !== "finishLesson") {
       const c: Item | undefined = data.cards.find((x) => x.id === a.id);
       if (!c) throw new Problem("Question no longer available.");
       switch (a.op) {
-        case "grade":
+        case "grade": {
           if (!queue(data, history, now).all.includes(c))
             throw new Problem(
               "Question is no longer due. Reload to update the queue.",
             );
-          await append(sql, rate(s, c, a.grade, now, data.settings.retention));
+          const event = rate(s, c, a.grade, now, data.settings.retention);
+          if (a.reviewId) {
+            if (history.some((e) => e.id === a.reviewId))
+              throw new Problem("Review already recorded.");
+            event.id = a.reviewId;
+          }
+          await append(sql, event);
+          const { id, card, at, grade, fresh } = event;
+          history.push({ id, card, at, grade, fresh });
           break;
+        }
         case "approve":
           if (c.status === "draft") {
             c.status = "active";
@@ -312,8 +341,15 @@ const handle = Effect.fnUntraced(function* (
           break;
       }
     }
-    await save(sql, data);
-    return load(sql, zone);
+    const nextRevision = await save(sql, data, {
+      studyOnly: a.op === "grade" || a.op === "undo",
+    });
+    return {
+      data,
+      revision: nextRevision,
+      history:
+        a.op === "remove" ? history.filter((e) => e.card !== a.id) : history,
+    };
   });
   return result instanceof Response ? result : yield* describe(result);
 });

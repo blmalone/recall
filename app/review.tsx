@@ -1,5 +1,5 @@
 import { More } from "./more";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Undo2, X, ArrowRight, Check } from "lucide-react";
 import { queue, interval, type Item } from "../lib/model";
 import { go, type Props } from "./client";
@@ -25,7 +25,36 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
   );
   const [index, setIndex] = useState(0),
     [shown, reveal] = useState(false);
-  const item = data.cards.find((c) => c.id === ids[index]);
+  const question = useRef<HTMLDivElement>(null);
+  const startTop = useRef<number | undefined>(undefined);
+  function showAnswer() {
+    if (shown) return;
+    startTop.current = question.current?.getBoundingClientRect().top;
+    reveal(true);
+  }
+  useLayoutEffect(() => {
+    const previous = startTop.current;
+    startTop.current = undefined;
+    const el = question.current;
+    if (
+      previous === undefined ||
+      !el ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const distance = previous - el.getBoundingClientRect().top;
+    if (Math.abs(distance) > 1)
+      el.animate(
+        [
+          { transform: "translateY(" + distance + "px)" },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 190, easing: "cubic-bezier(.2,.75,.25,1)" },
+      );
+  }, [shown]);
+  const [advancing, advance] = useState(false);
+  const position = index + (advancing ? 1 : 0);
+  const item = data.cards.find((c) => c.id === ids[position]);
   const events = data.history.slice(data.history.length - index);
   async function undo() {
     if (index && (await run({ op: "undo", id: events[index - 1].id }))) {
@@ -35,11 +64,27 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
     }
   }
   async function grade(n: 1 | 2 | 3 | 4) {
-    if (item && shown && (await run({ op: "grade", id: item.id, grade: n }))) {
-      setIndex(index + 1);
+    if (!item || !shown || busy) return;
+    // Show the next question immediately. Keep the last answer until the save
+    // succeeds so a failed request can return to it without changing the count.
+    const ahead = index + 1 < ids.length;
+    if (ahead) {
+      advance(true);
       reveal(false);
       window.scrollTo(0, 0);
     }
+    const result = await run({
+      op: "grade",
+      id: item.id,
+      grade: n,
+      reviewId: crypto.randomUUID(),
+    });
+    advance(false);
+    if (result) {
+      setIndex(index + 1);
+      if (!ahead) reveal(false);
+    } else reveal(true);
+    if (!ahead || !result) window.scrollTo(0, 0);
   }
   useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
@@ -49,7 +94,7 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
       if (e.key.toLowerCase() === "z") undo();
       if (item && e.code === "Space") {
         e.preventDefault();
-        reveal(true);
+        showAnswer();
       }
       if (/^[1234]$/.test(e.key)) grade(Number(e.key) as 1 | 2 | 3 | 4);
     }
@@ -64,7 +109,7 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
           Undo
         </button>
         <span>
-          {Math.min(ids.length, index + 1)} of {ids.length}
+          {Math.min(ids.length, position + 1)} of {ids.length}
         </span>
         <button
           type="button"
@@ -79,11 +124,13 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
       </div>
       {item ? (
         <>
-          <article key={item.id}>
-            <div className="meta">
-              {item.type} · {item.tags.join(" / ")}
+          <article key={item.id} aria-live="polite">
+            <div ref={question} className="review-question">
+              <div className="meta">
+                {item.type} · {item.tags.join(" / ")}
+              </div>
+              <h1>{item.question}</h1>
             </div>
-            <h1>{item.question}</h1>
             {shown ? (
               <Answer card={item} />
             ) : (
@@ -114,11 +161,7 @@ export function Review({ data, run, busy }: Props & { busy: boolean }) {
                 <small className="keys">1 – 4 to rate · Z to undo</small>
               </>
             ) : (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => reveal(true)}
-              >
+              <button type="button" className="primary" onClick={showAnswer}>
                 Show answer <kbd>Space</kbd>
               </button>
             )}

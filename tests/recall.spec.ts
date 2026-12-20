@@ -399,6 +399,18 @@ test("private selection, structured generation, approval, scheduling, export and
     await nav("Today");
     await page.getByRole("link", { name: "Quiz me" }).click();
     await page.getByRole("button", { name: /Multiple choice/ }).click();
+    // Lose the acknowledgement for the first score after the database commits.
+    await page.route(
+      "**/api/recall",
+      async (route) => {
+        if (route.request().postDataJSON()?.op !== "recordQuiz")
+          return route.continue();
+        const saved = await route.fetch();
+        expect(saved.status()).toBe(200);
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
     await page.getByText("All defects get fixed.").click();
     await expect(page.getByText("Not quite")).toBeVisible();
     await expect(
@@ -786,4 +798,122 @@ test("private selection, structured generation, approval, scheduling, export and
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("ratings advance immediately, roll back failures and reconcile lost acknowledgements", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const read = async () => (await request.get("/api/recall")).json();
+  const post = async (revision: string, data: unknown) =>
+    request.post("/api/recall", {
+      headers: { Origin: baseURL || "", "X-Recall-Revision": revision },
+      data,
+    });
+  const initial = await read();
+  expect(initial.local).toBe(true);
+  await post(initial.revision, { op: "clear" });
+  const other = "What can a proxy leave out?";
+  const created = await post((await read()).revision, {
+    op: "cards",
+    deck: {
+      ...sample,
+      cards: [...sample.cards, { ...sample.cards[0], question: other }],
+    },
+  });
+  const drafts = await created.json();
+  let revision = drafts.revision;
+  for (const card of drafts.cards) {
+    const res = await post(revision, { op: "approve", id: card.id });
+    revision = (await res.json()).revision;
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#review");
+  await page.getByText("Show answer").click();
+  const release = Promise.withResolvers<void>();
+  let dropped = false;
+  await page.route("**/api/recall", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || req.postDataJSON().op !== "grade")
+      return route.continue();
+    if (!dropped) {
+      dropped = true;
+      await release.promise;
+      return route.abort("failed");
+    }
+    // This time the transaction committed, but its response never reached the browser.
+    const saved = await route.fetch();
+    expect(saved.status()).toBe(200);
+    return route.abort("failed");
+  });
+  const good = page.getByText("Good", { exact: true });
+  await good.click();
+  await expect(page.getByText(other)).toBeVisible();
+  expect((await read()).history).toHaveLength(0);
+  release.resolve();
+  await expect(page.getByText(/score wasn’t saved/)).toBeVisible();
+  await expect(page.getByText(sample.cards[0].answer)).toBeVisible();
+  await good.click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await expect(page.getByText(other)).toBeVisible();
+  const next = await read();
+  expect(next.history).toHaveLength(1);
+  expect(next.cards[0].memory.reps).toBe(1);
+  expect(
+    (
+      await post(revision, { op: "grade", id: drafts.cards[0].id, grade: 2 })
+    ).status(),
+  ).toBe(400);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(sample.cards[0].question)).toBeVisible();
+  expect((await read()).history).toHaveLength(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByText("Show answer").click();
+  expect(
+    await page
+      .locator(".answer")
+      .evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe("none");
+  const state = await read();
+  const change = {
+    op: "recordQuiz",
+    id: crypto.randomUUID(),
+    mode: "choice",
+    grade: "incorrect",
+    from: { card: state.cards[0].id },
+  };
+  const response = await request.post("/api/recall", {
+    headers: {
+      Origin: baseURL || "",
+      "X-Recall-Revision": state.revision,
+      "X-Recall-Delta": "score",
+    },
+    data: change,
+  });
+  const result = await response.json();
+  expect(Object.keys(result).sort()).toEqual(["attempt", "revision"]);
+  expect(result.attempt.id).toBe(change.id);
+  const replay = await (await post(result.revision, change)).json();
+  expect(replay.attempts).toHaveLength(1);
+  expect(replay.revision).toBe(result.revision);
+
+  // Two devices rate the same card against the same snapshot. Only one wins.
+  const writes = await Promise.all(
+    [2, 4].map((grade) =>
+      post(replay.revision, {
+        op: "grade",
+        id: state.cards[0].id,
+        reviewId: crypto.randomUUID(),
+        grade,
+      }),
+    ),
+  );
+  expect(writes.map((res) => res.status()).sort()).toEqual([200, 400]);
+  const final = await read();
+  expect(final.history).toHaveLength(1);
+  expect(final.cards[0].memory.reps).toBe(1);
+  const exported = await (await post(final.revision, { op: "export" })).json();
+  expect(exported.history[0].after).toEqual(final.cards[0].memory);
+  expect(exported.attempts).toEqual(final.attempts);
 });

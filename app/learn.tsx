@@ -264,7 +264,7 @@ export function Learn({
             </form>
           )}
           {preview !== undefined ? (
-            <section className="reply-preview">
+            <section className="reply-preview streaming">
               {preview ? (
                 <RichText text={preview} />
               ) : (
