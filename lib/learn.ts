@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import { existingPlan, findTopic, displayName } from "./topics";
 import { ask } from "./ai";
 import { fingerprint, related, unique } from "./generate";
 import {
@@ -21,7 +22,11 @@ const check = z.object({
   alternatives: z.array(z.string()),
   explanation: z.string(),
 });
-const chaptersOnly = z.object({ chapters: z.array(z.string()) });
+const chaptersOnly = z.object({
+  chapters: z.array(z.string()),
+  subject: z.string(),
+  suggestions: z.array(z.string()),
+});
 const outline = chaptersOnly.extend({ warmup: check });
 const lesson = z.object({ text: z.string(), questions: z.array(check) });
 
@@ -72,38 +77,54 @@ export const teach = Effect.fnUntraced(function* (
   data: Collection,
 ) {
   if (a.op === "plan") {
-    if (data.plans.some((p) => normalized(p.topic) === normalized(a.topic)))
+    if (existingPlan(data, a.topic))
       return yield* Effect.fail(
-        new Problem("You already have a plan for this topic. Open it below."),
+        new Problem(
+          "You already have a plan for this topic. Open it in Library.",
+        ),
       );
+    const topic =
+      findTopic(data.topics, a.topic)?.name ??
+      (a.topic.length <= 48 && !a.topic.includes("?")
+        ? displayName(a.topic)
+        : a.topic);
     const instructions =
-      " Create 3 to 5 distinct, short chapter titles in prerequisite order. Narrow broad goals to a manageable first course.";
-    const result: { chapters: string[]; warmup?: z.infer<typeof check> } =
-      a.beginner
-        ? yield* ask(
-            chaptersOnly,
-            "beginner_plan",
-            groundRules + instructions + beginner,
-            { topic: a.topic },
-            600,
-          )
-        : yield* ask(
-            outline,
-            "learning_plan",
-            tutor +
-              instructions +
-              " Give a diagnostic warm-up on a core idea that will help calibrate lesson one.",
-            { topic: a.topic, library: related(a.topic, data.cards) },
-            1400,
-          );
+      " Create 3 to 5 distinct, short chapter titles in prerequisite order. Narrow broad goals to a manageable first course. Give a concise subject name and suggest two complementary subjects for future study, distinct from this plan and its chapters. Each subject must be under 48 characters with no commas.";
+    const result: z.infer<typeof chaptersOnly> & {
+      warmup?: z.infer<typeof check>;
+    } = a.beginner
+      ? yield* ask(
+          chaptersOnly,
+          "beginner_plan",
+          groundRules + instructions + beginner,
+          { topic },
+          600,
+        )
+      : yield* ask(
+          outline,
+          "learning_plan",
+          tutor +
+            instructions +
+            " Give a diagnostic warm-up on a core idea that will help calibrate lesson one.",
+          { topic, library: related(topic, data.cards) },
+          1400,
+        );
     return yield* validate((): Plan => {
       const chapters = result.chapters.map((t) => clean(t, 100));
       if (chapters.length < 3 || chapters.length > 5 || !distinct(chapters))
         throw new Problem("Invalid plan.");
       return {
         id: crypto.randomUUID(),
-        topic: a.topic,
+        topic,
         chapters,
+        subject:
+          result.subject.trim().length <= 48 && !result.subject.includes(",")
+            ? result.subject.trim()
+            : undefined,
+        suggestions: result.suggestions
+          .map((s) => s.trim())
+          .filter((s) => s && s.length <= 48 && !s.includes(","))
+          .slice(0, 2),
         completed: [],
         warmup: result.warmup && challenge(result.warmup),
       };
@@ -313,12 +334,10 @@ export function finishLesson(
     questions.filter((_, i) => action.answers[i].keep).map(toCard),
     data.cards,
   );
+  const subject = data.topics.find((t) => t.id === plan.topicId);
   for (const card of cards) {
-    if (
-      plan.topic.length <= 48 &&
-      normalized(plan.topic) !== normalized(card.tags[0])
-    )
-      card.tags.unshift(plan.topic);
+    if (subject && normalized(subject.name) !== normalized(card.tags[0]))
+      card.tags.unshift(subject.name);
   }
   const chapter = plan.chapters[plan.completed.length];
   plan.completed.push({

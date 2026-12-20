@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import postgres from "postgres";
+import { load } from "../lib/db";
 import sample from "../docs/cards.json";
 
 test("RLS hides all rows outside the current owner", async () => {
@@ -12,6 +13,41 @@ test("RLS hides all rows outside the current owner", async () => {
       await sql`select set_config('recall.owner','other',true)`;
       expect(await sql`select owner from recall.collections`).toHaveLength(0);
       await sql`select set_config('recall.owner','fictional',true)`;
+      await sql`delete from recall.collections`;
+    });
+  } finally {
+    await db.end();
+  }
+});
+test("an older library gains stable topic IDs once and keeps its plan progress", async () => {
+  const db = postgres(process.env.TEST_DATABASE_URL || "", { max: 1 });
+  try {
+    await db.begin(async (sql) => {
+      const owner = crypto.randomUUID();
+      await sql`select set_config('recall.owner',${owner},true)`;
+      const plan = {
+        topic: "reinforcement learning",
+        id: crypto.randomUUID(),
+        chapters: ["Feedback", "Actions", "Decisions"],
+        completed: [
+          {
+            text: "A reward provides feedback.",
+            score: 1,
+            missed: ["Choice"],
+            saved: 0,
+          },
+        ],
+      };
+      await sql`insert into recall.collections(data) values (${JSON.stringify({ plans: [plan], cards: [], sources: [] })}::text::jsonb)`;
+      const first = await load(sql, "UTC");
+      const next = await load(sql, "UTC", true);
+      expect(first.revision).toBe(next.revision);
+      expect(next.data.plans[0]).toEqual({
+        ...plan,
+        topic: "Reinforcement Learning",
+        topicId: first.data.topics[0].id,
+      });
+      expect(next.data.topics[0].aliases).toContain("RL");
       await sql`delete from recall.collections`;
     });
   } finally {
@@ -49,7 +85,11 @@ test("private selection, structured generation, approval, scheduling, export and
     };
     const chapter = JSON.parse(input).currentChapter;
     const lessonReplies: Record<string, unknown> = {
-      beginner_plan: { chapters: ["Scarcity", "Limited space", "Decisions"] },
+      beginner_plan: {
+        subject: "Scarcity",
+        suggestions: ["Opportunity cost", "Market prices"],
+        chapters: ["Scarcity", "Limited space", "Decisions"],
+      },
       tutor_reply: {
         reply: JSON.parse(input).discussion?.length
           ? "A shelf can hold only so many books."
@@ -90,6 +130,8 @@ test("private selection, structured generation, approval, scheduling, export and
           ? {
               chapters: ["Trade-offs", "Alternatives", "Comparing costs"],
               warmup: check,
+              subject: "Opportunity Cost",
+              suggestions: ["Trade-offs", "Sunk costs"],
             }
           : text.format.name === "topic_lesson"
             ? {
@@ -360,6 +402,9 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(calls).toHaveLength(callsBeforeJson);
     await click("Dismiss");
     await page.setViewportSize({ width: 1280, height: 850 });
+    await click("Collapse sidebar");
+    await page.reload();
+    await click("Expand sidebar");
     await nav("Progress");
     await expect(page.locator(".heat span")).toHaveCount(126);
     await fits();
@@ -415,7 +460,7 @@ test("private selection, structured generation, approval, scheduling, export and
     expect(afterLesson.cards.at(-1)).toMatchObject({
       status: "active",
       memory: { reps: 0 },
-      tags: ["Opportunity cost", "Capacity"],
+      tags: ["Opportunity Cost", "Capacity"],
     });
     await nav("Today");
     await page.getByText("Continue learning", { exact: false }).click();
@@ -482,7 +527,7 @@ test("private selection, structured generation, approval, scheduling, export and
     await click("Create plan");
     await expect(page.getByText("Start lesson")).toBeVisible();
     const latestInput = () => JSON.parse(JSON.parse(calls.at(-1) ?? "").input);
-    expect(latestInput()).toEqual({ topic: "Scarcity in economics" });
+    expect(latestInput()).toEqual({ topic: "Scarcity in Economics" });
     await expect(page.getByText("Warm-up")).toHaveCount(0);
     await click("Start lesson");
     await expect(page.getByText("Ask your tutor")).toBeVisible();
@@ -532,6 +577,41 @@ test("private selection, structured generation, approval, scheduling, export and
     await expect(
       page.getByText("A shelf is a simple example of a limit."),
     ).toHaveCount(0);
+
+    const costBefore = calls.length;
+    await nav("Library");
+    await page.getByRole("link", { name: "Plans", exact: true }).click();
+    await expect(
+      page.locator("main").getByText("1 of 3 lessons complete"),
+    ).toBeVisible();
+    await page.locator(".library-tabs").getByText("Topics").click();
+    await page.getByLabel("Search topics").fill("scarcity");
+    await page
+      .locator("main .topic-row")
+      .getByText("Scarcity in Economics", { exact: true })
+      .click();
+    await page.getByText("Manage topic").click();
+    await page
+      .getByLabel("Aliases, separated by commas")
+      .fill("Resource Limits");
+    await click("Save topic");
+    await expect(page.getByText("Also known as Resource Limits")).toBeVisible();
+    await fits();
+    await page
+      .locator("main")
+      .getByRole("link", { name: "Learn a topic" })
+      .click();
+    const input = page.getByLabel("What would you like to understand?");
+    await input.fill("resource limits");
+    await click("Open existing plan");
+    await expect(page.getByText(/2 of 2 correct/)).toBeVisible();
+    await nav("Today");
+    await page.getByRole("link", { name: "Learn a topic" }).click();
+    await page.locator(".idea").filter({ hasText: "Market Prices" }).click();
+    await expect(input).toHaveValue("Market Prices");
+    expect(calls).toHaveLength(costBefore);
+    expect((await snapshot()).history).toEqual(learned.history);
+    await fits();
   } finally {
     server.closeAllConnections();
     server.close();

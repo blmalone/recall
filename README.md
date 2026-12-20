@@ -22,12 +22,26 @@ Bring in a conversation or a passage, choose which questions deserve a place in 
 | Z | Undo the last rating in this session, including from the summary |
 | Esc | Leave the session. Saved answers stay saved |
 
+### Topics and plans
+
+The desktop sidebar can collapse to icons and remembers that choice on this device. On smaller screens use the bottom navigation. **Library** has three views.
+
+- **Questions** searches your cards and topic aliases.
+- **Plans** reopens a course at its current lesson.
+- **Topics** brings together plans, questions and their sources. Choose **Manage topic** to rename a topic, add aliases, merge duplicates or remove a topic. A merge keeps the old names as aliases. Removing a topic unlinks it without deleting its cards, plans or reviews.
+
+Recall matches capitalization, spacing, common separators and a short list of abbreviations such as RL for Reinforcement Learning. It applies the same rules to existing data on first load and to new plans, imports, card edits and lessons. For other abbreviations, add an alias. These operations use no AI. Topic IDs, aliases and connections travel with your JSON export.
+
+Choose **Connect another topic** to explain a relationship in your own words. Approved Connections questions with exactly two topics also link them using the question as evidence. These links are available in Library without a visual map.
+
 ### Learn a topic
 
 Open **Today → Learn a topic** or **Import → Learn a topic** and enter something you want to understand. Recall creates 3–5 short lessons.
 
 - **Teach me from scratch** starts with everyday examples and introduces new terms as you go. This is the default. There’s no opening quiz and the plan and lessons don’t use your existing library.
 - **Test my understanding** uses an optional warm-up and up to six related questions and tags from studied cards to set the starting level.
+
+**Recommended topics** draws on missed lesson concepts, suggestions returned with your plans, active card topics and a few starter subjects. It skips existing plans. Choosing a suggestion fills the form. Only creating a plan uses API credit.
 
 Read the lesson, then ask a question in **Ask your tutor**. You can request a simpler explanation, an analogy, an example or more depth with one tap. You can also reopen completed lessons and ask questions there.
 

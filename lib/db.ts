@@ -1,5 +1,6 @@
 import { Data, Effect } from "effect";
 import postgres from "postgres";
+import { indexTopics } from "./topics";
 import {
   empty,
   Problem,
@@ -49,17 +50,25 @@ export async function load(
   lock = false,
 ) {
   await sql`insert into recall.collections(data) values (${JSON.stringify(empty(zone))}::text::jsonb) on conflict do nothing`;
-  const [row] =
+  let [row] =
     await sql`select data,revision from recall.collections ${lock ? sql`for update` : sql``}`;
+  // Upgrade old collections once, under the same lock as a normal save.
+  if (!row.data.topics && !lock)
+    [row] = await sql`select data,revision from recall.collections for update`;
+  if (!row.data.topics) {
+    const data: Collection = { ...empty(zone), ...row.data };
+    row = { data, revision: await save(sql, data) };
+  }
   const events =
     await sql`select event - 'before' - 'after' - 'log' as entry from recall.reviews order by seq`;
   return {
-    data: { plans: [], ...row.data } as Collection,
+    data: row.data as Collection,
     revision: row.revision as string,
     history: events.map((e) => e.entry as Event),
   };
 }
 export async function save(sql: postgres.TransactionSql, data: Collection) {
+  indexTopics(data);
   const [row] =
     await sql`update recall.collections set data=${JSON.stringify(data)}::text::jsonb, revision=gen_random_uuid() returning revision`;
   return row.revision as string;

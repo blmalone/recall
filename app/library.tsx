@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { kinds, type Item, type Question } from "../lib/model";
 import { request, type Props, fmt } from "./client";
+import { Plans, Topics, TopicDetail } from "./topics";
 import { Answer } from "./review";
 export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
   const [editing, edit] = useState(false),
@@ -44,7 +45,7 @@ export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
     <details className="item" open={draft}>
       <summary>
         <span className="meta">
-          {c.type} · {c.tags.join(" / ")}{" "}
+          {c.type} · {c.tags.join(" / ") || "Untagged"}{" "}
           {c.status === "suspended" ? " · Suspended" : draft ? " · Draft" : ""}{" "}
           {c.warning ? " · Check claim" : ""}
         </span>
@@ -97,7 +98,7 @@ export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
           </label>
           <label>
             Topics, separated by commas
-            <input name="tags" required defaultValue={c.tags.join(", ")} />
+            <input name="tags" defaultValue={c.tags.join(", ")} />
           </label>
           <label>
             Source excerpt
@@ -226,18 +227,35 @@ export function QuestionRow({ data, run, card: c }: { card: Item } & Props) {
     </details>
   );
 }
-export function Library({ data, run, filter }: { filter?: string } & Props) {
+export function Library({
+  data,
+  run,
+  filter,
+  sub,
+}: { filter?: string; sub?: string } & Props) {
+  const tab = filter === "plans" || filter === "topics" ? filter : "";
+  const topic =
+    tab === "topics" ? data.topics.find((t) => t.id === sub) : undefined;
   const [query, search] = useState(""),
     [type, setType] = useState(""),
-    [source, setSource] = useState(filter || ""),
+    [source, setSource] = useState(tab ? "" : filter || ""),
     [tag, setTag] = useState("");
+  const aliases = new Map(data.topics.map((t) => [t.id, t.aliases]));
   const items = data.cards
     .filter(
       (c) =>
+        (!topic || c.topicIds?.includes(topic.id)) &&
         (!type || type === c.type) &&
         (!tag || c.tags.includes(tag)) &&
         (!source || source === c.source) &&
-        [c.question, c.answer, c.excerpt, ...c.tags, ...c.keyPoints]
+        [
+          c.question,
+          c.answer,
+          c.excerpt,
+          ...c.tags,
+          ...(c.topicIds ?? []).flatMap((id) => aliases.get(id) ?? []),
+          ...c.keyPoints,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -247,63 +265,109 @@ export function Library({ data, run, filter }: { filter?: string } & Props) {
     <>
       <div className="title">
         <h1>Library</h1>
-        <small>{items.length} questions</small>
-      </div>
-      <label className="search">
-        <Search />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          placeholder="Search your library"
-          aria-label="Search library"
-        />
-      </label>
-      <div className="filters">
-        <select
-          aria-label="Topic"
-          value={tag}
-          onChange={(e) => setTag(e.target.value)}
-        >
-          <option value="">All topics</option>
-          {[...new Set(data.cards.flatMap((c) => c.tags))].sort().map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Source"
-          value={source}
-          onChange={(e) => setSource(e.target.value)}
-        >
-          <option value="">All sources</option>
-          {data.sources.map((s) => (
-            <option value={s.id} key={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Question type"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-        >
-          <option value="">All types</option>
-          {kinds.map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-      </div>
-      {items.length ? (
-        items.map((c) => (
-          <QuestionRow key={c.id} data={data} run={run} card={c} />
-        ))
-      ) : (
-        <p>
-          No matching questions.{" "}
-          <a className="link" href="#import">
-            Import questions
+        {data.ai ? (
+          <a className="link" href="#learn">
+            Learn a topic
           </a>
-        </p>
+        ) : (
+          <a className="link" href="#import">
+            Import
+          </a>
+        )}
+      </div>
+      <div className="library-tabs">
+        {[
+          ["", "Questions"],
+          ["plans", "Plans"],
+          ["topics", "Topics"],
+        ].map(([key, label]) => (
+          <a
+            key={key}
+            aria-current={key === tab ? "page" : undefined}
+            href={"#library" + (key ? "/" + key : "")}
+          >
+            {label}
+          </a>
+        ))}
+      </div>
+      {tab === "plans" ? (
+        <>
+          <h2>Learning plans</h2>
+          {data.plans.length ? (
+            <Plans plans={data.plans} />
+          ) : (
+            <p>No plans yet.</p>
+          )}
+        </>
+      ) : tab === "topics" && !topic ? (
+        <Topics data={data} />
+      ) : (
+        <>
+          {topic ? (
+            <TopicDetail topic={topic} run={run} data={data} />
+          ) : (
+            <>
+              <label className="search">
+                <Search />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                  placeholder="Search your library"
+                  aria-label="Search library"
+                />
+              </label>
+              <div className="filters">
+                <select
+                  aria-label="Topic"
+                  value={tag}
+                  onChange={(e) => setTag(e.target.value)}
+                >
+                  <option value="">All topics</option>
+                  {[...new Set(data.cards.flatMap((c) => c.tags))]
+                    .sort()
+                    .map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                </select>
+                <select
+                  aria-label="Source"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                >
+                  <option value="">All sources</option>
+                  {data.sources.map((s) => (
+                    <option value={s.id} key={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Question type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                >
+                  <option value="">All types</option>
+                  {kinds.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+          {items.length ? (
+            items.map((c) => (
+              <QuestionRow key={c.id} data={data} run={run} card={c} />
+            ))
+          ) : (
+            <p>
+              No matching questions.{" "}
+              <a className="link" href="#import">
+                Import questions
+              </a>
+            </p>
+          )}
+        </>
       )}
     </>
   );

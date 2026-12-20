@@ -100,7 +100,7 @@ export const generate: Generator = Effect.fnUntraced(function* (
     result,
     "study_cards",
     rules +
-      " Give the source a short, descriptive title. " +
+      " Give the source a short, descriptive title. Prefer existing topic names when they fit. For Connections questions supply exactly two topic tags, one for each concept being connected. " +
       (replace
         ? "Return one improved question on the target concept with a different formulation."
         : ""),

@@ -74,7 +74,7 @@ export function Import({ data, run }: Props) {
       <div className="title">
         <h1>Import</h1>
         {(data.ai || data.plans.length > 0) && (
-          <a className="link" href="#learn">
+          <a className="link" href={data.ai ? "#learn" : "#library/plans"}>
             {data.ai ? "Learn a topic" : "Your topics"} <ArrowRight />
           </a>
         )}

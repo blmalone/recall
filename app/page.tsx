@@ -9,6 +9,8 @@ import {
   LoaderCircle,
   X,
   ArrowRight,
+  PanelLeft,
+  GraduationCap,
 } from "lucide-react";
 import { day, type Snapshot, type Action } from "../lib/model";
 import { request, go } from "./client";
@@ -31,6 +33,7 @@ function Brand() {
 }
 const nav = [
   ["today", "Today", Sun],
+  ["learn", "Learn", GraduationCap],
   ["library", "Library", BookOpen],
   ["progress", "Progress", ChartNoAxesColumn],
   ["import", "Import", Plus],
@@ -41,6 +44,12 @@ export default function Home() {
     [data, setData] = useState<Snapshot>(),
     [message, notify] = useState(""),
     [auth, setAuth] = useState<boolean>();
+  const [collapsed, collapse] = useState(false);
+  useEffect(() => {
+    try {
+      collapse(localStorage.getItem("recall.sidebar") === "closed");
+    } catch {}
+  }, []);
   const [loading, setLoading] = useState("");
   const busy = !!loading;
   const snapshot = useRef<Snapshot | undefined>(undefined),
@@ -169,28 +178,80 @@ export default function Home() {
   const props = { data, run };
   const [view, filter, transfer] = page.split("/");
   const focus = view === "review" || view === "quiz";
+  const plans = data.plans.slice(0, 4);
+  const topics = data.topics
+    .filter((t) => !plans.some((p) => p.topicId === t.id && p.topic === t.name))
+    .slice(0, 5);
   return (
     <>
       {!focus && (
-        <header>
+        <header className={collapsed ? "collapsed" : ""}>
           <div className="bar">
-            <Brand />
+            <div className="side-top">
+              <Brand />
+              <button
+                type="button"
+                className="toggle-sidebar"
+                aria-expanded={!collapsed}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={() => {
+                  collapse(!collapsed);
+                  try {
+                    localStorage.setItem(
+                      "recall.sidebar",
+                      collapsed ? "open" : "closed",
+                    );
+                  } catch {}
+                }}
+              >
+                <PanelLeft />
+              </button>
+            </div>
             <nav>
-              {nav.map(([id, label, Icon]) => (
+              {nav.map(([id, label, Icon]) =>
+                id === "learn" && !data.ai ? null : (
+                  <a
+                    key={id}
+                    title={label}
+                    aria-label={label}
+                    aria-current={view === id ? "page" : undefined}
+                    href={"#" + id}
+                    className={"nav-" + id}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                    {id === "import" &&
+                      data.cards.some((c) => c.status === "draft") && <i />}
+                  </a>
+                ),
+              )}
+            </nav>
+            <div className="shortcuts">
+              {plans.length > 0 && <a href="#library/plans">Learning plans</a>}
+              {plans.map((p) => (
                 <a
-                  key={id}
-                  aria-label={label}
-                  aria-current={view === id ? "page" : undefined}
-                  href={"#" + id}
-                  className={"nav-" + id}
+                  className="shortcut"
+                  key={p.id}
+                  title={p.topic}
+                  aria-current={p.id === filter ? "page" : undefined}
+                  href={"#learn/" + p.id}
                 >
-                  <Icon />
-                  <span>{label}</span>
-                  {id === "import" &&
-                    data.cards.some((c) => c.status === "draft") && <i />}
+                  {p.topic}
                 </a>
               ))}
-            </nav>
+              {topics.length > 0 && <a href="#library/topics">Topics</a>}
+              {topics.map((t) => (
+                <a
+                  className="shortcut"
+                  key={t.id}
+                  title={t.name}
+                  aria-current={t.id === transfer ? "page" : undefined}
+                  href={"#library/topics/" + t.id}
+                >
+                  {t.name}
+                </a>
+              ))}
+            </div>
           </div>
         </header>
       )}
@@ -216,7 +277,7 @@ export default function Home() {
         ) : view === "review" ? (
           <Review {...props} busy={busy} />
         ) : view === "library" ? (
-          <Library {...props} filter={filter} />
+          <Library key={page} {...props} filter={filter} sub={transfer} />
         ) : view === "progress" ? (
           <Progress data={data} />
         ) : view === "import" && filter === "extension" ? (

@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { useState, useRef } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { recommendations, existingPlan } from "../lib/topics";
 import type { Plan } from "../lib/model";
 import { go, type Props, type Run } from "./client";
 import { More } from "./more";
@@ -13,15 +14,21 @@ export function Learn({
   busy,
   id,
 }: Props & { id?: string; busy: boolean }) {
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(
+    () => data.topics.find((t) => t.id === id)?.name ?? "",
+  );
+  const input = useRef<HTMLInputElement>(null);
+  const [offset, setOffset] = useState(0);
   const [beginner, setBeginner] = useState(true);
   const plan = data.plans.find((p) => p.id === id);
+  const ideas = !plan && data.ai ? recommendations(data) : [];
+  const existing = topic.trim() && existingPlan(data, topic);
   return (
     <div className="narrow learn">
       {plan ? (
         <>
-          <a className="link" href="#learn">
-            <ArrowLeft /> All topics
+          <a className="link" href="#library/plans">
+            <ArrowLeft /> Learning plans
           </a>
           {plan.lesson ? (
             <Lesson
@@ -61,20 +68,27 @@ export function Learn({
         </>
       ) : (
         <>
-          <h1>{data.ai ? "Learn a topic" : "Your topics"}</h1>
+          <div className="title">
+            <h1>{data.ai ? "Learn a topic" : "Learn"}</h1>
+            <a className="link" href="#library/plans">
+              My plans <ArrowRight />
+            </a>
+          </div>
           {data.ai && (
             <form
               className="stack"
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (existing) return go("learn/" + existing.id);
                 const result = await run({ op: "plan", topic, beginner });
-                if (result && location.hash === "#learn")
+                if (result && location.hash.split("/")[0] === "#learn")
                   go("learn/" + result.plans[0].id);
               }}
             >
               <label>
                 What would you like to understand?
                 <input
+                  ref={input}
                   type="text"
                   maxLength={180}
                   required
@@ -115,7 +129,7 @@ export function Learn({
                 className="primary"
                 disabled={busy || !topic.trim()}
               >
-                Create plan <ArrowRight />
+                {existing ? "Open existing plan" : "Create plan"} <ArrowRight />
               </button>
               <small>
                 Your plan includes 3–5 short lessons. OpenAI uses your topic
@@ -124,24 +138,40 @@ export function Learn({
               </small>
             </form>
           )}
-          {data.plans.length > 0 && (
+          {ideas.length > 0 && (
             <section>
-              <h2>Learning plans</h2>
-              {data.plans.map((p) => (
-                <a key={p.id} className="topic-row" href={"#learn/" + p.id}>
-                  <div>
-                    <b>{p.topic}</b>
-                    <small>
-                      {p.completed.length} of {p.chapters.length} lessons
-                      complete
-                    </small>
-                  </div>
-                  {p.completed.length === p.chapters.length ? (
-                    <Check aria-label="Complete" />
-                  ) : (
-                    <ArrowRight />
-                  )}
-                </a>
+              <div className="row">
+                <h2>Recommended topics</h2>
+                {ideas.length > 3 && (
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() =>
+                      setOffset(offset + 3 >= ideas.length ? 0 : offset + 3)
+                    }
+                  >
+                    Show more
+                  </button>
+                )}
+              </div>
+              {ideas.slice(offset, offset + 3).map((idea) => (
+                <button
+                  type="button"
+                  key={idea.name}
+                  className="topic-row idea"
+                  disabled={busy}
+                  onClick={() => {
+                    setTopic(idea.name);
+                    input.current?.focus({ preventScroll: true });
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <span>
+                    <b>{idea.name}</b>
+                    <small>{idea.reason}</small>
+                  </span>
+                  <ArrowRight />
+                </button>
               ))}
             </section>
           )}

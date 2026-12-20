@@ -27,6 +27,7 @@ export type Scheduler = Awaited<
 >;
 export type Memory = ReturnType<Scheduler["newCard"]>;
 export type Item = Question & {
+  topicIds?: string[];
   id: string;
   source: string;
   status: "draft" | "active" | "suspended";
@@ -34,6 +35,7 @@ export type Item = Question & {
   added: string;
 };
 export type Source = {
+  topicIds?: string[];
   id: string;
   title: string;
   hash: string;
@@ -50,7 +52,22 @@ export type Challenge = {
   correct: number;
   explanation: string;
 };
+export type Topic = {
+  custom?: boolean;
+  id: string;
+  name: string;
+  aliases: string[];
+};
+export type Connection = {
+  from: string;
+  to: string;
+  note: string;
+  card?: string;
+};
 export type Plan = {
+  topicId?: string | null;
+  subject?: string;
+  suggestions?: string[];
   id: string;
   topic: string;
   chapters: string[];
@@ -90,6 +107,8 @@ export const preferences = z.object({
   }),
 });
 export type Collection = {
+  topics: Topic[];
+  connections: Connection[];
   plans: Plan[];
   settings: z.infer<typeof preferences>;
   cards: Item[];
@@ -107,6 +126,8 @@ export type Snapshot = Collection & {
 };
 export function empty(zone: string): Collection {
   return {
+    topics: [],
+    connections: [],
     plans: [],
     settings: { limit: 5, retention: 90, theme: "system", zone },
     cards: [],
@@ -117,7 +138,26 @@ const exchange = z.object({ question: line(1200), reply: line(2400) });
 export type Exchange = z.infer<typeof exchange>;
 const discussion = z.array(exchange).max(4);
 const pick = z.number().int().min(0).max(3);
+const topicName = line(48).refine(
+  (s) => !s.includes(","),
+  "Use a single name without commas.",
+);
 export const action = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("editTopic"),
+    id: z.uuid(),
+    name: topicName,
+    aliases: z.array(topicName).max(64),
+  }),
+  z.object({ op: z.literal("mergeTopic"), id: z.uuid(), into: z.uuid() }),
+  z.object({ op: z.literal("deleteTopic"), id: z.uuid() }),
+  z.object({
+    op: z.literal("connect"),
+    id: z.uuid(),
+    to: z.uuid(),
+    note: line(180),
+  }),
+  z.object({ op: z.literal("disconnect"), id: z.uuid(), to: z.uuid() }),
   z.object({
     op: z.literal("practice"),
     from: z.union([
@@ -160,7 +200,11 @@ export const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("choices"), ids: z.array(z.uuid()).min(1).max(5) }),
   z.object({ op: z.literal("assess"), id: z.uuid(), answer: line(2400) }),
   z.object({ op: z.literal("undo"), id: z.uuid() }),
-  z.object({ op: z.literal("edit"), id: z.uuid(), card: question }),
+  z.object({
+    op: z.literal("edit"),
+    id: z.uuid(),
+    card: question.extend({ tags: z.array(line(48)).max(6) }),
+  }),
   z.object({
     op: z.enum([
       "approve",

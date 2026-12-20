@@ -10,6 +10,7 @@ import {
   type Plan,
   type Question,
 } from "../../../lib/model";
+import { changeTopic } from "../../../lib/topics";
 import { quiz } from "../../../lib/quiz";
 import {
   teach,
@@ -155,6 +156,14 @@ const handle = Effect.fnUntraced(function* (req: NextRequest) {
     if (plan) {
       const updated = plan;
       data.plans = [updated, ...data.plans.filter((p) => p.id !== updated.id)];
+    } else if (
+      a.op === "mergeTopic" ||
+      a.op === "editTopic" ||
+      a.op === "deleteTopic" ||
+      a.op === "connect" ||
+      a.op === "disconnect"
+    ) {
+      changeTopic(data, a);
     } else if (a.op === "deletePlan") {
       data.plans = data.plans.filter((p) => p.id !== a.id);
     } else if (imported) {

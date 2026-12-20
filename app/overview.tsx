@@ -162,13 +162,13 @@ export function Today({
               <b>{nextPlan.topic}</b>
             </div>
           </a>
-          <a className="link" href="#learn">
-            All topics
+          <a className="link" href={d.ai ? "#learn" : "#library/plans"}>
+            {d.ai ? "Learn a topic" : "My plans"}
           </a>
         </div>
       ) : (
         (d.ai || d.plans.length > 0) && (
-          <a href="#learn" className="topic-row">
+          <a href={d.ai ? "#learn" : "#library/plans"} className="topic-row">
             <BookOpen />
             <b>{d.ai ? "Learn a topic" : "Your topics"}</b>
             <ArrowRight />
