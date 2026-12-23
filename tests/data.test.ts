@@ -32,6 +32,7 @@ test("HabitKit v2 retains local dates, daily quantities and targets and omits pr
     changed: 0,
     removed: 0,
     added: 0,
+    newEntries: 0,
     entries: 2,
   });
   const prior = parseExport(JSON.stringify(backup()));

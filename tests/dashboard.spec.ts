@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as db from "../lib/db";
 import { parseExport } from "../lib/habitkit";
-import { dayAt } from "../lib/calendar";
+import { dayAt, shift } from "../lib/calendar";
 import { seal } from "../lib/vault";
 import { backup, sample, exampleWorkout } from "./fixtures";
 
@@ -129,13 +129,11 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   await page.getByRole("button", { name: /HabitKit/ }).click();
   const dialog = page.getByRole("dialog");
   async function upload(file: unknown) {
-    await dialog
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "habitkit.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(file)),
-      });
+    await dialog.locator("input[type=file]").setInputFiles({
+      name: "habitkit.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
   }
   const file = backup();
   await upload(file);
@@ -167,7 +165,7 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   expect(await db.revision(owner, "habitkit")).toBe(prior);
   await page.getByText("Update import").click();
   await upload(older);
-  await expect(dialog.getByText(/lowers 1 entries/)).toBeVisible();
+  await expect(dialog.getByText(/lower 1 entry/)).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Import habits" }),
   ).toHaveCount(0);
@@ -176,6 +174,11 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   await dialog.getByText("Remove data").click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => db.revision(owner, "habitkit")).toBeNull();
+  // A previously open tab cannot restore a deleted source with a stale refresh.
+  await expect(db.saveHabits(owner, data.habits, false, prior)).rejects.toThrow(
+    /changed/,
+  );
+  expect(await db.revision(owner, "habitkit")).toBeNull();
 });
 
 for (const width of [320, 390, 1280]) {
@@ -192,6 +195,13 @@ for (const width of [320, 390, 1280]) {
       ).toBeVisible();
       await expect(page.locator(".scores")).toContainText("Readiness");
       await noOverflow(page);
+      await page.getByLabel("Previous day").click();
+      const priorDay = shift(dayAt(new Date(), "America/New_York"), -1);
+      await page.locator(".signals button").first().click();
+      await expect(page.getByLabel("To", { exact: true })).toHaveValue(
+        priorDay,
+      );
+      await page.getByRole("link", { name: "Overview" }).click();
       await page.getByLabel("Previous day").click();
       await page.getByRole("button", { name: "Today", exact: true }).click();
       await page.locator(".session").first().click();
@@ -243,4 +253,191 @@ test("two concurrent syncs cannot bring back removed sources or partially replac
     db.saveWorkouts(owner, [entry], vault, rev, new Date()),
   ).rejects.toThrow();
   expect(await db.revision(owner, "hevy")).toBeNull();
+});
+
+test("a linked folder can start behind, update once on open and refuse a rollback", async ({
+  page,
+}) => {
+  const file = backup();
+  await db.saveHabits(owner, parseExport(JSON.stringify(file)));
+  const revision = await db.revision(owner, "habitkit");
+  // Exercise real browser directory handles and storage within an isolated test origin.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showDirectoryPicker", {
+      value: () => navigator.storage.getDirectory(),
+    });
+  });
+  await page.goto("/#settings");
+  async function writeBackup(stamp: number, data: unknown) {
+    await page.evaluate(
+      async ({ stamp, json }) => {
+        const dir = await navigator.storage.getDirectory();
+        const file = await dir.getFileHandle(
+          "habitkit_backup_fixture_" + stamp + ".json",
+          { create: true },
+        );
+        const stream = await file.createWritable();
+        await stream.write(json);
+        await stream.close();
+      },
+      { stamp, json: JSON.stringify(data) },
+    );
+  }
+  await writeBackup(1788528000000, {
+    ...file,
+    completions: file.completions.slice(1),
+  });
+  await page.getByText("Update import").click();
+  await page.getByRole("button", { name: "Link backup folder" }).click();
+  await expect(page.getByText(/This backup would remove/)).toBeVisible();
+  await page.getByLabel(/Import new entries when I open/).check();
+  await page.getByRole("button", { name: "Link folder only" }).click();
+  await expect(page.getByText("Checks on open")).toBeVisible();
+  expect(await db.revision(owner, "habitkit")).toBe(revision);
+  await writeBackup(1788538000000, {
+    ...file,
+    completions: [
+      ...file.completions,
+      {
+        habitId: "walk",
+        id: "added",
+        date: "2026-03-03",
+        amountOfCompletions: 2,
+      },
+    ],
+  });
+  await page.reload();
+  await expect(
+    page.getByText("HabitKit updated", { exact: true }),
+  ).toBeVisible();
+  const current = await db.dashboard(owner, "demo@example.org");
+  expect(current.habits[1].values["2026-03-03"]).toBe(2);
+  const after = current.sources.habitkit?.revision;
+  expect(after).not.toBe(revision);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByText("No new HabitKit entries")).toBeVisible();
+  expect(await db.revision(owner, "habitkit")).toBe(after);
+  await writeBackup(1788548000000, file);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "reduce your history" }),
+  ).toBeVisible();
+  expect(await db.revision(owner, "habitkit")).toBe(after);
+  await page.getByRole("button", { name: "Unlink local folder" }).click();
+  await expect(page.getByText("Folder unlinked on this device")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Imported", { exact: true })).toBeVisible();
+  await expect(page.getByText("Checks on open")).toHaveCount(0);
+});
+
+test("Oura sync refreshes once, keeps older history, and preserves data after provider errors", async () => {
+  const now = new Date("2026-03-30T15:00:00Z");
+  const initial = {
+    clientId: "client",
+    clientSecret: "synthetic",
+    access: "old",
+    refresh: "once",
+    expires: 0,
+  };
+  await db.connectOura(owner, initial, null);
+  const originalFetch = globalThis.fetch;
+  let exchanges = 0;
+  const starts = new Set<string | null>();
+  let fail = false;
+  globalThis.fetch = async (url, init) => {
+    const req = new Request(url, init);
+    const path = new URL(req.url);
+    if (path.pathname === "/oauth/token") {
+      exchanges++;
+      expect((await req.formData()).get("refresh_token")).toBe("once");
+      return Response.json({
+        access_token: "current",
+        refresh_token: "replacement",
+        expires_in: 7200,
+        scope: "daily",
+      });
+    }
+    expect(req.headers.get("authorization")).toBe("Bearer current");
+    const start = path.searchParams.get("start_date");
+    starts.add(start);
+    if (fail && path.pathname.endsWith("/daily_stress"))
+      return new Response("simulated outage", { status: 503 });
+    const data = path.pathname.endsWith("/daily_sleep")
+      ? start === "2013-01-01"
+        ? [
+            { day: "2024-02-01", score: 63 },
+            { day: "2026-03-30", score: 75 },
+          ]
+        : [
+            { day: "2026-03-30", score: 79 },
+            { day: "2026-03-31", score: 81 },
+          ]
+      : [];
+    return Response.json({ data, next_token: null });
+  };
+  try {
+    await db.syncOura(owner, true, now);
+    expect(exchanges).toBe(1);
+    expect([...starts]).toEqual(["2013-01-01"]);
+    const tomorrow = new Date("2026-03-31T15:00:00Z");
+    await db.syncOura(owner, false, tomorrow);
+    expect(starts.has("2026-03-16")).toBeTruthy();
+    expect(exchanges).toBe(1);
+    const result = await db.dashboard(owner, "test@example.org");
+    expect(result.ring).toEqual({
+      "2024-02-01": { sleepScore: 63 },
+      "2026-03-30": { sleepScore: 79 },
+      "2026-03-31": { sleepScore: 81 },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/replacement|synthetic/);
+    fail = true;
+    await expect(db.syncOura(owner, true, tomorrow)).rejects.toThrow();
+    expect(await db.dashboard(owner, "test@example.org")).toEqual(result);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Hevy refresh applies workout corrections and preserves a good import when a page fails", async () => {
+  const originalFetch = globalThis.fetch;
+  let reps = 5;
+  let fail = false;
+  globalThis.fetch = async (url, init) => {
+    const req = new Request(url, init);
+    expect(req.method).toBe("GET");
+    expect(req.headers.get("api-key")).toBe("synthetic");
+    const page = Number(new URL(req.url).searchParams.get("page"));
+    if (fail && page === 2) return new Response("test", { status: 503 });
+    return Response.json({
+      page,
+      page_count: 2,
+      workouts: [
+        {
+          id: "fixture" + page,
+          title: "Session",
+          start_time: "2026-01-10T15:00:00Z",
+          end_time: "2026-01-10T15:40:00Z",
+          exercises: [
+            { title: "Press", sets: [{ type: "normal", weight_kg: 25, reps }] },
+          ],
+        },
+      ],
+    });
+  };
+  try {
+    expect(await db.syncHevy(owner, "synthetic")).toEqual(2);
+    reps = 7;
+    await db.syncHevy(owner);
+    const result = await db.dashboard(owner, "test@example.org");
+    expect(result.workouts).toHaveLength(2);
+    expect(result.workouts[0].volume).toBe(175);
+    expect((await db.details(owner, "fixture2"))[0].sets[0].reps).toBe(7);
+    fail = true;
+    reps = 12;
+    await expect(db.syncHevy(owner)).rejects.toThrow();
+    expect(await db.dashboard(owner, "test@example.org")).toEqual(result);
+    expect((await db.details(owner, "fixture1"))[0].sets[0].reps).toBe(7);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -6,7 +6,7 @@ export type Controls = {
   model: Model;
   busy: string;
   open: (p: Panel) => void;
-  trend: (id: string) => void;
+  trend: (id: string, date: string) => void;
   sync: (p: Provider, full?: boolean) => void;
 };
 export async function api<T>(

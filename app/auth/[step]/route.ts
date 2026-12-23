@@ -10,6 +10,11 @@ import {
   trustedOrigin,
 } from "../../../lib/auth";
 
+const stateName = "__Host-recall-state";
+const noStore = { "Cache-Control": "private, no-store" };
+// Browsers apply __Host- requirements even when expiring a cookie.
+const expired = { ...cookieOptions, maxAge: 0 };
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ step: string }> },
@@ -23,7 +28,6 @@ export async function GET(
     process.env.GOOGLE_CLIENT_SECRET,
     origin + "/auth/callback",
   );
-  const stateName = "__Host-recall-state";
   if (step === "login") {
     const state = crypto.randomUUID();
     const response = NextResponse.redirect(
@@ -32,13 +36,20 @@ export async function GET(
         prompt: "select_account",
         state,
       }),
+      { headers: noStore },
     );
     response.cookies.set(stateName, state, { ...cookieOptions, maxAge: 600 });
     return response;
   }
   const q = req.nextUrl.searchParams;
   const code = q.get("code");
-  const denied = () => NextResponse.redirect(origin + "/?denied=1");
+  const denied = () => {
+    const response = NextResponse.redirect(origin + "/?denied=1", {
+      headers: noStore,
+    });
+    response.cookies.set(stateName, "", expired);
+    return response;
+  };
   if (
     step === "callback" &&
     code &&
@@ -60,8 +71,8 @@ export async function GET(
         user?.email &&
         permitted(user.email, user.email_verified, user.hd, user.sub)
       ) {
-        const response = NextResponse.redirect(origin);
-        response.cookies.delete(stateName);
+        const response = NextResponse.redirect(origin, { headers: noStore });
+        response.cookies.set(stateName, "", expired);
         response.cookies.set(
           cookie,
           yield* sign(user.email.toLowerCase(), user.sub, origin),
@@ -80,7 +91,11 @@ export async function POST(req: NextRequest) {
   const origin = trustedOrigin(req);
   if (!origin || req.headers.get("origin") !== origin)
     return new Response(null, { status: 403 });
-  const response = NextResponse.redirect(origin, 303);
-  response.cookies.delete(cookie);
+  const response = NextResponse.redirect(origin, {
+    status: 303,
+    headers: noStore,
+  });
+  for (const name of [cookie, stateName, "__Host-oura-state"])
+    response.cookies.set(name, "", expired);
   return response;
 }

@@ -120,7 +120,7 @@ function Scores({
             className={"score panel " + id}
             type="button"
             key={id}
-            onClick={() => trend(m.id)}
+            onClick={() => trend(m.id, date)}
             disabled={!Object.keys(m.values).length}
           >
             <Gauge score={m.values[date]} color={m.color} />
@@ -165,7 +165,7 @@ function Signals({
           <button
             key={key}
             type="button"
-            onClick={() => trend(key)}
+            onClick={() => trend(key, date)}
             disabled={!Object.keys(m.values).length}
           >
             <span>
@@ -202,12 +202,19 @@ function Preview({
         <Picker label="Overview metric" change={setSelected} value={m.id}>
           <MetricOptions list={list} />
         </Picker>
-        <button className="link" type="button" onClick={() => trend(m.id)}>
+        <button
+          className="link"
+          type="button"
+          onClick={() => trend(m.id, date)}
+        >
           Trends <ArrowUpRight />
         </button>
       </div>
       <div className="previewValue">
-        <strong>{format(m, avg)}</strong> <small>30-day average</small>
+        <strong>{format(m, m.values[date])}</strong>{" "}
+        <small>
+          30-day avg <b>{format(m, avg)}</b>
+        </small>
       </div>
       <Chart key={date + m.id} dates={dates} primary={m} small />
       <small>Average based on {n} of the previous 30 days</small>
@@ -243,7 +250,11 @@ function HabitReport({
         <p title={n + " previous days with entries"}>
           30-day avg <b>{format(m, avg, false, true)}</b>
         </p>
-        <button className="link" type="button" onClick={() => trend("logged")}>
+        <button
+          className="link"
+          type="button"
+          onClick={() => trend("logged", date)}
+        >
           View trends <ArrowUpRight />
         </button>
       </div>
@@ -286,7 +297,11 @@ function Consistency({
         <small>Last 30 days</small>
       </div>
       {top.map(({ h, n }) => (
-        <button key={h.id} type="button" onClick={() => trend("habit:" + h.id)}>
+        <button
+          key={h.id}
+          type="button"
+          onClick={() => trend("habit:" + h.id, date)}
+        >
           <span className="row">
             <span>{h.name}</span>
             <small>
@@ -350,7 +365,7 @@ function HabitGrid({
             key={h.id}
             type="button"
             disabled={!Object.keys(m.values).length}
-            onClick={() => trend(m.id)}
+            onClick={() => trend(m.id, date)}
           >
             <span>
               {h.name}
@@ -488,7 +503,7 @@ function Training({
           <button
             className="link"
             type="button"
-            onClick={() => trend("volume")}
+            onClick={() => trend("volume", date)}
           >
             Volume <ArrowUpRight />
           </button>
@@ -554,7 +569,12 @@ export function Overview({ model, open, trend }: Controls) {
       <div className="pageTitle overviewTitle">
         <div>
           <h1>Overview</h1>
-          <p>{prettyDate(date, "full")}</p>
+          <p>
+            <span className="longDate">{prettyDate(date, "full")}</span>
+            <span className="shortDate">
+              {prettyDate(date, "weekday")}, {prettyDate(date, "long")}
+            </span>
+          </p>
         </div>
         <div className="dateTools">
           {date !== today && (

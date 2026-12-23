@@ -17,9 +17,16 @@ declare global {
     showDirectoryPicker?: (options: { mode: "read" }) => Promise<BackupFolder>;
   }
 }
+export type FolderLink = { handle: BackupFolder; onOpen: boolean };
 export async function storedFolder(
-  value?: BackupFolder | null,
-): Promise<BackupFolder | undefined> {
+  email: string,
+  value?: FolderLink | null,
+): Promise<FolderLink | undefined> {
+  // Keep handles separate if the owner of a self-hosted instance changes.
+  const key = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(email),
+  );
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open("baseline-files", 1);
     open.onerror = () => reject(open.error);
@@ -27,7 +34,7 @@ export async function storedFolder(
     open.onsuccess = () => resolve(open.result);
   });
   try {
-    return await new Promise<BackupFolder | undefined>((resolve, reject) => {
+    return await new Promise<FolderLink | undefined>((resolve, reject) => {
       const tx = database.transaction(
         "links",
         value === undefined ? "readonly" : "readwrite",
@@ -35,10 +42,10 @@ export async function storedFolder(
       const store = tx.objectStore("links");
       const request =
         value === undefined
-          ? store.get("habitkit")
+          ? store.get(key)
           : value === null
-            ? store.delete("habitkit")
-            : store.put(value, "habitkit");
+            ? store.delete(key)
+            : store.put(value, key);
       tx.oncomplete = () =>
         resolve(value === undefined ? request.result : (value ?? undefined));
       tx.onabort = () => reject(tx.error);

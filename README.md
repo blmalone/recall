@@ -11,7 +11,7 @@ This is a personal log. A difference between groups can reflect timing, missing 
 
 ## Connect your data
 
-Sign in first. On a new dashboard, select any source. You can add the others later in Settings. Refresh is manual and works while the dashboard is open.
+Sign in first. On a new dashboard, select any source. You can add the others later in Settings. Use Refresh to check connected sources on demand. A linked HabitKit folder can also update when you open the dashboard.
 
 ### Oura Ring
 
@@ -24,13 +24,13 @@ The server uses [Oura API v2](https://api.ouraring.com/v2/docs) with the [author
 
 ### HabitKit on iPhone
 
-In HabitKit choose **Settings → Backup & Restore → Export a copy**. Save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
+You can choose the latest [daily backup](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery) in **iCloud Drive → HabitKit**. For changes since that backup, choose **Settings → Backup & Restore → Export a copy** in HabitKit and save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
 
-On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After confirming the import, **Refresh** checks the folder again. Chrome may request permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. Use a manual export for an immediate update.
+On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline on this device**. The automatic check runs once on page load when Chrome still grants read access. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. Use a manual export for an immediate update.
 
 The browser stores a read-only folder handle in IndexedDB on that device. No iCloud password, server access to your folder or background job is involved. Unlink in Settings on that device or clear site storage. Other browsers can use file upload.
 
-Each import replaces a snapshot. It never appends another copy. If a file removes habits, drops entries or lowers totals, a manual confirmation is required. Folder refresh refuses such replacements. Daily totals use HabitKit’s recorded time-zone offset. The importer supports the formatVersion 2 backup with habits, completions and intervals. A raw file can be up to 64 MB, with a 4 MB limit on the normalized upload.
+Each import replaces a snapshot. It never appends another copy. If a file removes habits, drops entries or lowers totals, a manual confirmation is required. Folder updates skip files with no new habits, entries or increases. They refuse to reduce history. You can still link a folder containing an older backup and keep your current data. To correct, rename or remove records, upload the new export manually. Daily totals use HabitKit’s recorded time-zone offset. The importer supports the formatVersion 2 backup with habits, completions and intervals. A raw file can be up to 64 MB, with a 4 MB limit on the normalized upload.
 
 ### Hevy
 

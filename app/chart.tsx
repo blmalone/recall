@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useId } from "react";
+import { useLayoutEffect, useRef, useState, useId } from "react";
 import { prettyDate } from "../lib/calendar";
 import { format, mint, lilac, summary, type Metric } from "../lib/metrics";
 export function secondColor(a: Metric, b: Metric) {
@@ -35,7 +35,8 @@ function axis(m: Metric, dates: string[], height: number) {
     max >= 1
   )
     step = Math.ceil(step);
-  if (unit === "min" && step >= 10) step = Math.ceil(step / 15) * 15;
+  if (unit === "min")
+    step = step >= 10 ? Math.ceil(step / 15) * 15 : Math.ceil(step);
   const lower = Math.floor(bottom / step) * step;
   const count = Math.max(2, Math.ceil((max + padding - lower) / step - 1e-8));
   const top = lower + step * count;
@@ -71,17 +72,19 @@ export function Chart({
   const id = useId();
   const [width, setWidth] = useState(660);
   const [cursor, setCursor] = useState<number>();
-  useEffect(() => {
-    if (!ref.current) return;
+  const series = secondary ? [primary, secondary] : [primary];
+  const noData = !series.some((m) => dates.some((d) => m.values[d] != null));
+  useLayoutEffect(() => {
+    if (noData || !ref.current) return;
+    setWidth(Math.max(180, ref.current.clientWidth));
     const observer = new ResizeObserver(([entry]) =>
       setWidth(Math.max(180, Math.round(entry.contentRect.width))),
     );
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, []);
+  }, [noData]);
   const focus = cursor != null && dates[cursor] ? cursor : undefined;
   const height = small ? 164 : width < 560 ? 233 : 296;
-  const series = secondary ? [primary, secondary] : [primary];
   const axes = series.map((m) => axis(m, dates, height));
   const inset = (i: number) =>
     Math.max(
@@ -116,7 +119,6 @@ export function Chart({
     );
     setCursor(Math.max(0, Math.min(dates.length - 1, index)));
   };
-  const noData = !series.some((m) => dates.some((d) => m.values[d] != null));
   if (noData)
     return (
       <div className="chartBlank" style={{ height: height + 47 }}>
@@ -231,7 +233,11 @@ export function Chart({
               .join(" L"),
           );
           const dots = segments.flatMap((seg) =>
-            seg.length === 1 || dates.length <= 35 || m.bars ? seg : [],
+            m.bars
+              ? seg.filter((n) => m.values[dates[n]] === 0)
+              : seg.length === 1 || dates.length <= 35
+                ? seg
+                : [],
           );
           return (
             <g key={m.id}>

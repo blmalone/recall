@@ -85,7 +85,7 @@ function localDate(value: string, offset?: number | null) {
 }
 export function habitChanges(current: Habit[], incoming: Habit[]) {
   const next = new Map(incoming.map((h) => [h.id, h]));
-  const active = new Set(current.map((h) => h.id));
+  const active = new Map(current.map((h) => [h.id, h]));
   let lost = 0,
     changed = 0;
   for (const h of current) {
@@ -103,6 +103,13 @@ export function habitChanges(current: Habit[], incoming: Habit[]) {
     changed,
     removed: current.filter((h) => !next.has(h.id)).length,
     added: incoming.filter((h) => !active.has(h.id)).length,
+    newEntries: incoming.reduce((count, h) => {
+      const old = active.get(h.id);
+      return (
+        count +
+        Object.keys(h.values).filter((d) => old?.values[d] === undefined).length
+      );
+    }, 0),
     entries: total(incoming),
   };
 }

@@ -127,12 +127,13 @@ export async function saveHabits(
   return transaction(owner, async (sql) => {
     const [row] =
       await sql`select revision,snapshot from health.sources where provider='habitkit' for update`;
+    // A stale tab must never restore a removed source.
+    if (expectedRevision !== row?.revision)
+      throw new Problem(
+        "Your habit history changed. Reload before importing.",
+        409,
+      );
     if (row) {
-      if (expectedRevision !== row.revision)
-        throw new Problem(
-          "Your habit history changed. Reload before importing.",
-          409,
-        );
       const { lost, removed } = habitChanges(row.snapshot, habits);
       if ((lost || removed) && !replace)
         throw new Problem(

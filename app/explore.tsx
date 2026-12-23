@@ -86,12 +86,22 @@ function Stats({
     </section>
   );
 }
-export function Trends({ model, initial }: { model: Model; initial?: string }) {
+export function Trends({
+  model,
+  initial,
+}: {
+  model: Model;
+  initial?: { id: string; date: string };
+}) {
   const { available, first, today } = model;
-  const [a, setA] = useState(initial ?? "sleep");
+  const [a, setA] = useState(initial?.id ?? "sleep");
   const [b, setB] = useState("");
   const [showCount, setShowCount] = useState(60);
-  const [range, setRange] = useState(() => preset("30", today, first));
+  const [range, setRange] = useState(() => {
+    const selected = initial?.date ?? today;
+    const range = preset("30", selected, first);
+    return selected === today ? range : { ...range, period: "custom" };
+  });
   const dates = days(range.from, range.to);
   const main = available.find((m) => m.id === a) ?? available[0];
   if (!main)
@@ -279,7 +289,10 @@ export function Insights({ model }: { model: Model }) {
           title="Compare what you do with how you recover"
           description={
             !outcome
-              ? "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
+              ? exposure
+                ? "Connect Oura to compare sleep and HRV with your existing " +
+                  (exposure.group === "Hevy" ? "workouts." : "habit log.")
+                : "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
               : "Add a HabitKit backup or connect Hevy to compare habits and training with your Oura readings."
           }
         />
@@ -308,11 +321,11 @@ export function Insights({ model }: { model: Model }) {
     low = Math.min(yes.n, no.n) < 5;
   const negative = (yes.avg ?? 0) < 0 || (no.avg ?? 0) < 0;
   const signed = outcome.unit === "°C" && negative;
-  const label = workout
-    ? "a workout"
+  const comparison = workout
+    ? "days with a logged workout and days without one"
     : goal
-      ? "the daily target met"
-      : "a positive entry";
+      ? "days you met your target and days you fell short"
+      : "days with a positive entry and days without one";
   const timing = lag ? "Next morning" : "Same day";
   const rows = (lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
@@ -374,10 +387,7 @@ export function Insights({ model }: { model: Model }) {
             {valid ? (
               <>
                 <div className="diff">{format(outcome, difference, true)}</div>
-                <p>
-                  Average difference {lag ? "following" : "on"} days with{" "}
-                  {label} compared with days without one.
-                </p>
+                <p>Average difference between {comparison}.</p>
               </>
             ) : (
               <>

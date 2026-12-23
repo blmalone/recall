@@ -26,7 +26,7 @@ import {
   type Controls,
   type Panel,
 } from "./client";
-import { type BackupFolder, newest, readFile } from "./folder";
+import { type BackupFolder, type FolderLink, newest, readFile } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 
 const desc = {
@@ -84,7 +84,7 @@ export function GettingStarted({
     </div>
   );
 }
-type Props = Controls & { folder?: BackupFolder; unlink: () => void };
+type Props = Controls & { folder?: FolderLink; unlink: () => void };
 export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
   const { sources, habits, workouts, ring, settings, email } = model.data;
   const lastHabit = habits
@@ -123,7 +123,9 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
                       <Check />
                       {p === "habitkit"
                         ? linked
-                          ? "Folder linked"
+                          ? folder.onOpen
+                            ? "Checks on open"
+                            : "Folder linked"
                           : "Imported"
                         : "Connected"}
                     </span>
@@ -251,9 +253,9 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
 }
 
 export type Submit = (
-  op: Record<string, unknown>,
+  op: Record<string, unknown> | undefined,
   label: string,
-  folder?: BackupFolder,
+  folder?: FolderLink,
 ) => Promise<void>;
 export function Setup({
   model,
@@ -274,6 +276,7 @@ export function Setup({
   const [habits, setHabits] = useState<Habit[]>();
   const [folder, setFolder] = useState<BackupFolder>();
   const [replace, setReplace] = useState(false);
+  const [onOpen, setOnOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const data = model.data;
@@ -292,6 +295,16 @@ export function Setup({
   const delta = habits && habitChanges(data.habits, habits);
   const previous = data.sources.habitkit;
   const caution = !!(delta && (delta.lost || delta.removed));
+  const linkOnly = !!(
+    folder &&
+    previous &&
+    delta &&
+    (caution || !(delta.newEntries || delta.added || delta.changed))
+  );
+  const latest = habits
+    ?.flatMap((h) => Object.keys(h.values))
+    .sort()
+    .at(-1);
   async function read(f?: File) {
     setError("");
     setReplace(false);
@@ -312,7 +325,8 @@ export function Setup({
     }
   }
   const canSend =
-    !needsKey && (panel !== "habitkit" || (!!habits && (!caution || replace)));
+    !needsKey &&
+    (panel !== "habitkit" || (!!habits && (!caution || replace || linkOnly)));
   const label = removing
     ? "Remove data"
     : panel === "settings"
@@ -321,9 +335,11 @@ export function Setup({
         ? "Continue to Oura"
         : panel === "hevy"
           ? "Import workouts"
-          : folder
-            ? "Import & link folder"
-            : "Import habits";
+          : linkOnly
+            ? "Link folder only"
+            : folder
+              ? "Import & link folder"
+              : "Import habits";
   return (
     <Modal
       title={title}
@@ -365,14 +381,18 @@ export function Setup({
               );
             else if (habits)
               await submit(
-                {
-                  op: "habitkit",
-                  habits,
-                  replace,
-                  revision: previous?.revision,
-                },
-                "HabitKit updated",
-                folder,
+                linkOnly
+                  ? undefined
+                  : {
+                      op: "habitkit",
+                      habits,
+                      replace,
+                      revision: previous?.revision,
+                    },
+                linkOnly
+                  ? "Folder linked. History unchanged."
+                  : "HabitKit updated",
+                folder ? { handle: folder, onOpen } : undefined,
               );
           } catch (err) {
             setError(message(err));
@@ -500,8 +520,9 @@ export function Setup({
         ) : (
           <>
             <p>
-              In HabitKit, open Settings → Backup &amp; Restore → Export a copy.
-              Select the JSON file here.
+              Choose the latest JSON file from iCloud Drive → HabitKit. For
+              changes since the daily backup, open HabitKit → Settings → Backup
+              &amp; Restore → Export a copy.
             </p>
             <input
               hidden
@@ -536,9 +557,8 @@ export function Setup({
                   Link backup folder
                 </button>
                 <small>
-                  Choose HabitKit in iCloud Drive. Refresh reads the latest
-                  daily backup on this device. Only link a folder with your own
-                  backups.
+                  Choose only the HabitKit folder in iCloud Drive. Refresh reads
+                  the latest daily backup on this device.
                 </small>
               </>
             )}
@@ -550,21 +570,50 @@ export function Setup({
                   entries
                 </b>
                 <small>
-                  {folder ? "Latest daily backup. " : ""}
-                  {previous
-                    ? "Replaces your previous import without duplicating entries. "
-                    : ""}
-                  Notes, reminders and descriptions stay on this device.
+                  {latest && "Last entry " + prettyDate(latest, "long") + ". "}
+                  {previous &&
+                    !linkOnly &&
+                    delta.newEntries +
+                      " new, " +
+                      delta.changed +
+                      " increased. "}
+                  Notes and reminders stay on this device.
                 </small>
-                {caution && (
+                {linkOnly && (
+                  <small>
+                    {caution
+                      ? "This backup would remove habits or lower totals. Linking keeps your current history. Upload a file manually to review corrections."
+                      : "No new entries. Linking keeps your current history."}
+                  </small>
+                )}
+                {folder && (
+                  <label className="confirmBox">
+                    <input
+                      type="checkbox"
+                      checked={onOpen}
+                      onChange={(e) => setOnOpen(e.target.checked)}
+                    />
+                    Import new entries when I open Baseline on this device
+                  </label>
+                )}
+                {caution && !folder && (
                   <label className="confirmBox">
                     <input
                       type="checkbox"
                       checked={replace}
                       onChange={(e) => setReplace(e.target.checked)}
                     />
-                    I understand this removes {delta.removed} habits and removes
-                    or lowers {delta.lost} entries. Replace history.
+                    Replace history. This will{" "}
+                    {delta.removed > 0 &&
+                      "remove " +
+                        delta.removed +
+                        (delta.removed === 1 ? " habit" : " habits") +
+                        (delta.lost ? " and " : "")}
+                    {delta.lost > 0 &&
+                      "remove or lower " +
+                        delta.lost +
+                        (delta.lost === 1 ? " entry" : " entries")}
+                    .
                   </label>
                 )}
               </div>

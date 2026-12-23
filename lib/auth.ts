@@ -2,10 +2,19 @@ import { Effect } from "effect";
 import { SignJWT, jwtVerify } from "jose";
 import type { NextRequest } from "next/server";
 const primary = process.env.APP_URL || "http://127.0.0.1:3127";
+function loopback(value: string | undefined) {
+  return (
+    !!value &&
+    URL.canParse(value) &&
+    ["127.0.0.1", "localhost"].includes(new URL(value).hostname)
+  );
+}
 export const local =
   process.env.NODE_ENV === "development" &&
+  !process.env.VERCEL &&
   process.env.RECALL_LOCAL === "true" &&
-  ["127.0.0.1", "localhost"].includes(new URL(primary).hostname);
+  loopback(primary) &&
+  loopback(process.env.DATABASE_URL);
 const alternate = process.env.ALTERNATE_APP_URL;
 const origins = [primary];
 if (

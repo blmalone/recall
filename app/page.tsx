@@ -13,7 +13,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { dayAt } from "../lib/calendar";
+import { dayAt, prettyDate } from "../lib/calendar";
 import { Problem, type Dashboard, type Provider } from "../lib/types";
 import { buildModel } from "../lib/metrics";
 import { api, ago, message, names, type Panel, type Controls } from "./client";
@@ -21,7 +21,8 @@ import { Brand, Orbit } from "./shared";
 import { Overview } from "./overview";
 import { Settings, Setup, type Submit } from "./settings";
 import { Insights, Trends } from "./explore";
-import { newest, storedFolder, type BackupFolder } from "./folder";
+import { newest, storedFolder, type FolderLink } from "./folder";
+import { habitChanges } from "../lib/habitkit";
 
 const pages = [
   ["overview", "Overview", LayoutGrid],
@@ -61,21 +62,26 @@ export default function Home() {
   const [busy, setBusy] = useState("");
   const [page, setPage] = useState<Page>("overview");
   const [panel, setPanel] = useState<Panel>();
-  const [folder, setFolder] = useState<BackupFolder>();
-  const [selected, setSelected] = useState<string>();
+  const [folder, setFolder] = useState<FolderLink>();
+  const checkedOnOpen = useRef(false);
+  const latestRead = useRef(0);
+  const [selected, setSelected] = useState<{ id: string; date: string }>();
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState<{ text: string; issue: boolean }>();
   const mounted = useRef(false);
   const pending = useRef(false);
   const [afterAuth, setAfterAuth] = useState(false);
   const read = useCallback(async () => {
+    const request = ++latestRead.current;
     try {
       const result = await api<Dashboard>();
+      if (latestRead.current !== request) return;
       setData(result);
       setError("");
       setUnauthorized(false);
       setNow(Date.now());
     } catch (e) {
+      if (latestRead.current !== request) return;
       if (e instanceof Problem && e.status === 401) {
         setUnauthorized(true);
         setData(undefined);
@@ -133,11 +139,20 @@ export default function Home() {
     };
   }, [read]);
   useEffect(() => {
-    if (!data?.email || !window.showDirectoryPicker) return;
-    void storedFolder()
-      .then(setFolder)
+    if (!data?.email || !window.showDirectoryPicker || !data.sources.habitkit) {
+      setFolder(undefined);
+      return;
+    }
+    let active = true;
+    void storedFolder(data.email)
+      .then((link) => {
+        if (active) setFolder(link);
+      })
       .catch(() => {});
-  }, [data?.email]);
+    return () => {
+      active = false;
+    };
+  }, [data?.email, !!data?.sources.habitkit]);
   useEffect(() => {
     if (!notice || notice.issue) return;
     const timer = setTimeout(() => setNotice(undefined), 4200);
@@ -154,7 +169,8 @@ export default function Home() {
   }
   async function unlink() {
     try {
-      await storedFolder(null);
+      if (!data) return;
+      await storedFolder(data.email, null);
       setFolder(undefined);
       notify("Folder unlinked on this device");
     } catch {
@@ -165,30 +181,34 @@ export default function Home() {
     }
   }
   const submit: Submit = async (payload, label, link) => {
-    if (pending.current) return;
+    if (!data || pending.current) return;
     pending.current = true;
-    setBusy(String(payload.op));
+    setBusy(String(payload?.op ?? "link"));
     setNotice(undefined);
     try {
-      const result = await api<{ url?: string }>(payload);
-      if (result.url) {
-        location.assign(result.url);
-        return;
+      if (payload) {
+        const result = await api<{ url?: string }>(payload);
+        if (result.url) {
+          location.assign(result.url);
+          return;
+        }
       }
       setPanel(undefined);
       notify(label);
       if (link) {
         try {
-          await storedFolder(link);
+          await storedFolder(data.email, link);
+          checkedOnOpen.current = true;
           setFolder(link);
         } catch {
           notify(
-            "Imported. Chrome couldn’t save the folder link on this device.",
+            (payload ? "Imported. " : "") +
+              "Chrome couldn’t save the folder link on this device.",
             true,
           );
         }
       }
-      if (payload.op === "remove" && payload.provider === "habitkit" && folder)
+      if (payload?.op === "remove" && payload.provider === "habitkit" && folder)
         await unlink();
       await read();
     } catch (e) {
@@ -200,7 +220,7 @@ export default function Home() {
     }
   };
   const sync = useCallback(
-    async (source?: Provider, full = false) => {
+    async (source?: Provider, full = false, opening = false) => {
       if (!data || pending.current) return;
       const actions: Provider[] = source
         ? [source]
@@ -217,29 +237,55 @@ export default function Home() {
       pending.current = true;
       setNotice(undefined);
       const issues: string[] = [];
+      let changed = false;
       for (const p of actions) {
         setBusy(p);
         try {
-          if (p === "habitkit" && folder)
+          if (p === "habitkit" && folder) {
+            if (!data.sources.habitkit) continue;
+            // Never prompt for folder permission without a user gesture.
+            if (
+              opening &&
+              (await folder.handle.queryPermission()) !== "granted"
+            ) {
+              issues.push(
+                "HabitKit · Click Refresh to allow access to your backup folder.",
+              );
+              continue;
+            }
+            const habits = await newest(folder.handle);
+            const delta = habitChanges(data.habits, habits);
+            if (delta.lost || delta.removed) {
+              if (!opening || delta.newEntries || delta.changed)
+                issues.push(
+                  "HabitKit · This backup would reduce your history. Review it in Settings.",
+                );
+              continue;
+            }
+            if (!(delta.newEntries || delta.added || delta.changed)) continue;
             await api({
               op: p,
-              habits: await newest(folder),
-              revision: data.sources.habitkit?.revision,
+              habits,
+              revision: data.sources.habitkit.revision,
             });
-          else await api({ op: p, full });
+          } else await api({ op: p, full });
+          changed = true;
         } catch (e) {
           issues.push(names[p] + " · " + message(e));
         }
       }
-      await read();
+      if (!opening || changed) await read();
       pending.current = false;
       setBusy("");
+      if (opening && !changed && !issues.length) return;
       setNotice({
         text:
           issues.join(" ") ||
-          (actions.length === 1
-            ? names[actions[0]] + " updated"
-            : "Sources updated"),
+          (!changed
+            ? "No new HabitKit entries"
+            : actions.length === 1
+              ? names[actions[0]] + " updated"
+              : "Sources updated"),
         issue: !!issues.length,
       });
     },
@@ -251,6 +297,19 @@ export default function Home() {
       void sync("oura", true);
     }
   }, [afterAuth, data, sync]);
+  useEffect(() => {
+    if (
+      !folder?.onOpen ||
+      checkedOnOpen.current ||
+      afterAuth ||
+      busy ||
+      panel ||
+      !data?.sources.habitkit
+    )
+      return;
+    checkedOnOpen.current = true;
+    void sync("habitkit", false, true);
+  }, [folder, afterAuth, busy, panel, data, sync]);
   if (unauthorized) return <Login />;
   if (!model || !data)
     return (
@@ -272,8 +331,8 @@ export default function Home() {
     model,
     busy,
     open: setPanel,
-    trend: (id) => {
-      setSelected(id);
+    trend: (id, date) => {
+      setSelected({ id, date });
       location.hash = "trends";
     },
     sync,
@@ -310,7 +369,12 @@ export default function Home() {
               </small>
             ) : last ? (
               <small title={new Date(last).toLocaleString()}>
-                Updated {ago(last)}
+                {data.sources.habitkit &&
+                !data.sources.oura &&
+                !data.sources.hevy &&
+                model.latest
+                  ? "Last entry " + prettyDate(model.latest)
+                  : "Last sync " + ago(last)}
               </small>
             ) : (
               <small>

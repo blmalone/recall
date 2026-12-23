@@ -53,3 +53,35 @@ test("production rejects local mode, missing sessions, unverified and non-owner 
     undefined,
   );
 });
+
+test("logout expires the host-only session and pending authorizations with the required secure attributes", async () => {
+  const { POST } = await import("../app/auth/[step]/route");
+  const logout = (origin: string) =>
+    POST(
+      new NextRequest("https://example.org/auth/logout", {
+        method: "POST",
+        headers: { host: "example.org", origin },
+      }),
+    );
+  const rejected = await logout("https://other.example.org");
+  assert.equal(rejected.status, 403);
+  assert.equal(rejected.headers.has("set-cookie"), false);
+  const result = await logout("https://example.org");
+  assert.equal(result.status, 303);
+  assert.match(result.headers.get("cache-control") ?? "", /no-store/);
+  const cookies = result.headers.getSetCookie();
+  assert.equal(cookies.length, 3);
+  for (const name of [
+    "__Host-recall",
+    "__Host-recall-state",
+    "__Host-oura-state",
+  ]) {
+    const expired = cookies.find((v) => v.startsWith(name + "=;"));
+    assert.ok(expired);
+    assert.match(expired, /Secure/);
+    assert.match(expired, /HttpOnly/);
+    assert.match(expired, /Path=\//);
+    assert.match(expired, /Max-Age=0/);
+    assert.doesNotMatch(expired, /Domain=/);
+  }
+});
