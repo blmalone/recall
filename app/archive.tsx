@@ -92,10 +92,7 @@ export function ArchiveImport({
           </p>
         ) : (
           <>
-            <p>
-              Choose your personal Oura ZIP or a single CSV with its original
-              filename. This device reads the file and prepares daily summaries.
-            </p>
+            <p>Choose an Oura ZIP or one CSV with its original filename.</p>
             <input
               type="file"
               hidden
@@ -151,9 +148,8 @@ export function ArchiveImport({
               </div>
             ) : null}
             <small>
-              Only daily numbers and dates are saved to your private database.
-              Notes, tags, individual samples and the original file stay on this
-              device.
+              Only daily summaries and dates are saved. The file, notes and
+              individual readings stay on this device.
             </small>
             {!!source?.archiveDays && !preview && !reading && (
               <button

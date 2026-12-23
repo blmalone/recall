@@ -88,6 +88,7 @@ export type Dashboard = {
   viewTag?: string;
   member?: boolean;
   passkey?: boolean;
+  canInvite?: boolean;
   sharedOura?: boolean;
   email: string;
   settings: Settings;

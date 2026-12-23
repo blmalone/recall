@@ -34,7 +34,7 @@ const tasks = {
     icon: Grid2X2,
     hint: "Match symbols to numbers",
     description:
-      "Find the symbol in the key and tap its number, or press the matching number key. Both correct matches and errors count.",
+      "Tap or type the number that matches each symbol. Errors count.",
     start: "Start matching",
   },
   memory: {
@@ -42,8 +42,7 @@ const tasks = {
     duration: "~90 sec",
     icon: ListOrdered,
     hint: "Recall digits in reverse",
-    description:
-      "Watch one digit at a time. When the keypad lights up, enter the digits in reverse order.",
+    description: "Watch one digit at a time. Enter them in reverse.",
     start: "Start memory",
   },
   reaction: {
@@ -52,7 +51,7 @@ const tasks = {
     icon: Timer,
     hint: "Respond to a visual cue",
     description:
-      "Tap the box as soon as the circle fills, or press space on a keyboard. Wait for each new cue and keep going until time runs out.",
+      "Tap the box or press Space as soon as the circle fills. Repeat for each cue.",
     start: "Start reaction",
   },
 };
@@ -81,10 +80,7 @@ function TestList({
           </span>
         </div>
       ) : (
-        <p>
-          Pick any test. Each saves separately, so you can come back later
-          today.
-        </p>
+        <p>Start anywhere. Each test saves separately.</p>
       )}
       <div className="testList">
         {focusTests.map((test) => {
@@ -113,12 +109,7 @@ function TestList({
           );
         })}
       </div>
-      {!count && (
-        <small>
-          For consistent results, try each test at a similar time each day on
-          the same device.
-        </small>
-      )}
+      {!count && <small>Try the same device and time each day.</small>}
     </>
   );
 }
@@ -193,9 +184,8 @@ function Results({
           </p>
         )}
         <p>
-          Averages use the same test and input method over the preceding 30
-          days. Missing tests are skipped. Felt alertness shows your first saved
-          test’s rating.
+          30-day averages use completed tests with the same input method.
+          Alertness comes from the first saved test.
         </p>
         {focusTests.map((test) => {
           const saved = check[test];
@@ -471,8 +461,7 @@ export function FocusDialog({
                 </div>
               </div>
               <small>
-                {memoryRounds} rounds. The length adapts to your answers. Take
-                your time entering them. Passing counts as a miss.
+                {memoryRounds} adaptive rounds. Passing counts as a miss.
               </small>
             </>
           )}
@@ -494,8 +483,8 @@ export function FocusDialog({
           </button>
           <small>
             {attempt.replace
-              ? "Finishing replaces only this test. You can cancel to keep your saved result."
-              : "This result saves automatically when you finish."}
+              ? "Finishing replaces only this test."
+              : "Saves on completion."}
           </small>
         </>
       );

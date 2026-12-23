@@ -95,8 +95,7 @@ function CalendarPlot({
         ))}
       </div>
       <p className="journalCaption">
-        Pattern marked on {labeled} of {total} days. Percentages use marked days
-        only.
+        {labeled} of {total} days marked. Percentages use marked days.
       </p>
       <div className={"journalPlot" + (dense ? " dense" : "")}>
         {groups.map((g, i) => (
@@ -175,7 +174,7 @@ function CalendarPlot({
       )}
       {previous.labeled > 0 && labeled > 0 && (
         <p className="journalCompare">
-          In the previous {total} days, you marked {previous.labeled} days.{" "}
+          Previous {total} days · {previous.labeled} marked.{" "}
           {patternKeys
             .map((k) => patterns[k].label + " " + previous.counts[k])
             .join(" · ")}
@@ -184,9 +183,8 @@ function CalendarPlot({
       )}
       {timeline.ratedImpact > 0 && (
         <p className="journalCompare">
-          Symptoms interfered a lot or prevented usual activities on{" "}
-          {timeline.affected} of {timeline.ratedImpact} days with an impact
-          rating.
+          High impact on {timeline.affected} of {timeline.ratedImpact} rated
+          days.
         </p>
       )}
     </>
@@ -229,15 +227,15 @@ function TwoWeek({
           </div>
           {score >= 3 && (
             <p className="checkAdvice">
-              A score of 3 or more is a reason to discuss your symptoms with a
-              clinician. It doesn’t establish a diagnosis.
+              At 3 or above, discuss your symptoms with a clinician. This isn’t
+              a diagnosis.
             </p>
           )}
         </>
       )}
       <p>
-        Two questions about loss of interest and low mood over the past two
-        weeks. Higher scores mean more frequent symptoms.
+        Two questions on low mood and loss of interest. Higher scores mean more
+        frequent symptoms.
       </p>
       {due ? (
         <button
@@ -248,7 +246,7 @@ function TwoWeek({
           Take optional check <ChevronRight />
         </button>
       ) : (
-        next && <small>Next check available {prettyDate(next, "long")}</small>
+        next && <small>Next check · {prettyDate(next, "long")}</small>
       )}
       {last && (
         <div className="previousChecks">
@@ -407,7 +405,7 @@ function MoodOverview({
             selected={selected}
             select={select}
           />
-          <small>Tap a day to view or edit. A dot marks extra details.</small>
+          <small>Tap to edit. Dots mark details.</small>
         </>
       ) : (
         <>
@@ -443,12 +441,12 @@ function Guidance() {
     <aside className="journalSafety">
       <ShieldCheck />
       <div>
-        <h3>For reflection and appointments</h3>
+        <h3>About this journal</h3>
         <p>
-          A window is a period of relief, a wave is a flare. You choose these
-          labels. They can’t distinguish withdrawal from returning symptoms or
-          show when to change a dose. Plan medication changes with your
-          prescriber and contact them promptly if symptoms worsen.
+          Windows mean relief. Waves mean flares. Neither tells you whether
+          symptoms are returning or caused by withdrawal. Plan medication
+          changes with your prescriber and contact them promptly if symptoms
+          worsen.
         </p>
         <p>
           No one monitors this journal. If you feel unsafe or might harm

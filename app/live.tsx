@@ -250,9 +250,8 @@ export function Delivery({
               >
                 Hevy Developers <ExternalLink />
               </a>
-              , enter these values under Webhooks and save. Hevy can then notify
-              Baseline when you finish a workout, even with the dashboard
-              closed.
+              , save these values under Webhooks to sync finished workouts in
+              the background.
             </p>
             {(
               [
@@ -310,9 +309,8 @@ export function Delivery({
               </div>
             ))}
             <small>
-              The header is private and only verifies notifications. Keep your
-              Hevy API key separate. After changing keys, update the header here
-              too.
+              Keep this header private and separate from your Hevy key. Update
+              it when you change keys.
             </small>
             {error && <small role="alert">{error}</small>}
             <button

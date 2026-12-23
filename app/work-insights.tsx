@@ -163,8 +163,8 @@ export function WorkInsights({
           ) : (
             <p>
               {rows.some(enough)
-                ? "Compare your work ratings below. After at least 20 paired days we can check which signals help estimate them."
-                : "After noon, rate your focus on Overview. Comparisons need five days in each group."}
+                ? "We can test estimates after 20 paired days."
+                : "Rate focus after noon. Comparisons need 5 days per group."}
             </p>
           )}
           {!!rows.length && (
@@ -183,19 +183,15 @@ export function WorkInsights({
                 ))}
               </ul>
               <p>
-                Each date pairs that day’s workout log with the following day’s
-                rating, sleep, HRV, readiness and any test finished before noon.
-                Each test uses its most recent morning input method. Missing
-                pairs are skipped. Groups split at your middle reading, or by
-                workout log. Differences show associations and can’t establish a
-                cause.
+                Ratings pair with the prior day’s workout and the same morning’s
+                sleep, HRV, readiness and tests. We use each test’s latest
+                morning input, skip missing pairs and split by median or workout
+                log. A link doesn’t establish cause.
               </p>
               <p>
-                To test each signal, we estimate a later rating from similar
-                days among the previous 30 paired ratings. We compare errors
-                with your average over up to 30 prior ratings. This needs at
-                least ten earlier ratings and ten shared test days in this
-                period. Smaller errors are better.
+                We compare predictions from similar days with your average,
+                using up to 30 prior readings. This needs 10 prior ratings and
+                10 shared test days. Smaller errors are better.
               </p>
             </details>
           )}

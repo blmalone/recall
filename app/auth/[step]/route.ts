@@ -29,7 +29,11 @@ export async function GET(
     origin + "/auth/callback",
   );
   if (step === "login") {
-    const state = crypto.randomUUID();
+    // Only allow this fixed in-app destination. Bind it to the existing
+    // one-time OAuth state, never an arbitrary redirect URL.
+    const state =
+      (req.nextUrl.searchParams.get("next") === "passkey" ? "passkey." : "") +
+      crypto.randomUUID();
     const response = NextResponse.redirect(
       google.generateAuthUrl({
         scope: ["openid", "email"],
@@ -71,7 +75,10 @@ export async function GET(
         user?.email &&
         permitted(user.email, user.email_verified, user.hd, user.sub)
       ) {
-        const response = NextResponse.redirect(origin, { headers: noStore });
+        const returnTo = q.get("state")?.startsWith("passkey.")
+          ? origin + "/#settings/passkey"
+          : origin;
+        const response = NextResponse.redirect(returnTo, { headers: noStore });
         response.cookies.set(stateName, "", expired);
         response.cookies.set(
           cookie,

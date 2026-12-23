@@ -1,6 +1,6 @@
 # Baseline
 
-A private dashboard for mood, focus, recovery and strength training. Sign in with Google or join by private invitation. Each person has their own records, settings and connections. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
+A private dashboard for mood, focus, recovery and strength training. Sign in with Google or a passkey. New members join by private invitation. Each person has their own records, settings and connections. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
 
 - **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
 - **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
@@ -90,7 +90,7 @@ Storage of API readings is off by default. See [section 4(a)(xx) of the Oura API
 
 You can choose the latest [daily backup](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery) in **iCloud Drive → HabitKit**. For changes since that backup, choose **Settings → Backup & Restore → Export a copy** in HabitKit and save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
 
-On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline and every minute while visible on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. Settings shows the creation time of the backup separately from the last check. Unchanged files are skipped on automatic checks. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
+On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Sync on open and every minute while visible on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. Settings shows the creation time of the backup separately from the last check. Unchanged files are skipped on automatic checks. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
 
 The browser stores a read-only folder handle in IndexedDB on that device. No iCloud password, server access to your folder or background job is involved. Unlink in Settings on that device or clear site storage. Other browsers can use file upload.
 
@@ -100,7 +100,7 @@ Each import replaces a snapshot. It never appends another copy. If a file remove
 
 Generate a [personal API key](https://developers.hevy.com/api-key) in Hevy Pro. Connect in Settings. Hevy personal keys can modify data. Baseline uses only GET requests. It follows every page of `/v1/workouts` and checks `/v1/workouts/events` about once a minute while open. A notification can also request a specific saved workout by ID. Refresh replaces the snapshot after all pages succeed, so past edits or deletions are reflected. Workout descriptions, private notes and images are ignored. Open a session in Overview to see exercises, individual set types, weights and reps.
 
-Alternatively, use **Hevy → Import a CSV without an API key** in Settings with an [English Hevy export](https://help.hevyapp.com/hc/en-us/articles/43708290987415-Exporting-Your-Data-from-Hevy). The browser reads the file locally. Check your time zone first, preview the result and confirm to replace your uploaded workout history. This manual option does not need an API key. A file cannot overwrite a connected account.
+Alternatively, use **Hevy → Import CSV instead** in Settings with an [English Hevy export](https://help.hevyapp.com/hc/en-us/articles/43708290987415-Exporting-Your-Data-from-Hevy). The browser reads the file locally. Check your time zone first, preview the result and confirm to replace your uploaded workout history. This manual option does not need an API key. A file cannot overwrite a connected account.
 
 Workouts use the local start date in your chosen zone. Volume sums positive recorded weight × reps, including warm-ups. Body weight and assistance estimates are excluded. Values are stored in kilograms and can be displayed in pounds.
 
@@ -145,13 +145,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/007_work_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/008_memory.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/009_independent_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/010_private_journal.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/011_owner_passkey.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 010. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 011. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 
@@ -196,6 +197,14 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 
 Keep the encryption key stable and backed up securely. Losing it makes journals, saved passkeys and provider credentials unreadable. The public source code contains no production data or login credentials.
+
+### Owner passkey
+
+On the passkey domain, open **Settings → Account → Add a passkey**. Confirm your Google account if prompted, then select **Create passkey**. Either sign-in method opens the same dashboard. Google remains available for recovery.
+
+One credential can be active at a time. To use it on multiple devices, save it with a password manager that syncs passkeys. Adding or removing it requires a Google sign-in within the last 10 minutes. Removal invalidates sessions opened with that passkey on their next request. Delete the saved copy from your password manager separately.
+
+Passkeys require HTTPS, a stable encryption key and a single origin (`MEMBER_ORIGIN` or `APP_URL`). Use Google on other configured domains. Set `GOOGLE_SUB` to pin the account to its Google ID.
 
 ### Private invitations
 

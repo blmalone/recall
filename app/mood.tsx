@@ -133,7 +133,7 @@ export function QuickMood({
       setError(
         e instanceof Problem && e.status === 409
           ? message(e)
-          : "Couldn’t confirm the save. Check your connection, then tap again.",
+          : "Couldn’t confirm the save. Tap to retry.",
       );
       setUndo(undefined);
       if (e instanceof Problem && [401, 409].includes(e.status)) await reload();

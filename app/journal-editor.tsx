@@ -94,7 +94,7 @@ function Daily({
         </div>
       )}
       <fieldset>
-        <legend>Was there a shift in symptoms?</legend>
+        <legend>Did symptoms change?</legend>
         <div className="journalPatterns">
           {patternKeys.map((id) => {
             const { label, hint, color } = patterns[id];
@@ -129,7 +129,7 @@ function Daily({
       {details && (
         <>
           <Scale
-            title="How much did symptoms get in the way?"
+            title="How disruptive were symptoms?"
             labels={impactLabels}
             first={0}
             value={entry.impact}
@@ -235,9 +235,8 @@ function Screen({
         </fieldset>
       ))}
       <small>
-        PHQ-2 screens for two symptoms of depression. It can’t identify the
-        cause or tell you whether to change medication. No one monitors your
-        answers here.
+        The PHQ-2 screens for symptoms. It can’t tell you the cause or guide
+        medication changes. No one monitors your answers.
       </small>
     </>
   );
@@ -265,9 +264,8 @@ function DownloadJournal({ journal }: { journal: Journal }) {
   return (
     <>
       <p>
-        Save a spreadsheet of all {dates.length} recorded{" "}
-        {dates.length === 1 ? "day" : "days"}, including symptoms, medication
-        markers and PHQ-2 results. Blank cells mean no answer was recorded.
+        {dates.length} {dates.length === 1 ? "day" : "days"} · Symptoms,
+        medication markers and PHQ-2 scores.
       </p>
       <label className="confirmBox">
         <input
@@ -277,10 +275,7 @@ function DownloadJournal({ journal }: { journal: Journal }) {
         />{" "}
         Include my written notes
       </label>
-      <small>
-        This file contains private health information. Keep it somewhere safe.
-        It won’t be sent to anyone.
-      </small>
+      <small>Private health data. Store this file securely.</small>
       <button type="button" className="button" onClick={download}>
         <Download />
         Download CSV

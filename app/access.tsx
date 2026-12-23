@@ -1,20 +1,32 @@
-import { useState, type FormEvent } from "react";
-import { Check, Copy, Fingerprint, LoaderCircle } from "lucide-react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
+import {
+  Check,
+  ChevronRight,
+  ArrowRight,
+  Copy,
+  Fingerprint,
+  LoaderCircle,
+} from "lucide-react";
 import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
 import { Problem } from "../lib/types";
 import { api, message } from "./client";
+import { Modal } from "./shared";
 
-async function exchange(payload: unknown) {
+async function exchange(payload: unknown, tag?: string) {
   const response = await fetch("/api/passkey", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(tag ? { "X-Baseline-View": tag } : {}),
+    },
     cache: "no-store",
     body: JSON.stringify(payload),
   });
-  const result = await response.json();
+  const result = await response.json().catch(() => null);
+  if (!result) throw new Problem("Check your connection and try again.");
   if (!response.ok)
     throw new Problem(
       result.error || "Sign-in failed. Try again.",
@@ -55,9 +67,7 @@ export function Passkey({ invite }: { invite?: string }) {
       location.reload();
     } catch (e) {
       setError(
-        e instanceof Problem
-          ? message(e)
-          : "Sign-in didn’t finish. Open this page in Safari or Chrome and try again with a passkey.",
+        e instanceof Problem ? message(e) : "Try again in Safari or Chrome.",
       );
       setPending(false);
     }
@@ -70,10 +80,6 @@ export function Passkey({ invite }: { invite?: string }) {
       {invite && (
         <>
           <h2>Set up your dashboard</h2>
-          <p>
-            Enter the email address on your invitation. Save a passkey to sign
-            in with Face ID or your device lock.
-          </p>
           <label>
             Email address
             <input
@@ -84,20 +90,14 @@ export function Passkey({ invite }: { invite?: string }) {
               autoCapitalize="none"
               spellCheck={false}
               maxLength={254}
-              placeholder="you@example.com"
+              placeholder="Email from your invite"
             />
           </label>
-          <p>
-            Only you can view your dashboard in the app. The site administrator
-            controls the server and encryption keys and could access stored
-            data.
-          </p>
-          <p>
-            You choose what to track. Read the{" "}
+          <p className="accessNote">
+            The site admin can access saved data.{" "}
             <a href="/privacy" target="_blank" rel="noreferrer">
-              privacy details
-            </a>{" "}
-            before joining.
+              Details
+            </a>
           </p>
         </>
       )}
@@ -173,10 +173,7 @@ export function SetupLink() {
       }}
     >
       <h1>Private setup link</h1>
-      <p>
-        Only approved addresses can join. Creating a link replaces any unused
-        link for that address. It works once for 24 hours.
-      </p>
+      <p>One use, valid for 24 hours. Replaces any unused link.</p>
       <label>
         Email address
         <input
@@ -242,5 +239,191 @@ export function SetupLink() {
         </button>
       </div>
     </form>
+  );
+}
+
+type KeyStatus = {
+  recent: boolean;
+  key: { id: string; createdAt: string } | null;
+};
+export function OwnerPasskey({ tag }: { tag: string }) {
+  const row = useRef<HTMLButtonElement>(null);
+  const [show, setShow] = useState(() => location.hash === "#settings/passkey");
+  const [status, setStatus] = useState<KeyStatus>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [version, refresh] = useState(0);
+  useEffect(() => {
+    let current = true;
+    exchange({ op: "status" }, tag).then(
+      (result: KeyStatus) => {
+        if (current) setStatus(result);
+      },
+      () => {
+        if (current) setError("Couldn’t check your passkey. Please try again.");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [tag, version]);
+
+  const active = status?.key;
+  const title = active ? "Passkey" : "Add a passkey";
+  function close() {
+    if (location.hash === "#settings/passkey") {
+      history.replaceState(null, "", "/#settings");
+      row.current?.scrollIntoView({ block: "center" });
+    }
+    setShow(false);
+    if (status) setError("");
+  }
+  async function change() {
+    if (busy || !status?.recent) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      if (active) {
+        await exchange({ op: "remove", id: active.id }, tag);
+        setNotice("Passkey removed. Google sign-in still works.");
+      } else {
+        if (!window.PublicKeyCredential)
+          throw new Problem("This browser doesn’t support passkeys.");
+        const optionsJSON = await exchange({ op: "add" }, tag);
+        const response = await startRegistration({ optionsJSON });
+        await exchange({ op: "finish", response }, tag);
+        setNotice("Passkey added.");
+      }
+      setStatus(undefined);
+      refresh((v) => v + 1);
+      close();
+    } catch (e) {
+      if (e instanceof Problem && e.status === 428)
+        setStatus({ ...status, recent: false });
+      else if (e instanceof Problem && e.status === 409) {
+        setStatus(undefined);
+        refresh((v) => v + 1);
+        setError(message(e));
+      } else if (
+        e instanceof Error &&
+        ["NotAllowedError", "AbortError"].includes(e.name)
+      )
+        setError("Setup cancelled.");
+      else
+        setError(
+          e instanceof Problem
+            ? message(e)
+            : "Check your connection and try again.",
+        );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        ref={row}
+        type="button"
+        className="ownerKey row"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setNotice("");
+          setShow(true);
+        }}
+      >
+        <Fingerprint />
+        <span>
+          {status ? title : "Passkey"}
+          <small>
+            {active
+              ? "Added " +
+                new Date(active.createdAt).toLocaleDateString(undefined, {
+                  dateStyle: "medium",
+                })
+              : "Face ID, Touch ID or screen lock"}
+          </small>
+        </span>
+        {!status && !error ? (
+          <LoaderCircle className="spin" />
+        ) : (
+          <ChevronRight />
+        )}
+      </button>
+      <span className="srOnly" role="status">
+        {notice}
+      </span>
+      {show && (
+        <Modal
+          title={active ? "Remove passkey?" : status ? title : "Passkey"}
+          close={() => {
+            if (!busy) close();
+          }}
+        >
+          <div className="keyManage">
+            {status && (
+              <p>
+                {active
+                  ? "Devices using this passkey will sign out. Google sign-in stays available."
+                  : "Sign in with your device lock. Google stays available as a backup."}
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {!status ? (
+              error ? (
+                <button
+                  className="button subtle"
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    refresh((v) => v + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              ) : (
+                <p role="status">Checking passkey…</p>
+              )
+            ) : !status.recent ? (
+              <a className="button" href="/auth/login?next=passkey">
+                Confirm with Google <ArrowRight />
+              </a>
+            ) : (
+              <button
+                className={active ? "button destructive" : "button"}
+                disabled={busy}
+                type="button"
+                onClick={() => void change()}
+              >
+                {busy ? (
+                  <>
+                    <LoaderCircle className="spin" />
+                    One moment…
+                  </>
+                ) : active ? (
+                  "Remove passkey"
+                ) : (
+                  <>
+                    <Fingerprint />
+                    Create passkey
+                  </>
+                )}
+              </button>
+            )}
+            {active && (
+              <button
+                type="button"
+                disabled={busy}
+                className="link"
+                onClick={close}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }

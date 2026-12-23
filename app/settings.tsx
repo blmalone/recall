@@ -39,11 +39,12 @@ import {
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
 import { FocusStrip } from "./focus-strip";
+import { OwnerPasskey } from "./access";
 
 const desc = {
-  oura: "Sleep, recovery, heart health, activity and stress",
-  hevy: "Training history, exercises, sets, reps and weight",
-  habitkit: "Daily habits and quantities from your iPhone backup",
+  oura: "Sleep, recovery & activity",
+  hevy: "Workouts, sets & weights",
+  habitkit: "Habits & daily totals",
 };
 function intro(source: Provider) {
   return source === "habitkit" ? "Import JSON" : "Connect";
@@ -55,15 +56,8 @@ export function GettingStarted(controls: Controls) {
       <section className="welcome panel">
         <Orbit />
         <div>
-          <div className="eyebrow">
-            <span className="dot" />
-            Personal dashboard
-          </div>
-          <h1>Your baseline starts here.</h1>
-          <p>
-            Bring recovery and training together. See how today compares with
-            your last 30 days.
-          </p>
+          <h1>Welcome to Baseline</h1>
+          <p>Connect a source to see your 30-day averages.</p>
         </div>
       </section>
       <FocusStrip {...controls} date={model.today} />
@@ -89,7 +83,7 @@ export function GettingStarted(controls: Controls) {
       </section>
       <p className="security">
         <LockKeyhole />
-        Your dashboard is private to your account.
+        Private dashboard
       </p>
     </div>
   );
@@ -117,9 +111,7 @@ function RingCoverage({ model, trend }: Pick<Controls, "model" | "trend">) {
       </summary>
       {expanded && (
         <>
-          <p>
-            Days with a reading in this range. Choose a metric to see its trend.
-          </p>
+          <p>Select a metric to see its trend.</p>
           <div>
             {signals.map((m) => {
               const observed = dates.filter(
@@ -342,8 +334,7 @@ export function Settings({
                   )}
                   {status.pulse === "failed" && (
                     <small className="sourceWarning">
-                      Heart rate samples couldn’t load. Refresh to try again.
-                      Other readings are available.
+                      Heart rate unavailable. Refresh to retry.
                     </small>
                   )}
                   {status.pulse === "loading" && (
@@ -405,12 +396,9 @@ export function Settings({
           );
         })}
       </section>
-      <p className="hint">
-        Sync your ring in Oura before refreshing.{" "}
-        {folder
-          ? "For a same-day HabitKit update, choose Settings → Backup & Restore → Back up now on your iPhone. This browser checks the linked folder while the dashboard is open."
-          : "For HabitKit, use a fresh export or link its iCloud Drive folder in desktop Chrome."}
-      </p>
+      {model.data.sources.oura?.connected && (
+        <p className="hint">Sync your ring in Oura before refreshing.</p>
+      )}
       <h2>Preferences</h2>
       <button
         type="button"
@@ -446,37 +434,39 @@ export function Settings({
         <ChevronRight />
       </a>
       <h2>Account</h2>
-      <section className="panel prefs row">
-        <span>
-          {email}
-          <small>
-            {model.data.member
-              ? "Private account · Passkey"
-              : "Private Google account"}
-          </small>
-        </span>
-        <button
-          className="button subtle"
-          type="button"
-          onClick={signOut}
-          disabled={logout === "busy"}
-        >
-          <LogOut />
-          {logout === "busy" ? "Signing out…" : "Sign out"}
-        </button>
+      <section className="panel prefs accountPrefs">
+        <div className="row">
+          <span>
+            {email}
+            <small>{model.data.member ? "Passkey" : "Google account"}</small>
+          </span>
+          <button
+            className="button subtle"
+            type="button"
+            onClick={signOut}
+            disabled={logout === "busy"}
+          >
+            <LogOut />
+            {logout === "busy" ? "Signing out…" : "Sign out"}
+          </button>
+        </div>
+        {!model.data.member &&
+          model.data.passkey &&
+          model.data.viewTag &&
+          model.data.secureSetup && <OwnerPasskey tag={model.data.viewTag} />}
       </section>
       {logout === "failed" && (
         <p role="alert" className="hint">
-          Couldn’t confirm sign-out. Check your connection and try again.
+          Couldn’t confirm sign-out. Try again.
         </p>
       )}
       <p className="hint">
         <LockKeyhole />
-        Credentials are encrypted.{" "}
-        {model.data.storeApi
-          ? "Oura daily summaries are saved."
-          : "Oura API readings stay in the open view."}{" "}
-        No health data goes to AI services.
+        Credentials are encrypted.
+        {model.data.sources.oura?.connected &&
+          (model.data.storeApi
+            ? " Oura daily summaries are saved."
+            : " Live Oura readings stay in this tab.")}
       </p>
       <div className="policyLinks">
         <a href="/privacy">Privacy</a>
@@ -723,12 +713,11 @@ export function Setup({
       >
         {removing ? (
           <p>
-            Permanently remove this source and its imported records from
-            Baseline?{" "}
+            Permanently delete imported {names[removing]} data from Baseline?{" "}
             {removing !== "habitkit"
-              ? "Saved credentials will also be deleted. You can revoke access at the provider. "
+              ? "Saved credentials will also be deleted. "
               : ""}
-            Your original {names[removing]} data stays untouched.
+            Your original data stays intact.
           </p>
         ) : panel === "settings" ? (
           <>
@@ -778,21 +767,19 @@ export function Setup({
               Show one-tap mood on Overview
             </label>
             <small>
-              These are private reference values. Clear a field to remove it.
-              Your time zone sets today and Hevy dates. Oura and HabitKit keep
-              their recorded dates.
+              Time zone applies to today and Hevy. Oura and HabitKit keep their
+              original dates.
             </small>
           </>
         ) : panel === "hevy" && byFile ? (
           <>
             <p>
-              In Hevy, go to Profile → Settings → Export &amp; Import Data →
-              Export Data → Export Workouts.
+              Hevy → Profile → Settings → Export &amp; Import Data → Export Data
+              → Export Workouts
             </p>
             <small>
-              Choose a full CSV export. Dates use {zone.replaceAll("_", " ")}.
-              Notes stay on this device. Import a fresh file to update your
-              history.
+              Use a full CSV. Dates use {zone.replaceAll("_", " ")}. Notes stay
+              on this device.
             </small>
             <input
               ref={file}
@@ -921,10 +908,7 @@ export function Setup({
                 </label>
               </>
             ) : data.sharedOura ? (
-              <p>
-                Sign in to your own Oura account and choose what to share. Your
-                ring will connect only to this dashboard.
-              </p>
+              <p>Connect your ring to this dashboard.</p>
             ) : (
               <p>
                 Use your saved Oura app or{" "}
@@ -949,12 +933,12 @@ export function Setup({
             </label>
             <small>
               {!data.sharedOura &&
-                "Enable these optional permissions in the developer portal first. "}
-              You can choose what to share on Oura’s consent screen.{" "}
+                "Enable optional access in the developer portal first. "}
+              Choose what to share in Oura.{" "}
               {data.storeApi
-                ? "The encrypted connection and daily summaries are saved."
-                : "This saves the encrypted connection. API readings stay in your open dashboard."}{" "}
-              Remove Oura in Settings to disconnect.{" "}
+                ? "We save encrypted credentials and daily summaries."
+                : "We save encrypted credentials. Readings stay in this tab."}{" "}
+              Disconnect in Settings.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy
               </a>
@@ -975,8 +959,8 @@ export function Setup({
               >
                 personal API key <ExternalLink />
               </a>{" "}
-              from Hevy Pro. Baseline only reads workouts and their updates.
-              Hevy keys also allow changes, so keep yours private.
+              from Hevy Pro. Baseline only reads workouts. Keep your key private
+              as it also allows edits.
             </p>
             <label>
               API key
@@ -990,8 +974,7 @@ export function Setup({
             </label>
             {data.sources.hevy?.connected === false && (
               <small>
-                Connecting live replaces your imported workouts with this
-                account’s full history.
+                Connecting replaces imported workouts with your Hevy history.
               </small>
             )}
             {!data.sources.hevy?.connected && (
@@ -1004,17 +987,19 @@ export function Setup({
                   setByFile(true);
                 }}
               >
-                Import a CSV without an API key
+                Import CSV instead
               </button>
             )}
           </>
         ) : (
           <>
-            <p>
-              Choose a JSON file from iCloud Drive → HabitKit. For a fresh copy,
-              open HabitKit → Settings → Backup &amp; Restore and choose Back up
-              now or Export a copy.
-            </p>
+            <p>Choose a JSON backup from iCloud Drive → HabitKit.</p>
+            <details className="focusMore">
+              <summary>How to back up</summary>
+              <p>
+                In HabitKit, open Settings → Backup &amp; Restore → Back up now.
+              </p>
+            </details>
             <input
               hidden
               ref={file}
@@ -1048,8 +1033,8 @@ export function Setup({
                   Link backup folder
                 </button>
                 <small>
-                  Choose only the HabitKit folder in iCloud Drive. Refresh reads
-                  the latest daily backup on this device.
+                  Link only the HabitKit folder. Refresh checks the latest
+                  backup.
                 </small>
               </>
             )}
@@ -1073,7 +1058,7 @@ export function Setup({
                 {linkOnly && (
                   <small>
                     {caution
-                      ? "This backup would remove habits or lower totals. Linking keeps your current history. Upload a file manually to review corrections."
+                      ? "This backup would remove habits or lower totals. Upload manually to review changes."
                       : "No new entries. Linking keeps your current history."}
                   </small>
                 )}
@@ -1084,8 +1069,7 @@ export function Setup({
                       checked={onOpen}
                       onChange={(e) => setOnOpen(e.target.checked)}
                     />
-                    Import new entries when I open Baseline and every minute
-                    while visible on this device
+                    Sync on open and every minute while visible on this device
                   </label>
                 )}
                 {caution && !folder && (

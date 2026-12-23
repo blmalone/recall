@@ -87,15 +87,13 @@ function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
         <Passkey invite={invite} />
       ) : (
         <>
-          <p>Your health and performance, in one place.</p>
+          <p>Health & performance</p>
           <a href="/auth/login" className="button">
             Continue with Google <ArrowRight />
           </a>
           {passkey && <Passkey />}
           {denied ? (
-            <p role="alert">
-              Sign-in failed. Use the Google account linked to this dashboard.
-            </p>
+            <p role="alert">Use the Google account linked to Baseline.</p>
           ) : (
             <small>
               <LockKeyhole />
@@ -105,8 +103,20 @@ function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
         </>
       )}
       <div className="policyLinks">
-        <a href="/privacy">Privacy</a>
-        <a href="/terms">Terms</a>
+        <a
+          href="/privacy"
+          target={invite ? "_blank" : undefined}
+          rel="noreferrer"
+        >
+          Privacy
+        </a>
+        <a
+          href="/terms"
+          target={invite ? "_blank" : undefined}
+          rel="noreferrer"
+        >
+          Terms
+        </a>
       </div>
     </main>
   );
@@ -223,7 +233,7 @@ export default function Home() {
     void read().then((signedIn) => {
       if (signedIn && inviteOpened)
         setNotice({
-          text: "Already signed in. Open the invitation in a signed-out browser on the invited person’s device.",
+          text: "Sign out before opening an invitation.",
           issue: true,
         });
     });
@@ -237,12 +247,14 @@ export default function Home() {
     function navigate() {
       const [section, date] = location.hash.split("/");
       const current =
-        location.hash === "#invite"
-          ? "invite"
-          : section === "#journal"
-            ? "journal"
-            : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
-              "overview");
+        location.hash === "#settings/passkey"
+          ? "settings"
+          : location.hash === "#invite"
+            ? "invite"
+            : section === "#journal"
+              ? "journal"
+              : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
+                "overview");
       setJournalDate(
         current === "journal" && date && validDay(date) && date >= "2013-01-01"
           ? date
@@ -725,7 +737,7 @@ export default function Home() {
             </button>
           </p>
         )}
-        {page === "invite" && !data.member && data.passkey ? (
+        {page === "invite" && !data.member && data.canInvite ? (
           <SetupLink />
         ) : page === "journal" ? (
           <MoodJournal key={journalDate} initial={journalDate} {...controls} />

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
+  configured,
   identity,
   local,
   cookieOptions,
@@ -9,7 +10,7 @@ import {
   viewTag,
 } from "../../../lib/auth";
 import { readJSON } from "../../../lib/json";
-import { members } from "../../../lib/household";
+import { members, passkeyOrigin } from "../../../lib/household";
 import { invite, sharedClient } from "../../../lib/membership";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
@@ -20,7 +21,7 @@ import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
 import { Problem } from "../../../lib/types";
-import { seal } from "../../../lib/vault";
+import { keyReady, seal } from "../../../lib/vault";
 
 export const maxDuration = 180;
 const headers = {
@@ -29,14 +30,17 @@ const headers = {
 };
 const json = (value: unknown, status = 200) =>
   NextResponse.json(value, { status, headers });
-const authError = (req: NextRequest) =>
-  json(
+const authError = (req: NextRequest) => {
+  const origin = trustedOrigin(req);
+  return json(
     {
       error: "Sign in to continue.",
-      passkey: members().some((m) => m.origin === trustedOrigin(req)),
+      passkey:
+        !!origin && origin === passkeyOrigin() && configured() && keyReady(),
     },
     401,
   );
+};
 function failure(e: unknown) {
   return e instanceof Problem
     ? json({ error: e.message }, e.status)
@@ -165,9 +169,11 @@ export async function GET(req: NextRequest) {
     if (!user) return authError(req);
     const accounts = members();
     const dashboard = await db.dashboard(user.owner, user.email);
-    if (accounts.length) {
+    const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
+    if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);
-      dashboard.passkey = accounts.some((m) => m.origin === user.origin);
+      dashboard.passkey = passkey;
+      if (!user.member && accounts.length) dashboard.canInvite = true;
       if (user.member) {
         dashboard.member = true;
         dashboard.sharedOura = user.sharedOura;

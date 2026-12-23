@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -9,13 +10,22 @@ import {
 } from "@simplewebauthn/server";
 import {
   configured,
+  allowedEmail,
+  isOwner,
+  viewTag,
   cookie,
   cookieOptions,
   identity,
   sign,
   trustedOrigin,
 } from "../../../lib/auth";
-import { members, type Member } from "../../../lib/household";
+import { members, passkeyOrigin } from "../../../lib/household";
+import {
+  beginOwnerKey,
+  storeOwnerKey,
+  ownerCredential,
+  removeOwnerKey,
+} from "../../../lib/owner-passkey";
 import {
   currentAccess,
   finishAccess,
@@ -25,7 +35,7 @@ import {
 import { validZone } from "../../../lib/calendar";
 import { Problem } from "../../../lib/types";
 import { readJSON } from "../../../lib/json";
-import { seal, unseal } from "../../../lib/vault";
+import { keyReady, seal, unseal } from "../../../lib/vault";
 
 const name = "__Host-passkey-state";
 const json = (value: unknown, status = 200) =>
@@ -60,152 +70,299 @@ const body = z.discriminatedUnion("op", [
     invite: z.string().regex(/^[\w-]{43}$/),
     zone: z.string().max(100).optional(),
   }),
+  z.strictObject({ op: z.literal("status") }),
+  z.strictObject({ op: z.literal("add") }),
+  z.strictObject({ op: z.literal("remove"), id: z.uuid() }),
   z.strictObject({ op: z.literal("login") }),
   z.strictObject({ op: z.literal("finish"), response: z.unknown() }),
 ]);
 type State = {
   challenge: string;
   registration?: { owner: string; revision: string; zone?: string };
+  setup?: { id: string; session: string; handle: string };
   issued: number;
 };
 const denied = () =>
   new Problem("This passkey couldn’t be verified. Please try again.", 403);
 
+const maxAge = 300;
+function challenge(
+  origin: string,
+  options: { challenge: string },
+  extra: Partial<Pick<State, "setup" | "registration">> = {},
+) {
+  const state: State = {
+    ...extra,
+    challenge: options.challenge,
+    issued: Date.now(),
+  };
+  const result = json(options);
+  result.cookies.set(name, seal(origin, "passkey-state", state), {
+    ...cookieOptions,
+    sameSite: "strict",
+    maxAge,
+  });
+  return result;
+}
+function success(token?: string) {
+  const response = json({ ok: true });
+  response.cookies.set(name, "", { ...cookieOptions, maxAge: 0 });
+  if (token)
+    response.cookies.set(cookie, token, {
+      ...cookieOptions,
+      maxAge: 14 * 86400,
+    });
+  return response;
+}
+const registrationOptions = (
+  rpID: string,
+  email: string,
+  userID?: Uint8Array<ArrayBuffer>,
+) =>
+  generateRegistrationOptions({
+    rpName: "Baseline",
+    rpID,
+    userName: email,
+    userID,
+    attestationType: "none",
+    authenticatorSelection: {
+      residentKey: "required",
+      userVerification: "required",
+    },
+  });
+type Expected = {
+  expectedOrigin: string;
+  expectedRPID: string;
+  expectedChallenge: string;
+  requireUserVerification: true;
+};
+async function register(
+  expected: Expected,
+  payload: unknown,
+): Promise<StoredKey> {
+  const result = await verifyRegistrationResponse({
+    ...expected,
+    response: registrationResponse.parse(payload),
+  });
+  if (!result.verified) throw denied();
+  const c = result.registrationInfo.credential;
+  return {
+    id: c.id,
+    publicKey: Buffer.from(c.publicKey).toString("base64url"),
+    counter: c.counter,
+  };
+}
+async function authenticate(
+  expected: Expected,
+  response: z.infer<typeof authenticationResponse>,
+  saved?: StoredKey,
+) {
+  if (!saved || saved.id !== response.id) throw denied();
+  const result = await verifyAuthenticationResponse({
+    ...expected,
+    response,
+    credential: {
+      ...saved,
+      publicKey: Buffer.from(saved.publicKey, "base64url"),
+    },
+  });
+  if (!result.verified) throw denied();
+  return { ...saved, counter: result.authenticationInfo.newCounter };
+}
+
 export async function POST(req: NextRequest) {
   const origin = trustedOrigin(req);
-  const accounts = members().filter((m) => m.origin === origin);
   if (
     !origin ||
-    !accounts.length ||
+    passkeyOrigin() !== origin ||
     !configured() ||
+    !keyReady() ||
+    !allowedEmail ||
     req.headers.get("origin") !== origin
   )
     return json({ error: "Sign-in unavailable." }, 403);
   const rpID = new URL(origin).hostname;
   try {
-    if (await Effect.runPromise(identity(req)))
-      throw new Problem("Sign out before using another account.", 409);
     const input = body.safeParse(await readJSON(req, 32768));
     if (!input.success) throw denied();
     const a = input.data;
-    if (a.op !== "finish") {
-      let registration: State["registration"];
-      const member =
-        a.op === "register"
-          ? accounts.find((m) => m.email === a.email.toLowerCase())
-          : undefined;
-      if (a.op === "register") {
-        if (!member) throw invalidInvite();
-        const current = await currentAccess(member, a.invite);
-        if (!current) throw invalidInvite();
-        registration = {
-          owner: member.owner,
-          revision: current.revision,
-          zone: a.zone && validZone(a.zone) ? a.zone : undefined,
-        };
-      }
-      const options = member
-        ? await generateRegistrationOptions({
-            rpName: "Baseline",
-            rpID,
-            userName: member.email,
-            userID: new TextEncoder().encode(member.owner),
-            attestationType: "none",
-            authenticatorSelection: {
-              residentKey: "required",
-              userVerification: "required",
-            },
-          })
-        : await generateAuthenticationOptions({
-            rpID,
-            userVerification: "required",
-          });
-      // Login is discoverable. No account list, address, or credential ID
-      // is sent to the browser before successful authentication.
-      const state: State = {
-        challenge: options.challenge,
-        registration,
-        issued: Date.now(),
-      };
-      const response = json(options);
-      response.cookies.set(name, seal(origin, "passkey-state", state), {
-        ...cookieOptions,
-        sameSite: "strict",
-        maxAge: 300,
-      });
-      return response;
-    }
-
-    const state = unseal<State>(
-      origin,
-      "passkey-state",
-      req.cookies.get(name)?.value ?? "",
-    );
-    if (Date.now() - state.issued > 300000) throw denied();
-    const expected = {
+    const user = await Effect.runPromise(identity(req));
+    const state =
+      a.op === "finish"
+        ? unseal<State>(
+            origin,
+            "passkey-state",
+            req.cookies.get(name)?.value ?? "",
+          )
+        : undefined;
+    if (
+      state &&
+      (state.issued > Date.now() + 5000 ||
+        Date.now() - state.issued > maxAge * 1000)
+    )
+      throw denied();
+    const expected: Expected | undefined = state && {
       expectedOrigin: origin,
       expectedRPID: rpID,
       expectedChallenge: state.challenge,
       requireUserVerification: true,
     };
-    let key: StoredKey, revision: string;
-    let member: Member | undefined;
-    if (state.registration) {
-      member = accounts.find((m) => m.owner === state.registration?.owner);
-      if (!member) throw denied();
-      revision = state.registration.revision;
-      const result = await verifyRegistrationResponse({
-        ...expected,
-        response: registrationResponse.parse(a.response),
-      });
-      if (!result.verified) throw denied();
-      const c = result.registrationInfo.credential;
-      key = {
-        id: c.id,
-        publicKey: Buffer.from(c.publicKey).toString("base64url"),
-        counter: c.counter,
-      };
-    } else {
-      const response = authenticationResponse.parse(a.response);
-      member = accounts.find(
-        (m) =>
-          Buffer.from(m.owner).toString("base64url") ===
-          response.response.userHandle,
+
+    // An owner enrolls only from their signed-in Settings. A pending
+    // challenge is bound to that exact Google session, including at finish.
+    if (
+      a.op === "status" ||
+      a.op === "add" ||
+      a.op === "remove" ||
+      state?.setup
+    ) {
+      if (
+        !user ||
+        user.member ||
+        !("googleUntil" in user) ||
+        req.headers.get("x-baseline-view") !== viewTag(user.owner)
+      )
+        throw denied();
+      const recent = user.googleUntil > Date.now();
+      if (a.op === "status") {
+        const current = await ownerCredential(origin);
+        if (current && current.subject !== user.owner) throw denied();
+        return json({
+          recent,
+          key: current
+            ? { id: current.id, createdAt: current.createdAt }
+            : null,
+        });
+      }
+      if (!recent)
+        throw new Problem(
+          "Confirm your Google account to manage this passkey.",
+          428,
+        );
+      if (a.op === "remove") {
+        await removeOwnerKey(origin, user.owner, a.id);
+        return success();
+      }
+      const session = createHash("sha256")
+        .update(req.cookies.get(cookie)?.value ?? "")
+        .digest("base64url");
+      if (a.op === "add") {
+        const id = await beginOwnerKey(origin);
+        // SimpleWebAuthn creates a random user ID for the owner's device.
+        const options = await registrationOptions(rpID, user.email);
+        return challenge(origin, options, {
+          setup: { id, session, handle: options.user.id },
+        });
+      }
+      if (
+        !state?.setup ||
+        !expected ||
+        a.op !== "finish" ||
+        state.setup.session !== session
+      )
+        throw denied();
+      const key = await register(expected, a.response);
+      await storeOwnerKey(
+        origin,
+        state.setup.id,
+        { subject: user.owner, handle: state.setup.handle, key },
+        state.issued,
       );
-      if (!member) throw denied();
-      const current = await currentAccess(member);
-      const saved = current?.key;
-      if (!saved || saved.id !== response.id) throw denied();
-      revision = current.revision;
-      const result = await verifyAuthenticationResponse({
-        ...expected,
-        response,
-        credential: {
-          ...saved,
-          publicKey: Buffer.from(saved.publicKey, "base64url"),
+      return success();
+    }
+
+    if (user) throw new Problem("Sign out before using another account.", 409);
+    // Sign-in options don't disclose the list of accounts or credential IDs.
+    if (a.op === "login")
+      return challenge(
+        origin,
+        await generateAuthenticationOptions({
+          rpID,
+          userVerification: "required",
+        }),
+      );
+    const accounts = members();
+    if (a.op === "register") {
+      const member = accounts.find((m) => m.email === a.email.toLowerCase());
+      if (!member) throw invalidInvite();
+      const current = await currentAccess(member, a.invite);
+      if (!current) throw invalidInvite();
+      const options = await registrationOptions(
+        rpID,
+        member.email,
+        new TextEncoder().encode(member.owner),
+      );
+      return challenge(origin, options, {
+        registration: {
+          owner: member.owner,
+          revision: current.revision,
+          zone: a.zone && validZone(a.zone) ? a.zone : undefined,
         },
       });
-      if (!result.verified) throw denied();
-      key = { ...saved, counter: result.authenticationInfo.newCounter };
     }
-    const id = await finishAccess(
-      member,
-      revision,
-      key,
-      !!state.registration,
+    if (!state || !expected || a.op !== "finish") throw denied();
+    if (state.registration) {
+      const enrollment = state.registration;
+      const member = accounts.find((m) => m.owner === enrollment.owner);
+      if (!member) throw denied();
+      const key = await register(expected, a.response);
+      const memberSession = await finishAccess(
+        member,
+        enrollment.revision,
+        key,
+        true,
+        state.issued,
+        enrollment.zone,
+      );
+      return success(
+        await Effect.runPromise(
+          sign(member.email, member.owner, origin, { memberSession }),
+        ),
+      );
+    }
+    const response = authenticationResponse.parse(a.response);
+    const handle = response.response.userHandle;
+    const member = accounts.find(
+      (m) => Buffer.from(m.owner).toString("base64url") === handle,
+    );
+    if (member) {
+      const current = await currentAccess(member);
+      if (!current) throw denied();
+      const key = await authenticate(expected, response, current.key);
+      const memberSession = await finishAccess(
+        member,
+        current.revision,
+        key,
+        false,
+        state.issued,
+      );
+      return success(
+        await Effect.runPromise(
+          sign(member.email, member.owner, origin, { memberSession }),
+        ),
+      );
+    }
+
+    const saved = await ownerCredential(origin);
+    if (
+      !saved ||
+      saved.handle !== handle ||
+      !isOwner(allowedEmail, saved.subject)
+    )
+      throw denied();
+    const key = await authenticate(expected, response, saved.key);
+    await storeOwnerKey(
+      origin,
+      saved.id,
+      { subject: saved.subject, handle, key },
       state.issued,
-      state.registration?.zone,
+      saved.lastChallenge,
     );
-    const token = await Effect.runPromise(
-      sign(member.email, member.owner, origin, id),
+    return success(
+      await Effect.runPromise(
+        sign(allowedEmail, saved.subject, origin, { ownerPasskey: saved.id }),
+      ),
     );
-    const response = json({ ok: true });
-    response.cookies.set(name, "", { ...cookieOptions, maxAge: 0 });
-    response.cookies.set(cookie, token, {
-      ...cookieOptions,
-      maxAge: 14 * 86400,
-    });
-    return response;
   } catch (e) {
     const error = e instanceof Problem ? e : denied();
     return json({ error: error.message }, error.status);

@@ -396,8 +396,7 @@ export function Overview(controls: Controls) {
         )}
       {hasRing && (
         <p className="afterword">
-          Scores and daily metrics use available readings from the previous 30
-          days. Today’s values can change as Oura syncs.
+          Averages use the previous 30 days. Missing readings are excluded.
         </p>
       )}
     </>

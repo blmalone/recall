@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { NextRequest } from "next/server";
 import { createHmac, randomBytes } from "node:crypto";
 import { Effect } from "effect";
+import { SignJWT } from "jose";
+import { ownerScope } from "../lib/owner-passkey";
 import { dayAt, shift } from "../lib/calendar";
 import { members } from "../lib/household";
 import * as db from "../lib/db";
@@ -55,6 +57,9 @@ test.beforeAll(async () => {
   await clean();
 });
 async function clean() {
+  await db.transaction(ownerScope(origin), async (sql) => {
+    await sql`delete from health.owner_passkeys`;
+  });
   for (const owner of [primary, ...accounts.map((m) => m.owner)]) {
     await db.transaction(owner, async (sql) => {
       await sql`delete from health.sources`;
@@ -253,6 +258,16 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
   expect(JSON.stringify(memberView)).not.toContain(credentials.clientSecret);
   const memberTag = memberView.viewTag;
   expect(memberTag).not.toBe(ownerTag);
+  expect(memberView.canInvite).toBeUndefined();
+  for (const op of ["status", "add"]) {
+    expect(
+      (
+        await passkey.POST(
+          request("/api/passkey", { op }, memberCookie, memberTag),
+        )
+      ).status,
+    ).toBe(403);
+  }
   const own = (payload: unknown) => write(payload, memberCookie, memberTag);
   expect((await own({ op: "invite", email: extra })).status).toBe(403);
   expect((await own({ op: "authorize", extended: true })).status).toBe(200);
@@ -405,4 +420,131 @@ test("a shared Oura app routes authenticated events only to the matching ring", 
   expect(
     (await db.dashboard(primary, primaryEmail)).sources.oura?.notified,
   ).toBeTruthy();
+});
+
+test("owner passkey opens the same dashboard, requires Google to change and revokes cleanly", async ({
+  page,
+}) => {
+  const auth = await import("../lib/auth");
+  const dashboard = await import("../app/api/dashboard/route");
+  const passkey = await import("../app/api/passkey/route");
+  await clean();
+  await device(page);
+  const google =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(auth.sign(primaryEmail, primary, origin)));
+  const tag = auth.viewTag(primary);
+  const previous = process.env.MEMBER_EMAILS;
+  const state = (res: Awaited<ReturnType<typeof passkey.POST>>) => {
+    const value = res.cookies.get("__Host-passkey-state");
+    expect(value?.httpOnly).toBe(true);
+    expect(value?.secure).toBe(true);
+    return value?.name + "=" + value?.value;
+  };
+  const call = (body: unknown, session = "", view = "", source = origin) =>
+    passkey.POST(request("/api/passkey", body, session, view, source));
+  const read = (session: string) =>
+    dashboard.GET(request("/api/dashboard", undefined, session));
+  const googleAt = async (secondsAgo: number) =>
+    auth.cookie +
+    "=" +
+    (await new SignJWT({ email: primaryEmail })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(primary)
+      .setIssuer(origin)
+      .setIssuedAt(Math.floor(Date.now() / 1000) - secondsAgo)
+      .setExpirationTime("1d")
+      .sign(new TextEncoder().encode(process.env.SESSION_SECRET)));
+  try {
+    process.env.MEMBER_EMAILS = "";
+    delete process.env.GOOGLE_SUB;
+    await db.saveJournal(primary, date, { mood: 3 });
+    const first = await (await read(google)).json();
+    expect(first).toMatchObject({ passkey: true, viewTag: tag });
+    expect(first.canInvite).toBeUndefined();
+    expect((await call({ op: "add" })).status).toBe(403);
+    expect((await call({ op: "add" }, google, "other")).status).toBe(403);
+    expect(
+      (await call({ op: "add" }, google, tag, "https://another.test")).status,
+    ).toBe(403);
+    const stale = await googleAt(660);
+    expect((await call({ op: "add" }, stale, tag)).status).toBe(428);
+    expect(await (await call({ op: "status" }, stale, tag)).json()).toEqual({
+      recent: false,
+      key: null,
+    });
+    const start = await call({ op: "add" }, google, tag);
+    expect(start.status).toBe(200);
+    const options = await start.json();
+    expect(options.user.name).toBe(primaryEmail);
+    expect(Buffer.from(options.user.id, "base64url").toString()).not.toBe(
+      primary,
+    );
+    expect(options.authenticatorSelection.userVerification).toBe("required");
+    const pending = state(start);
+    const setup = { op: "finish", response: await credential(page, options) };
+    const register = (session: string) =>
+      call(setup, session + "; " + pending, tag);
+    expect((await register(await googleAt(20))).status).toBe(403);
+    expect((await register(stale)).status).toBe(428);
+    expect((await register(google)).status).toBe(200);
+    expect((await register(google)).status).toBe(409);
+    expect((await call({ op: "add" }, google, tag)).status).toBe(409);
+    const info = await (await call({ op: "status" }, google, tag)).json();
+    expect(info).toEqual({
+      recent: true,
+      key: { id: expect.any(String), createdAt: expect.any(String) },
+    });
+    await db.transaction(primary, async (sql) => {
+      expect(
+        await sql`select enrollment from health.owner_passkeys`,
+      ).toHaveLength(0);
+    });
+    await db.transaction(ownerScope(origin), async (sql) => {
+      const [row] = await sql`select credential from health.owner_passkeys`;
+      expect(row.credential).not.toContain(primary);
+      expect(row.credential).not.toContain(options.user.id);
+    });
+    const login = await call({ op: "login" });
+    const challenge = await login.json();
+    expect(challenge.allowCredentials ?? []).toHaveLength(0);
+    const signIn = {
+      op: "finish",
+      response: await credential(page, challenge),
+    };
+    process.env.GOOGLE_SUB = "other";
+    expect((await call(signIn, state(login))).status).toBe(403);
+    process.env.GOOGLE_SUB = primary;
+    const result = await call(signIn, state(login));
+    expect(result.status).toBe(200);
+    expect((await call(signIn, state(login))).status).toBeGreaterThanOrEqual(
+      400,
+    );
+    const keySession =
+      auth.cookie + "=" + result.cookies.get(auth.cookie)?.value;
+    const same = await (await read(keySession)).json();
+    expect(same.viewTag).toBe(tag);
+    expect(same.member).toBeFalsy();
+    expect(same.journal[date].entry).toEqual({ mood: 3 });
+    const remove = { op: "remove", id: info.key.id };
+    expect((await call(remove, keySession, tag)).status).toBe(428);
+    expect(
+      (await call({ ...remove, id: crypto.randomUUID() }, google, tag)).status,
+    ).toBe(409);
+    expect((await call(remove, google, tag)).status).toBe(200);
+    expect((await read(keySession)).status).toBe(401);
+    expect((await register(google)).status).toBe(409);
+    expect((await (await read(google)).json()).journal[date].entry).toEqual({
+      mood: 3,
+    });
+    expect(await (await call({ op: "status" }, google, tag)).json()).toEqual({
+      recent: true,
+      key: null,
+    });
+  } finally {
+    process.env.GOOGLE_SUB = primary;
+    process.env.MEMBER_EMAILS = previous;
+    await clean();
+  }
 });

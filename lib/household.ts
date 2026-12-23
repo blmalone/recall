@@ -3,9 +3,8 @@ import { z } from "zod";
 
 export type Member = { email: string; owner: string; origin: string };
 
-// The public login page never receives the allowlist. Reordering it doesn't
-// change any account, and removing an address also invalidates its sessions.
-export function members(): Member[] {
+// Use a single canonical WebAuthn origin even on deployments with aliases.
+export function passkeyOrigin() {
   const origin = process.env.MEMBER_ORIGIN || process.env.APP_URL;
   if (
     !origin?.startsWith("https://") ||
@@ -13,7 +12,15 @@ export function members(): Member[] {
     new URL(origin).origin !== origin ||
     ![process.env.APP_URL, process.env.ALTERNATE_APP_URL].includes(origin)
   )
-    return [];
+    return undefined;
+  return origin;
+}
+
+// The public login page never receives the allowlist. Reordering it doesn't
+// change any account, and removing an address also invalidates its sessions.
+export function members(): Member[] {
+  const origin = passkeyOrigin();
+  if (!origin) return [];
   const emails = new Set(
     (process.env.MEMBER_EMAILS ?? "")
       .split(",")

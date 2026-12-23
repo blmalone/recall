@@ -144,7 +144,7 @@ export function Trends({
         <h1>Trends</h1>
         <Empty
           title="Explore your history"
-          description="Connect Oura or Hevy, or upload a HabitKit export to chart your first metric."
+          description="Connect a source in Settings to see trends."
         />
       </>
     );
@@ -269,7 +269,7 @@ export function Trends({
           {workouts &&
             (plot
               ? "Workout days show the share of observed days with a workout. "
-              : "A workout bar means logged. A dot marks an observed day with no log. ")}
+              : "Bar · Workout logged. Dot · No log on a tracked day. ")}
           {plot
             ? "Averages use recorded days only. Touch or hover for day counts."
             : "Gaps indicate missing data. Touch or hover for daily values."}
@@ -467,16 +467,15 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
       <details className="focusMore">
         <summary>How focus is compared</summary>
         <p>
-          For each selected date, we pair the next day’s selected test with that
-          morning’s Oura readings. Felt alertness uses the rating for that test.
+          We compare the next day’s test with that morning’s Oura readings and
+          your alertness at test time.
         </p>
         <p>
-          Only results using this test’s latest input method
-          {input ? " (" + input + ")" : ""} in this range count. {unknown}{" "}
-          excluded for another input and {missing} missing a reading. The median
-          is the middle value across paired checks. Practice, device and time of
-          day can affect results. These differences cannot show what caused a
-          change.
+          Only the latest input method
+          {input ? " (" + input + ")" : ""} counts. Excluded · {unknown} other
+          inputs, {missing} missing readings. The median is the middle paired
+          value. Practice, device and timing may affect results. This can’t
+          establish cause.
         </p>
       </details>
     </section>
@@ -546,13 +545,13 @@ export function Insights({ model, busy, sync, trend }: Controls) {
           title="Compare what you do with how you recover"
           description={
             !outcome && model.data.sources.oura
-              ? "No Oura outcomes to compare yet. Sync the ring in Oura, then refresh or load full history in Settings."
+              ? "No Oura readings yet. Sync your ring, then refresh."
               : !outcome
                 ? exposure
                   ? "Connect Oura to compare sleep and HRV with your existing " +
                     (exposure.group === "HabitKit" ? "habit log." : "workouts.")
-                  : "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
-                : "Add a HabitKit backup or connect Hevy to compare habits and training with your Oura readings."
+                  : "Connect Oura and add Hevy or HabitKit to compare days."
+                : "Add Hevy or HabitKit to compare with Oura."
           }
         />
       </>
@@ -722,8 +721,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
               <>
                 <h2>Not enough overlap</h2>
                 <p>
-                  Both groups need a reading. Try a longer range or a different
-                  comparison.
+                  Missing readings in one or both groups. Try a longer range.
                 </p>
               </>
             )}
@@ -783,52 +781,48 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         <Info />
         <div>
           <b>
-            {low && valid ? "Small sample. " : ""}This comparison shows
-            association, not cause.
+            {low && valid ? "Small sample. " : ""}This comparison can’t
+            establish cause.
           </b>{" "}
-          Other factors like timing, illness or travel can influence both
-          groups.
+          Timing, illness or travel may affect both groups.
           <details>
             <summary>How days are counted</summary>
             <p>
               {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}{" "}
               covers the activity dates.{" "}
               {outcome.id === "workFocus"
-                ? "Each activity date is matched to the next day’s work rating, even without a timed check."
+                ? "We use the next day’s work rating, with or without a test."
                 : focus
-                  ? "Each activity date is matched to the next day’s focus check, regardless of test time or device."
+                  ? "We use the next day’s focus test, at any time, on any device."
                   : lag
-                    ? "Each date is matched to the next Oura day, including sleep ending that morning."
+                    ? "We use the next day’s Oura readings, including sleep ending that morning."
                     : "Each date is matched to the same Oura day."}{" "}
               Today’s activities and missing readings are excluded.
             </p>
             <p>
               {split
-                ? "Hevy exercises identify lower-body or upper-body days. For example, squats count toward lower body and bench presses toward upper body. We pool all sessions on a date and skip mixed days, warm-ups and days without a recognized lift."
+                ? "Hevy lifts define upper and lower body days. We combine sessions and skip mixed days, warm-ups and days without a recognized lift."
                 : combined
-                  ? "A workout in Hevy, Oura or an explicit Workout or Exercise entry in HabitKit counts once per date. Days without a log need a recorded zero in that habit, or Oura workout coverage with steps and less than 12 hours off your finger. Other days are unknown."
+                  ? "Hevy, Oura and HabitKit (Workout or Exercise) count once per day. For days without a workout entry, we need a recorded zero or Oura coverage with steps and less than 12 hours off your finger."
                   : exposure.id === "ringWorkouts" || meditation
-                    ? "Oura logs are counted separately from Hevy. After the first recorded event, a completed day without a log counts only when Oura detected steps and reported less than 12 hours off your finger."
+                    ? "Oura only. Days without a log count after the first entry and require steps and less than 12 hours off your finger."
                     : workout
-                      ? "From your first Hevy workout through the last fully synced day, days without a logged workout are the comparison group. Other exercise may be unrecorded."
+                      ? "We count days with and without Hevy logs from your first workout through the last full sync."
                       : goal
-                        ? "We use the daily target in effect on each date. A day below target may have a smaller amount or only other habits logged. Dates without any log and skipped dates are excluded."
-                        : "Any quantity above zero counts as a positive entry, regardless of goals. Zero and days when only other habits were recorded count as no positive entry within the habit’s known dates. Skips and dates without any habit records are excluded."}{" "}
+                        ? "We use each day’s target. Logging only other habits counts as below target. Skips and days without logs are excluded."
+                        : "Any amount above zero counts. Within the habit’s dates, zero and logging only other habits count as no entry. Skips and days without logs are excluded."}{" "}
               A missing log does not prove inactivity.
             </p>
             <p>
-              Differences subtract the second average from the first before
-              rounding. The middle 50% shows how much readings vary. With three
-              or more days in each group, we also check whether leaving out a
-              single date could change the direction of the difference. Fewer
-              than five days in either group triggers a small sample flag. No
-              statistical significance test is performed.
+              Differences use unrounded averages. The middle 50% shows
+              variation. With 3+ days per group, we check whether one date could
+              reverse the result. Fewer than 5 in either group counts as a small
+              sample. No significance test.
             </p>
             <p>
-              The highlights check sleep and HRV the next morning. They require
-              at least three paired days per group and use the selected date
-              range. They compare lower with upper body or workout days with
-              days without a log.
+              Sleep and HRV highlights need 3 paired days per group. We compare
+              upper and lower body days, or days with and without a logged
+              workout.
             </p>
           </details>
         </div>

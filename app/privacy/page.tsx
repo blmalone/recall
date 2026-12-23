@@ -18,15 +18,16 @@ export default function Privacy() {
 
       <h2>What the dashboard uses</h2>
       <p>
-        Google verifies the site owner’s email and account identifier. Invited
-        people register a passkey using a private link valid for 24 hours. An
-        invitation is a secret. Only the person it was intended for should use
-        it. The server keeps an encrypted passkey identifier, public key and
-        counter. Your fingerprint, face and device passcode stay with your
-        device. A signed cookie keeps this browser signed in for up to 14 days.
-        Short-lived cookies protect the sign-in and connection steps. New
-        invited accounts use the device time zone at setup. Change it in
-        Settings.
+        Google verifies the owner’s email and account ID. The owner can add or
+        remove a passkey in Settings. Invitees create a passkey with a private,
+        single-use link valid for 24 hours. Keep it secret.
+      </p>
+      <p>
+        We encrypt passkey IDs, public keys, counters and the Google account ID
+        linked to the owner’s passkey. Your device keeps your biometric data and
+        passcode. A signed cookie keeps you signed in for up to 14 days.
+        Temporary cookies protect sign-in and connections. Invited accounts
+        start in the device’s time zone. You can change it in Settings.
       </p>
       <p>
         You can save an optional height and weight in preferences. These are

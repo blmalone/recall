@@ -122,3 +122,39 @@ test("logout expires the host-only session and pending authorizations with the r
     assert.doesNotMatch(expired, /Domain=/);
   }
 });
+
+test("only a fixed Settings destination can be carried through Google sign-in", async () => {
+  const { GET } = await import("../app/auth/[step]/route");
+  for (const next of [
+    "passkey",
+    "https://untrusted.example.org",
+    "/arbitrary",
+    "",
+  ]) {
+    const response = await GET(
+      new NextRequest(
+        "https://example.org/auth/login?next=" + encodeURIComponent(next),
+        {
+          headers: { host: "example.org" },
+        },
+      ),
+      { params: Promise.resolve({ step: "login" }) },
+    );
+    const location = response.headers.get("location");
+    assert.ok(location);
+    const destination = new URL(location);
+    assert.equal(destination.origin, "https://accounts.google.com");
+    const state = destination.searchParams.get("state");
+    assert.ok(state);
+    assert.equal(state.startsWith("passkey."), next === "passkey");
+    assert.ok(
+      response.headers
+        .get("set-cookie")
+        ?.startsWith("__Host-recall-state=" + state + ";"),
+    );
+    assert.equal(
+      destination.searchParams.get("redirect_uri"),
+      "https://example.org/auth/callback",
+    );
+  }
+});

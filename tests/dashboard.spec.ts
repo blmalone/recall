@@ -333,7 +333,9 @@ for (const width of [320, 390, 1280]) {
       await page.getByLabel("Activity or habit").selectOption("habit:h0");
       await page.getByLabel("Health outcome").selectOption("hrv");
       await expect(page.locator(".sample")).toContainText("paired days");
-      await expect(page.locator(".caveat")).toContainText("not cause");
+      await expect(page.locator(".caveat")).toContainText(
+        "can’t establish cause",
+      );
       await noOverflow(page);
       await page.getByRole("link", { name: "Settings" }).click();
       await page.getByRole("button", { name: /Time zone/ }).click();
@@ -511,7 +513,7 @@ test("a linked folder updates on open and during use, skips repeats and refuses 
   await page.getByText("Update import").click();
   await page.getByRole("button", { name: "Link backup folder" }).click();
   await expect(page.getByText(/This backup would remove/)).toBeVisible();
-  await page.getByLabel(/Import new entries when I open/).check();
+  await page.getByLabel(/Sync on open/).check();
   await page.getByRole("button", { name: "Link folder only" }).click();
   await expect(page.getByText("Auto-import on")).toBeVisible();
   expect(await db.revision(owner, "habitkit")).toBe(revision);
@@ -2169,9 +2171,7 @@ test("Hevy CSV imports on mobile are repeatable and cannot replace a connected a
   const hevy = page.locator(".sourceSettings").filter({ hasText: "Hevy" });
   await hevy.getByRole("button", { name: "Connect", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog
-    .getByRole("button", { name: "Import a CSV without an API key" })
-    .click();
+  await dialog.getByRole("button", { name: "Import CSV instead" }).click();
   for (const round of [1, 2]) {
     if (round === 2)
       await hevy.getByRole("button", { name: "Update import" }).click();
@@ -2229,13 +2229,25 @@ test("everyday settings hide setup controls and only the owner can open the sepa
       json: {
         ...view,
         member,
+        canInvite: !member,
+        secureSetup: true,
         passkey: true,
         viewTag: member ? "guest" : "owner",
       },
     });
   });
+  await page.route("**/api/passkey", (route) =>
+    route.fulfill({ json: { recent: false, key: null } }),
+  );
   await page.goto("/#settings");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  const add = page.getByRole("button", { name: /Add a passkey/ });
+  await add.click();
+  const confirm = page.getByRole("link", { name: "Confirm with Google" });
+  await expect(confirm).toHaveAttribute("href", "/auth/login?next=passkey");
+  await noOverflow(page);
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
   await expect(page.getByText(/invitation|setup link|send email/i)).toHaveCount(
     0,
   );
@@ -2253,4 +2265,41 @@ test("everyday settings hide setup controls and only the owner can open the sepa
   ).toBeVisible();
   await expect(create).toHaveCount(0);
   await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await page.goto("/#settings");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(add).toHaveCount(0);
+});
+
+test("mobile invitations keep the private link out of the address bar and open privacy separately", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/dashboard", (route) =>
+    route.fulfill({ status: 401, json: { passkey: true, error: "Sign in." } }),
+  );
+  await page.goto("/#join=" + "x".repeat(43));
+  const form = page.locator("form.enrolling");
+  await expect(
+    form.getByRole("button", { name: "Create my passkey" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(origin + "/");
+  await expect(form.getByRole("textbox")).toHaveCount(1);
+  await expect(form).toContainText("admin can access saved data");
+  await noOverflow(page);
+  await form.getByLabel("Email address").fill("invitee@example.org");
+  const privacy = page.waitForEvent("popup");
+  await form.getByRole("link", { name: "Details" }).click();
+  const policy = await privacy;
+  await expect(policy).toHaveURL(origin + "/privacy");
+  await policy.close();
+  await expect(form.getByLabel("Email address")).toHaveValue(
+    "invitee@example.org",
+  );
+  await form.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue with a passkey" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Continue with Google" }),
+  ).toBeVisible();
 });
