@@ -35,11 +35,17 @@ export default function Privacy() {
         saved so the dashboard can request fresh readings.
       </p>
       <p>
+        For live updates, Oura and Hevy can notify this dashboard about changes.
+        A verified notification updates the time of the last change. Baseline
+        discards the notification body and retrieves data through the connected
+        account. An open dashboard also checks for changes while visible.
+      </p>
+      <p>
         HabitKit files are read on the device. Only habit names, identifiers,
         dates, tracking flags, units, goals and amounts are imported. Notes and
         reminders stay on the device. A linked backup folder is optional. The
         browser saves a read-only reference for that device. If enabled, checks
-        run when the dashboard opens.
+        run when the dashboard opens and while it remains visible.
       </p>
       <p>
         Hevy supplies workout titles and identifiers, session times, exercises,

@@ -13,7 +13,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { dayAt, prettyDate } from "../lib/calendar";
+import { dayAt, prettyDate, shift } from "../lib/calendar";
 import {
   Problem,
   type Dashboard,
@@ -35,6 +35,7 @@ import {
   type FolderLink,
 } from "./folder";
 import { habitChanges } from "../lib/habitkit";
+import { LiveChecks } from "./live";
 
 const pages = [
   ["overview", "Overview", LayoutGrid],
@@ -114,7 +115,6 @@ export default function Home() {
   const [backupCheck, setBackupCheck] = useState<BackupCheck>();
   const checkedOnOpen = useRef(false);
   const loadedOura = useRef<string | undefined>(undefined);
-  const lastAttempt = useRef(0);
   const latestRead = useRef(0);
   const [selected, setSelected] = useState<{ id: string; date: string }>();
   const [now, setNow] = useState(() => Date.now());
@@ -293,7 +293,13 @@ export default function Home() {
     }
   };
   const sync = useCallback(
-    async (source?: Provider, full = false, from?: string, opening = false) => {
+    async (
+      source?: Provider,
+      full = false,
+      from?: string,
+      opening = false,
+      recent = false,
+    ) => {
       if (!data || pending.current) return;
       const actions: Provider[] = source
         ? [source]
@@ -339,17 +345,31 @@ export default function Home() {
           } else if (p === "oura") {
             const current = data.sources.oura;
             if (!current?.connected) continue;
-            lastAttempt.current = Date.now();
             const view = await api<OuraView>({
               op: p,
               full: full || !!current.full,
               from: from ?? current.from,
+              recent,
             });
             if (view.revision !== current.revision) {
               reload = true;
               continue;
             }
-            setOura(view);
+            setOura((previous) => {
+              if (!recent || previous?.revision !== view.revision) return view;
+              const prior = Object.fromEntries(
+                Object.entries(previous.ring).filter(
+                  ([date]) => date < view.from,
+                ),
+              );
+              return {
+                ...view,
+                from: previous.from,
+                full: previous.full,
+                pulseFrom: view.from,
+                ring: { ...prior, ...view.ring },
+              };
+            });
           } else if (p === "hevy") {
             await api({ op: p });
             reload = true;
@@ -392,13 +412,7 @@ export default function Home() {
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
     const connection = data.sources.oura;
-    const stale =
-      now - lastAttempt.current > 15 * 60000 &&
-      document.visibilityState === "visible";
-    if (
-      connection?.connected &&
-      (loadedOura.current !== connection.revision || stale)
-    ) {
+    if (connection?.connected && loadedOura.current !== connection.revision) {
       loadedOura.current = connection.revision;
       void sync("oura", afterAuth.current, undefined, true);
       afterAuth.current = false;
@@ -412,11 +426,17 @@ export default function Home() {
   // Heart-rate samples can take longer than the rest of the daily data.
   // Load them in parallel with use of the dashboard and ignore obsolete reads.
   useEffect(() => {
-    if (oura?.pulse !== "loading") return;
-    const from = Object.keys(oura.ring).sort()[0] ?? oura.from;
+    if (oura?.pulse !== "loading" || !zone) return;
+    // Keep years of high-frequency data out of a single server request.
+    // Newest days appear first, with no overlapping local calendar days.
+    const to = oura.pulseTo ?? dayAt(oura.synced, zone);
+    const first =
+      oura.pulseFrom ?? Object.keys(oura.ring).sort()[0] ?? oura.from;
+    const from = [first, shift(to, -111)].sort()[1];
+    const more = from > first;
     const controller = new AbortController();
     void api<Pick<OuraView, "ring">>(
-      { op: "pulse", revision: oura.revision, from },
+      { op: "pulse", revision: oura.revision, from, to },
       controller.signal,
     )
       .then(({ ring }) => {
@@ -426,7 +446,9 @@ export default function Home() {
               ? {
                   ...current,
                   ring: mergeRing(current.ring, ring),
-                  pulse: "ready",
+                  pulse: more ? "loading" : "ready",
+                  pulseTo: more ? shift(from, -1) : undefined,
+                  pulseFrom: first,
                 }
               : current,
           );
@@ -440,7 +462,7 @@ export default function Home() {
         );
       });
     return () => controller.abort();
-  }, [oura, read]);
+  }, [oura, read, zone]);
   if (unauthorized) return <Login />;
   if (!model || !data)
     return (
@@ -476,6 +498,15 @@ export default function Home() {
     .at(-1);
   return (
     <>
+      <LiveChecks
+        data={data}
+        paused={!!(busy || panel)}
+        read={read}
+        folder={!!folder?.onOpen}
+        refresh={(provider) =>
+          sync(provider, false, undefined, true, provider === "oura")
+        }
+      />
       <header className="top">
         <div className="shell">
           <Brand />
@@ -546,6 +577,7 @@ export default function Home() {
         ) : (
           <Settings
             {...controls}
+            reload={read}
             folder={folder}
             backupCheck={backupCheck}
             unlink={unlink}

@@ -44,10 +44,19 @@ const action = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("oura"),
     full: z.boolean().optional(),
+    recent: z.boolean().optional(),
     from: day.optional(),
   }),
-  z.object({ op: z.literal("pulse"), revision: z.uuid(), from: day }),
+  z.object({
+    op: z.literal("pulse"),
+    revision: z.uuid(),
+    from: day,
+    to: day.optional(),
+  }),
   z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
+  z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
+  z.object({ op: z.literal("activity") }),
+  z.object({ op: z.literal("changes") }),
   z.object({
     op: z.literal("habitkit"),
     habits: habitSchema,
@@ -138,11 +147,19 @@ export async function POST(req: NextRequest) {
       case "workout":
         return json({ exercises: await db.details(owner, a.id) });
       case "oura":
-        return json(await db.syncOura(owner, !!a.full, new Date(), a.from));
+        return json(
+          await db.syncOura(owner, !!a.full, new Date(), a.from, !!a.recent),
+        );
       case "pulse":
-        return json(await db.syncPulse(owner, a.revision, a.from));
+        return json(await db.syncPulse(owner, a.revision, a.from, a.to));
       case "hevy":
         return json({ workouts: await db.syncHevy(owner, a.apiKey) });
+      case "delivery":
+        return json(await db.enableDelivery(owner, a.provider, origin));
+      case "activity":
+        return json(await db.activity(owner));
+      case "changes":
+        return json({ changed: await db.updateHevy(owner) });
       case "habitkit":
         await db.saveHabits(owner, a.habits, a.replace, a.revision);
         break;

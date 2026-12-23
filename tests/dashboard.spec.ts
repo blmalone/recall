@@ -562,3 +562,95 @@ test("Hevy refresh applies workout corrections and preserves a good import when 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Hevy update events add, correct and delete workouts without duplicate history or exposing provider notes", async () => {
+  await populate();
+  const previous = globalThis.fetch;
+  const expected = sample().workouts.length;
+  let reps = 8,
+    remove = false;
+  globalThis.fetch = async () =>
+    Response.json({
+      page: 1,
+      page_count: 1,
+      events: remove
+        ? [{ type: "deleted", id: "new" }]
+        : [
+            {
+              type: "updated",
+              workout: {
+                id: "new",
+                title: "Fixture",
+                start_time: "2026-03-03T18:00:00Z",
+                end_time: "2026-03-03T19:00:00Z",
+                exercises: [
+                  {
+                    title: "Pull",
+                    notes: "private",
+                    sets: [{ type: "normal", reps }],
+                  },
+                ],
+              },
+            },
+          ],
+    });
+  try {
+    expect(await db.updateHevy(owner)).toBeTruthy();
+    expect(
+      (await db.dashboard(owner, "demo@example.org")).workouts,
+    ).toHaveLength(expected + 1);
+    expect(await db.updateHevy(owner)).toBeFalsy();
+    reps = 14;
+    expect(await db.updateHevy(owner)).toBeTruthy();
+    const detail = await db.details(owner, "new");
+    expect(detail[0].sets[0].reps).toBe(14);
+    expect(JSON.stringify(detail)).not.toContain("private");
+    remove = true;
+    expect(await db.updateHevy(owner)).toBeTruthy();
+    expect(
+      (await db.dashboard(owner, "demo@example.org")).workouts,
+    ).toHaveLength(expected);
+    await expect(db.details(owner, "new")).rejects.toThrow();
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("extended Oura pulse history is requested in consecutive batches, newest first", async ({
+  page,
+}) => {
+  await populate();
+  const revision = await db.revision(owner, "oura");
+  const today = dayAt(new Date(), "America/New_York");
+  const earliest = shift(today, -237);
+  const reads: [string, string][] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST") return route.continue();
+    const { op, from, to } = req.postDataJSON();
+    if (op === "oura")
+      return route.fulfill({
+        json: {
+          revision,
+          ring: { [earliest]: { steps: 500 } },
+          from: "2013-01-01",
+          full: true,
+          stressAvailable: true,
+          synced: new Date().toISOString(),
+          pulse: "loading",
+        },
+      });
+    if (op !== "pulse") return route.continue();
+    reads.push([from, to]);
+    return route.fulfill({ json: { ring: { [from]: { dailyHeart: 60 } } } });
+  });
+  await page.goto("/#settings");
+  await expect.poll(() => reads.length).toBe(3);
+  expect(reads).toEqual([
+    [shift(today, -111), today],
+    [shift(today, -223), shift(today, -112)],
+    [earliest, shift(today, -224)],
+  ]);
+  await expect(page.getByText(/Loading heart rate/)).toHaveCount(0);
+  await expect(page.getByText(/couldn’t load/)).toHaveCount(0);
+});

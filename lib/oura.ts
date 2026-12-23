@@ -298,7 +298,7 @@ export async function heartRates(
     cursor = shift(cursor, 29)
   ) {
     const through = shift(cursor, 29);
-    chunks.push({ start: cursor, end: through < endUTC ? through : endUTC });
+    chunks.push({ start: cursor, end: [through, endUTC].sort()[0] });
   }
   async function run() {
     while (chunks.length) {

@@ -106,3 +106,69 @@ export async function workouts(apiKey: string) {
     (a, b) => Date.parse(b.start) - Date.parse(a.start),
   );
 }
+
+// Newest first, including edits and deletions. Keep only the latest change to
+// each workout even if it moved across pages while the request was running.
+const events = z.object({
+  page: z.number().int().positive(),
+  page_count: z.number().int().nonnegative(),
+  events: z.array(
+    z.discriminatedUnion("type", [
+      z.object({ type: z.literal("updated"), workout }),
+      z.object({ type: z.literal("deleted"), id: z.string().min(1) }),
+    ]),
+  ),
+});
+export async function workoutChanges(key: string, since: Date) {
+  const items = new Map<string, WorkoutDetail | null>();
+  let count: number | undefined;
+  const stop = AbortSignal.timeout(30000);
+  for (let i = 1; i <= (count ?? 1); i++) {
+    const query = new URLSearchParams({
+      since: since.toISOString().slice(0, 19) + "Z",
+      page: String(i),
+      pageSize: "10",
+    });
+    const parsed = events.safeParse(
+      await provider(
+        "Hevy",
+        "https://api.hevyapp.com/v1/workouts/events?" + query,
+        { headers: { "api-key": key } },
+        stop,
+      ),
+    );
+    if (
+      !parsed.success ||
+      parsed.data.page !== i ||
+      (count != null && parsed.data.page_count !== count) ||
+      (!parsed.data.events.length && parsed.data.page_count > 1)
+    )
+      throw new Problem(
+        "Hevy’s changes couldn’t be read. Refresh to retry.",
+        502,
+      );
+    count = parsed.data.page_count;
+    for (const event of parsed.data.events) {
+      const id = event.type === "updated" ? event.workout.id : event.id;
+      if (!items.has(id))
+        items.set(
+          id,
+          event.type === "updated" ? summarise(event.workout) : null,
+        );
+    }
+  }
+  return items;
+}
+
+export async function fetchWorkout(key: string, id: string) {
+  const parsed = workout.safeParse(
+    await provider(
+      "Hevy",
+      "https://api.hevyapp.com/v1/workouts/" + encodeURIComponent(id),
+      { headers: { "api-key": key } },
+    ),
+  );
+  if (!parsed.success || parsed.data.id !== id)
+    throw new Problem("The requested Hevy session is not available.", 502);
+  return summarise(parsed.data);
+}

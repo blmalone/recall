@@ -2344,3 +2344,37 @@ dialog::backdrop {
   display: flex;
   margin: 10px auto;
 }
+.updatesLine {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 6px 0 0 60px;
+  font-size: 12px;
+}
+.updatesLine span,
+.updatesLine button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  min-height: 30px;
+  font-size: 12px;
+}
+.updatesLine svg,
+.updatesLine button svg {
+  width: 14px;
+  height: 14px;
+}
+.liveIssue {
+  padding: 8px;
+  color: var(--sub);
+  font-size: 12px;
+  text-align: center;
+  background: var(--panel);
+}
+@media (max-width: 700px) {
+  .updatesLine {
+    margin-left: 0;
+  }
+}

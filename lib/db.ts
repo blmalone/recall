@@ -1,7 +1,12 @@
+import {
+  deliveryOwner,
+  registerOura,
+  hevyAuthorization,
+} from "./notifications";
 import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
 import { habitChanges } from "./habitkit";
-import { workouts } from "./hevy";
+import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { history, heartRates, renew, type Grant } from "./oura";
 import { keyReady, seal, unseal } from "./vault";
 import {
@@ -12,6 +17,7 @@ import {
   type Habit,
   type OuraView,
   type WorkoutDetail,
+  type Workout,
 } from "./types";
 
 let pool: ReturnType<typeof postgres> | undefined;
@@ -68,18 +74,21 @@ export async function dashboard(
       settings: await preferences(sql),
       sources: {},
       secureSetup: keyReady(),
+      delivery: deliveryOwner() === owner,
       ring: {},
       habits: [],
       workouts: [],
     };
     const rows =
-      await sql`select provider,revision,synced_at,vault is not null as connected,snapshot from health.sources`;
+      await sql`select provider,revision,synced_at,notified_at,subscribed_until,vault is not null as connected,snapshot from health.sources`;
     for (const row of rows) {
       const name: Provider = row.provider;
       result.sources[name] = {
         revision: row.revision,
         synced: row.synced_at?.toISOString() ?? null,
         connected: row.connected || name === "habitkit",
+        notified: row.notified_at?.toISOString(),
+        subscribedUntil: row.subscribed_until?.toISOString(),
       };
       if (name === "habitkit") result.habits = row.snapshot;
       if (name === "hevy") result.workouts = row.snapshot;
@@ -216,12 +225,15 @@ export async function syncOura(
   full: boolean,
   now = new Date(),
   start?: string,
+  recent = false,
 ): Promise<OuraView> {
   const source = await ouraAccess(owner);
   const today = dayAt(now, source.zone);
-  const from = full
-    ? "2013-01-01"
-    : [start, shift(today, -90)].filter((d): d is string => !!d).sort()[0];
+  const from = recent
+    ? shift(today, -6)
+    : full
+      ? "2013-01-01"
+      : [start, shift(today, -90)].filter((d): d is string => !!d).sort()[0];
   const readings = await history(source.access, from, today, source.scopes);
   if ((await revision(owner, "oura")) !== source.rev)
     throw new Problem("Oura changed while syncing. Please refresh.", 409);
@@ -231,18 +243,25 @@ export async function syncOura(
     revision: source.rev,
     synced: now.toISOString(),
     from,
-    full,
+    full: full && !recent,
   };
 }
-export async function syncPulse(owner: string, rev: string, start: string) {
+export async function syncPulse(
+  owner: string,
+  rev: string,
+  start: string,
+  end?: string,
+) {
   const source = await ouraAccess(owner);
   if (source.rev !== rev)
     throw new Problem("Oura changed. Please refresh.", 409);
   if (!source.scopes?.includes("heartrate"))
     throw new Problem("Heart rate access is required.", 403);
   const today = dayAt(new Date(), source.zone);
-  if (start > today) throw new Problem("Choose a past date.");
-  const ring = await heartRates(source.access, start, today, source.zone);
+  const to = end ?? today;
+  if (start > to || to > today || start < shift(to, -111))
+    throw new Problem("Choose up to 112 days ending no later than today.");
+  const ring = await heartRates(source.access, start, to, source.zone);
   if ((await revision(owner, "oura")) !== rev)
     throw new Problem("Oura changed. Please refresh.", 409);
   return { ring };
@@ -289,4 +308,144 @@ export function remove(owner: string, name: Provider) {
   return transaction(owner, async (sql) => {
     await sql`delete from health.sources where provider=${name}`;
   });
+}
+
+// Sync only changes while the dashboard is in use. The full replacement path
+// remains available for manual refresh and initial import.
+export async function updateHevy(owner: string, trigger?: string) {
+  const [source] = await transaction(
+    owner,
+    async (sql) =>
+      sql`select revision,vault,synced_at from health.sources where provider='hevy'`,
+  );
+  if (!source?.vault || !source.synced_at)
+    throw new Problem("Connect Hevy first.");
+  const key = unseal<string>(owner, "hevy", source.vault);
+  const checked = new Date();
+  const changes = await workoutChanges(
+    key,
+    new Date(+source.synced_at - 60000),
+  );
+  if (trigger && !changes.has(trigger))
+    changes.set(trigger, await fetchWorkout(key, trigger));
+  return transaction(owner, async (sql) => {
+    const [row] =
+      await sql`select revision,snapshot,synced_at from health.sources where provider='hevy' for update`;
+    if (!row || row.revision !== source.revision || +row.synced_at > +checked)
+      return false;
+    const summaries = new Map(
+      (row.snapshot as Workout[]).map((w) => [w.id, w]),
+    );
+    let changed = false;
+    for (const [id, item] of changes) {
+      if (!item) {
+        if (summaries.delete(id)) {
+          await sql`delete from health.sessions where id=${id}`;
+          changed = true;
+        }
+      } else {
+        const { detail, ...summary } = item;
+        const diff =
+          await sql`insert into health.sessions(id,exercises) values(${id},${JSON.stringify(detail)}::text::jsonb)
+          on conflict(owner,id) do update set exercises=excluded.exercises where health.sessions.exercises is distinct from excluded.exercises returning id`;
+        if (diff.length || !summaries.has(id)) changed = true;
+        else {
+          const previous = summaries.get(id);
+          if (
+            !previous ||
+            Object.entries(summary).some(
+              ([key, v]) => previous[key as keyof Workout] !== v,
+            )
+          )
+            changed = true;
+        }
+        summaries.set(id, summary);
+      }
+    }
+    if (changed)
+      await snapshot(
+        sql,
+        "hevy",
+        source.revision,
+        [...summaries.values()].sort(
+          (a, b) => Date.parse(b.start) - Date.parse(a.start),
+        ),
+        source.vault,
+        checked,
+      );
+    else
+      await sql`update health.sources set synced_at=${checked} where provider='hevy'`;
+    return changed;
+  });
+}
+
+export async function deliverySource(owner: string, provider: "oura" | "hevy") {
+  const [row] = await transaction(
+    owner,
+    async (sql) =>
+      sql`select vault,revision from health.sources where provider=${provider} and vault is not null`,
+  );
+  if (!row) return;
+  return { vault: row.vault as string, revision: row.revision as string };
+}
+export async function notifySource(
+  owner: string,
+  provider: "oura" | "hevy",
+  rev: string,
+) {
+  return transaction(
+    owner,
+    async (sql) =>
+      (
+        await sql`update health.sources set notified_at=clock_timestamp()
+    where provider=${provider} and revision=${rev}
+    returning provider`
+      ).length > 0,
+  );
+}
+export async function enableDelivery(
+  owner: string,
+  provider: "oura" | "hevy",
+  origin: string,
+) {
+  if (
+    owner !== deliveryOwner() ||
+    origin !== process.env.APP_URL ||
+    !origin.startsWith("https://")
+  )
+    throw new Problem(
+      "Configure the delivery owner and production origin first.",
+    );
+  const source = await deliverySource(owner, provider);
+  if (!source) throw new Problem("Connect the source first.");
+  if (provider === "hevy")
+    return {
+      url: origin + "/api/hooks/hevy",
+      authorization: hevyAuthorization(owner, source.vault),
+    };
+  const result = await registerOura(
+    owner,
+    unseal<Grant>(owner, "oura", source.vault),
+    origin,
+  );
+  await transaction(owner, async (sql) =>
+    verifyWrite(
+      await sql`update health.sources set subscribed_until=${result.until}
+    where provider='oura' and revision=${source.revision} returning provider`,
+    ),
+  );
+  return { count: result.count, missing: result.missed.length };
+}
+export async function activity(owner: string) {
+  const rows = await transaction(
+    owner,
+    async (sql) =>
+      sql`select provider,revision,notified_at from health.sources`,
+  );
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.provider,
+      { revision: row.revision, notified: row.notified_at?.toISOString() },
+    ]),
+  );
 }

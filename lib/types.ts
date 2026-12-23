@@ -13,8 +13,10 @@ export type Coverage = {
   loaded?: string[];
   unavailable?: string[];
   pulse?: "loading" | "ready" | "failed";
+  pulseTo?: string;
 };
 export type OuraView = {
+  pulseFrom?: string;
   revision: string;
   ring: Ring;
   synced: string;
@@ -57,6 +59,8 @@ export type SourceStatus = {
   revision: string;
   synced: string | null;
   connected: boolean;
+  notified?: string;
+  subscribedUntil?: string;
   from?: string;
   full?: boolean;
   stressAvailable?: boolean;
@@ -65,6 +69,7 @@ export type Dashboard = {
   email: string;
   settings: Settings;
   secureSetup: boolean;
+  delivery?: boolean;
   sources: Partial<Record<Provider, SourceStatus>>;
   ring: Ring;
   workouts: Workout[];

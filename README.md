@@ -18,7 +18,7 @@ Sign in first. On a new dashboard, select any source. You can add the others lat
 1. Create a personal application in the [Oura Developer Portal](https://developer.ouraring.com/applications). Use your dashboard URL for Website. Review and customize the public pages at `/privacy` and `/terms` before using those URLs for registration. Set the exact redirect shown in Settings, for example `https://example.org/api/oura/callback`. Select **Daily** and **Stress**. For the expanded view enable **Heartrate**, **Workout**, **Session**, **SpO2** and **Heart Health** too. Leave email, personal profile, device information and tags off. Review the [Oura agreement](https://cloud.ouraring.com/legal/api-agreement) before accepting it.
 2. In Settings, choose **Oura Ring → Connect**. Enter the client ID and secret in the private form. Leave the extra measurements checked only when the five additional permissions are enabled. Never include credentials in a URL, public issue or commit.
 3. Continue to Oura and grant **Daily** and any optional read permissions you want. Reconnect can use your existing encrypted app details. After authorization the dashboard retrieves historical summaries and the longest main sleep on each Oura day. Baseline never requests email, profile, ring configuration or personal tags.
-4. Open Oura on your phone to sync the ring before refreshing the dashboard. For a fast start, new views normally request the preceding 90 days and today. Choosing an earlier date retrieves readings back to that date. **All** or **Load full history** requests all available dates. An open, visible tab checks for updates after 15 minutes. The active page holds the readings for charts and comparisons. Only the encrypted connection is saved by default. Removing the source disconnects it. Access can also be revoked at Oura.
+4. Open Oura on your phone to sync the ring before refreshing the dashboard. For a fast start, new views normally request the preceding 90 days and today. Choosing an earlier date retrieves readings back to that date. **All** or **Load full history** requests all available dates. A visible dashboard checks for new notifications every 15 seconds and reloads the last week after an Oura update or about every three minutes. The ring must sync to Oura first. Heart rate history loads in small batches, newest days first. The active page holds the readings for charts and comparisons. Only the encrypted connection is saved by default. Removing the source disconnects it. Access can also be revoked at Oura.
 
 The server uses [Oura API v2](https://api.ouraring.com/v2/docs) with the [authorization code flow](https://cloud.ouraring.com/docs/authentication), a random state and PKCE. Refresh tokens are rotated under a database lock. The API client can read daily sleep, readiness, activity, stress, resilience, blood oxygen, cardiovascular age, VO₂ max, sleep periods, workouts, sessions and heart rate. Extra collections require the matching permissions. Settings shows the dates available for each measurement. If an optional collection fails, the dashboard names the gap and keeps the other measurements usable. Oura supplies the date and scores. Sleep duration excludes naps. HRV is average overnight heart rate variability. Resting heart rate uses the lowest overnight reading, which can differ from the app’s five-minute minimum. Stress and restored time measure the high stress and high recovery zones. Active time includes medium and high activity. Some measurements depend on hardware, membership or wear time.
 
@@ -30,7 +30,7 @@ Oura workouts and meditation sessions remain separate from Hevy. Each is counted
 
 You can choose the latest [daily backup](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery) in **iCloud Drive → HabitKit**. For changes since that backup, choose **Settings → Backup & Restore → Export a copy** in HabitKit and save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
 
-On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline on this device**. The automatic check runs once on page load when Chrome still grants read access. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
+On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
 
 The browser stores a read-only folder handle in IndexedDB on that device. No iCloud password, server access to your folder or background job is involved. Unlink in Settings on that device or clear site storage. Other browsers can use file upload.
 
@@ -38,9 +38,17 @@ Each import replaces a snapshot. It never appends another copy. If a file remove
 
 ### Hevy
 
-Generate a [personal API key](https://developers.hevy.com/api-key) in Hevy Pro. Connect in Settings. Hevy personal keys can modify data. Baseline uses only the read endpoint `GET /v1/workouts` and follows every page. Refresh replaces the snapshot after all pages succeed, so past edits or deletions are reflected. Workout descriptions, private notes and images are ignored. Open a session in Overview to see exercises, individual set types, weights and reps.
+Generate a [personal API key](https://developers.hevy.com/api-key) in Hevy Pro. Connect in Settings. Hevy personal keys can modify data. Baseline uses only GET requests. It follows every page of `/v1/workouts` and checks `/v1/workouts/events` about once a minute while open. A notification can also request a specific saved workout by ID. Refresh replaces the snapshot after all pages succeed, so past edits or deletions are reflected. Workout descriptions, private notes and images are ignored. Open a session in Overview to see exercises, individual set types, weights and reps.
 
 Workouts use the local start date in your chosen zone. Volume sums positive recorded weight × reps, including warm-ups. Body weight and assistance estimates are excluded. Values are stored in kilograms and can be displayed in pounds.
+
+### Automatic updates
+
+With a single owner configured, open Settings and select **Enable Oura notifications**. Baseline verifies the callback and requests changes to enabled collections. An open dashboard renews subscriptions near expiry. Notifications only record the delivery time. No Oura readings are included in the saved notification.
+
+For Hevy, choose **Workout notifications**, then copy the URL and authorization header into the webhook form in [Hevy Developers](https://developers.hevy.com/api-key). A webhook is a message from Hevy when a workout is saved. Baseline verifies the header, acknowledges the message and reads the workout directly from Hevy, even while the dashboard is closed. If you replace a key, update that header too. Clear the webhook in Hevy when disconnecting.
+
+The automatic checks pause in hidden tabs, when offline or while a form is open. They resume when the dashboard is active. A manual Refresh still checks each connected source. Delivery depends on each provider and phone sync. This is not a live sensor stream.
 
 ## How comparisons work
 
@@ -62,13 +70,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/001_recall.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/002_tutor.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/003_health.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/004_profile.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/005_updates.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 and 004. The old learning tables are not used by the dashboard.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003, 004 and 005. The old learning tables are not used by the dashboard.
 
 ### Verification
 
@@ -105,6 +114,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | ALLOWED_EMAIL | Single verified Google account |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth credentials |
 | GOOGLE_SUB | Optional Google subject restriction |
+| HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires the primary HTTPS origin. |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 

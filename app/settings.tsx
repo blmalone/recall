@@ -36,6 +36,7 @@ import {
   readFile,
 } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
+import { Delivery } from "./live";
 
 const desc = {
   oura: "Sleep, recovery, heart health, activity and stress",
@@ -93,6 +94,7 @@ export function GettingStarted({
   );
 }
 type Props = Controls & {
+  reload: () => Promise<void>;
   folder?: FolderLink;
   backupCheck?: BackupCheck;
   unlink: () => void;
@@ -145,6 +147,7 @@ export function Settings({
   model,
   open,
   trend,
+  reload,
   busy,
   sync,
   folder,
@@ -286,7 +289,11 @@ export function Settings({
                   )}
                   {status.pulse === "loading" && (
                     <small className="sourceNote" role="status">
-                      Loading heart rate samples…
+                      {status.pulseTo
+                        ? "Loading heart rate history through " +
+                          prettyDate(status.pulseTo, "long") +
+                          "…"
+                        : "Loading heart rate samples…"}
                     </small>
                   )}
                   <RingCoverage model={model} trend={trend} />
@@ -301,6 +308,9 @@ export function Settings({
                     </button>
                   )}
                 </>
+              )}
+              {model.data.delivery && status?.connected && p !== "habitkit" && (
+                <Delivery provider={p} status={status} reload={reload} />
               )}
               {linked && (
                 <button
@@ -319,7 +329,7 @@ export function Settings({
       <p className="hint">
         Sync your ring in Oura before refreshing.{" "}
         {folder
-          ? "For HabitKit changes since the daily backup, choose Settings → Backup & Restore → Back up now on your iPhone. Refresh here once iCloud has synced."
+          ? "For a same-day HabitKit update, choose Settings → Backup & Restore → Back up now on your iPhone. This browser checks the linked folder while the dashboard is open."
           : "For HabitKit, use a fresh export or link its iCloud Drive folder in desktop Chrome."}
       </p>
       <h2>Preferences</h2>
