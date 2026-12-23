@@ -1,0 +1,597 @@
+import { useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Link2Off,
+  LoaderCircle,
+  LockKeyhole,
+  LogOut,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { dayAt, prettyDate } from "../lib/calendar";
+import type { Habit, Provider } from "../lib/types";
+import { habitChanges } from "../lib/habitkit";
+import {
+  ago,
+  message,
+  names,
+  providers,
+  type Controls,
+  type Panel,
+} from "./client";
+import { type BackupFolder, newest, readFile } from "./folder";
+import { Modal, Orbit, Picker, SourceMark } from "./shared";
+
+const desc = {
+  oura: "Sleep, readiness, activity, stress and overnight vitals",
+  hevy: "Training history, exercises, sets, reps and weight",
+  habitkit: "Daily habits and quantities from your iPhone backup",
+};
+function intro(source: Provider) {
+  return source === "habitkit" ? "Import JSON" : "Connect";
+}
+export function GettingStarted({
+  model,
+  open,
+}: Pick<Controls, "open" | "model">) {
+  return (
+    <div className="start">
+      <section className="welcome panel">
+        <Orbit />
+        <div>
+          <div className="eyebrow">
+            <span className="dot" />
+            Personal dashboard
+          </div>
+          <h1>Your baseline starts here.</h1>
+          <p>
+            Bring sleep, habits and training together. See how today compares
+            with your last 30 days.
+          </p>
+        </div>
+      </section>
+      <section className="sources panel">
+        <h2>Data sources</h2>
+        {providers.map((p) => (
+          <button
+            key={p}
+            className="source intro"
+            type="button"
+            onClick={() => open(p)}
+          >
+            <SourceMark source={p} />
+            <span className="sourceTitle">
+              {names[p]}
+              <small>{desc[p]}</small>
+            </span>
+            <span className="actionLabel">
+              {model.data.sources[p] ? "Manage" : intro(p)} <ChevronRight />
+            </span>
+          </button>
+        ))}
+      </section>
+      <p className="security">
+        <LockKeyhole />
+        Only your Google account can open this dashboard.
+      </p>
+    </div>
+  );
+}
+type Props = Controls & { folder?: BackupFolder; unlink: () => void };
+export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
+  const { sources, habits, workouts, ring, settings, email } = model.data;
+  const lastHabit = habits
+    .flatMap((h) => Object.keys(h.values))
+    .sort()
+    .at(-1);
+  const counts = {
+    oura: Object.keys(ring).length.toLocaleString() + " days",
+    habitkit: habits.length + " habits",
+    hevy: workouts.length.toLocaleString() + " workouts",
+  };
+  return (
+    <div className="settings">
+      <h1>Settings</h1>
+      <h2>Data sources</h2>
+      <section className="panel sources">
+        {providers.map((p) => {
+          const status = sources[p];
+          const linked = p === "habitkit" && !!folder;
+          const last =
+            p === "habitkit"
+              ? lastHabit
+              : p === "oura"
+                ? Object.keys(ring).sort().at(-1)
+                : workouts[0]
+                  ? dayAt(workouts[0].start, settings.zone)
+                  : undefined;
+          return (
+            <div className="sourceSettings" key={p}>
+              <div className="source">
+                <SourceMark source={p} />
+                <div className="sourceTitle">
+                  {names[p]}
+                  {status?.connected && (
+                    <span className="connected">
+                      <Check />
+                      {p === "habitkit"
+                        ? linked
+                          ? "Folder linked"
+                          : "Imported"
+                        : "Connected"}
+                    </span>
+                  )}
+                  <small>
+                    {status
+                      ? counts[p] +
+                        (last ? " · Latest " + prettyDate(last, "long") : "")
+                      : desc[p]}
+                  </small>
+                  {status && (
+                    <small
+                      title={
+                        status.synced
+                          ? new Date(status.synced).toLocaleString()
+                          : ""
+                      }
+                    >
+                      {status.synced
+                        ? "Updated " + ago(status.synced)
+                        : "Awaiting first refresh"}
+                    </small>
+                  )}
+                </div>
+                <div className="sourceActions">
+                  {!!status && (p !== "habitkit" || linked) && (
+                    <button
+                      className="button subtle"
+                      disabled={!!busy}
+                      type="button"
+                      onClick={() => sync(p)}
+                    >
+                      <RefreshCw className={busy === p ? "spin" : ""} />
+                      Refresh
+                    </button>
+                  )}
+                  <button
+                    disabled={!!busy}
+                    type="button"
+                    className={"button " + (status ? "subtle" : "")}
+                    onClick={() => open(p)}
+                  >
+                    {!status
+                      ? intro(p)
+                      : p === "habitkit"
+                        ? "Update import"
+                        : "Reconnect"}
+                  </button>
+                  {status && (
+                    <button
+                      disabled={!!busy}
+                      className="icon danger"
+                      type="button"
+                      aria-label={"Remove " + names[p]}
+                      onClick={() => open({ remove: p })}
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {p === "oura" && status && (
+                <button
+                  className="link secondary"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => sync(p, true)}
+                >
+                  Reimport full history <RefreshCw />
+                </button>
+              )}
+              {linked && (
+                <button
+                  className="link secondary"
+                  type="button"
+                  disabled={!!busy}
+                  onClick={unlink}
+                >
+                  Unlink local folder <Link2Off />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </section>
+      <p className="hint">
+        Refresh checks connected sources on demand. Sync your ring in Oura
+        first. For HabitKit, use a fresh export or link its iCloud Drive folder
+        in desktop Chrome.
+      </p>
+      <h2>Preferences</h2>
+      <button
+        type="button"
+        className="panel prefs row"
+        onClick={() => open("settings")}
+      >
+        <span>
+          Time zone &amp; weights
+          <small>
+            {settings.zone.replaceAll("_", " ")} · {settings.weight}
+          </small>
+        </span>
+        <Pencil />
+      </button>
+      <h2>Account</h2>
+      <section className="panel prefs row">
+        <span>
+          {email}
+          <small>Private Google account</small>
+        </span>
+        <form method="post" action="/auth/logout">
+          <button className="button subtle" type="submit">
+            <LogOut />
+            Sign out
+          </button>
+        </form>
+      </section>
+      <p className="hint">
+        <LockKeyhole />
+        Credentials are encrypted on the server. No health data is shared with
+        AI services.
+      </p>
+    </div>
+  );
+}
+
+export type Submit = (
+  op: Record<string, unknown>,
+  label: string,
+  folder?: BackupFolder,
+) => Promise<void>;
+export function Setup({
+  model,
+  panel,
+  close,
+  busy,
+  submit,
+}: {
+  model: Controls["model"];
+  panel: Panel;
+  close: () => void;
+  busy: string;
+  submit: Submit;
+}) {
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const locked = !!busy || reading;
+  const [habits, setHabits] = useState<Habit[]>();
+  const [folder, setFolder] = useState<BackupFolder>();
+  const [replace, setReplace] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const data = model.data;
+  const [zone, setZone] = useState(data.settings.zone);
+  const [weight, setWeight] = useState<string>(data.settings.weight);
+  const removing = typeof panel === "object" ? panel.remove : undefined;
+  const title = removing
+    ? "Remove " + names[removing] + "?"
+    : panel === "settings"
+      ? "Preferences"
+      : panel === "habitkit"
+        ? "Import HabitKit"
+        : "Connect " + (panel === "oura" ? "Oura Ring" : "Hevy");
+  const redirect = location.origin + "/api/oura/callback";
+  const needsKey = (panel === "hevy" || panel === "oura") && !data.secureSetup;
+  const delta = habits && habitChanges(data.habits, habits);
+  const previous = data.sources.habitkit;
+  const caution = !!(delta && (delta.lost || delta.removed));
+  async function read(f?: File) {
+    setError("");
+    setReplace(false);
+    setHabits(undefined);
+    setFolder(undefined);
+    setReading(true);
+    try {
+      if (f) setHabits(await readFile(f));
+      else if (window.showDirectoryPicker) {
+        const dir = await window.showDirectoryPicker({ mode: "read" });
+        setHabits(await newest(dir));
+        setFolder(dir);
+      }
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setError(message(e));
+    } finally {
+      setReading(false);
+    }
+  }
+  const canSend =
+    !needsKey && (panel !== "habitkit" || (!!habits && (!caution || replace)));
+  const label = removing
+    ? "Remove data"
+    : panel === "settings"
+      ? "Save preferences"
+      : panel === "oura"
+        ? "Continue to Oura"
+        : panel === "hevy"
+          ? "Import workouts"
+          : folder
+            ? "Import & link folder"
+            : "Import habits";
+  return (
+    <Modal
+      title={title}
+      close={() => {
+        if (!locked) close();
+      }}
+    >
+      <form
+        className="setup"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (locked || !canSend) return;
+          const inputs = new FormData(e.currentTarget);
+          setError("");
+          try {
+            if (removing)
+              await submit(
+                { op: "remove", provider: removing },
+                names[removing] + " data removed",
+              );
+            else if (panel === "settings")
+              await submit(
+                { op: "settings", zone, weight },
+                "Preferences updated",
+              );
+            else if (panel === "oura")
+              await submit(
+                {
+                  op: "authorize",
+                  clientId: inputs.get("clientId"),
+                  clientSecret: inputs.get("clientSecret"),
+                },
+                "",
+              );
+            else if (panel === "hevy")
+              await submit(
+                { op: "hevy", apiKey: inputs.get("apiKey") },
+                "Hevy history updated",
+              );
+            else if (habits)
+              await submit(
+                {
+                  op: "habitkit",
+                  habits,
+                  replace,
+                  revision: previous?.revision,
+                },
+                "HabitKit updated",
+                folder,
+              );
+          } catch (err) {
+            setError(message(err));
+          }
+        }}
+      >
+        {removing ? (
+          <p>
+            Permanently remove this source and its imported records from
+            Baseline?{" "}
+            {removing !== "habitkit"
+              ? "Saved credentials will also be deleted. You can revoke access at the provider. "
+              : ""}
+            Your original {names[removing]} data stays untouched.
+          </p>
+        ) : panel === "settings" ? (
+          <>
+            <div className="optionLabel">
+              Time zone
+              <Picker label="Time zone" value={zone} change={setZone}>
+                {Array.from(
+                  new Set([zone, ...Intl.supportedValuesOf("timeZone"), "UTC"]),
+                )
+                  .sort()
+                  .map((t) => (
+                    <option key={t} value={t}>
+                      {t.replaceAll("_", " ")}
+                    </option>
+                  ))}
+              </Picker>
+            </div>
+            <div className="optionLabel">
+              Weight unit
+              <Picker label="Weight unit" value={weight} change={setWeight}>
+                <option value="kg">Kilograms</option>
+                <option value="lb">Pounds</option>
+              </Picker>
+            </div>
+            <small>
+              This zone determines today and workout dates. Oura and HabitKit
+              keep their recorded local dates.
+            </small>
+          </>
+        ) : needsKey ? (
+          <p>
+            Server encryption is not configured. Set HEALTH_ENCRYPTION_KEY
+            before connecting.
+          </p>
+        ) : panel === "oura" ? (
+          <>
+            <p>
+              Register a personal app in{" "}
+              <a
+                href="https://cloud.ouraring.com/oauth/applications"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Oura Cloud <ExternalLink />
+              </a>{" "}
+              using this redirect URL. Allow daily data on the next screen.
+            </p>
+            <button
+              type="button"
+              className="copy"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(redirect);
+                  setCopied(true);
+                } catch {
+                  setError("Select the redirect URL to copy it manually.");
+                }
+              }}
+            >
+              {redirect}
+              {copied ? <Check /> : <Copy />}
+            </button>
+            <label>
+              Client ID
+              <input
+                name="clientId"
+                autoComplete="off"
+                type="text"
+                autoCapitalize="off"
+                spellCheck={false}
+                required
+                maxLength={512}
+              />
+            </label>
+            <label>
+              Client secret
+              <input
+                name="clientSecret"
+                type="password"
+                autoComplete="new-password"
+                required
+                maxLength={512}
+              />
+            </label>
+          </>
+        ) : panel === "hevy" ? (
+          <>
+            <p>
+              Use your{" "}
+              <a
+                href="https://developers.hevy.com/api-key"
+                target="_blank"
+                rel="noreferrer"
+              >
+                personal API key <ExternalLink />
+              </a>{" "}
+              from Hevy Pro. Baseline only reads workout history. Hevy keys also
+              allow changes, so keep yours private.
+            </p>
+            <label>
+              API key
+              <input
+                type="password"
+                autoComplete="new-password"
+                name="apiKey"
+                required
+                maxLength={512}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <p>
+              In HabitKit, open Settings → Backup &amp; Restore → Export a copy.
+              Select the JSON file here.
+            </p>
+            <input
+              hidden
+              ref={file}
+              type="file"
+              aria-label="HabitKit backup"
+              accept=".json,application/json"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void read(f);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="upload"
+              disabled={locked}
+              onClick={() => file.current?.click()}
+            >
+              <Upload />
+              Choose JSON file
+            </button>
+            {window.showDirectoryPicker && (
+              <>
+                <button
+                  type="button"
+                  disabled={locked}
+                  className="link"
+                  onClick={() => read()}
+                >
+                  <FolderOpen />
+                  Link backup folder
+                </button>
+                <small>
+                  Choose HabitKit in iCloud Drive. Refresh reads the latest
+                  daily backup on this device. Only link a folder with your own
+                  backups.
+                </small>
+              </>
+            )}
+            {reading && <small>Reading backup…</small>}
+            {habits && delta && (
+              <div className="previewImport">
+                <b>
+                  {habits.length} habits · {delta.entries.toLocaleString()}{" "}
+                  entries
+                </b>
+                <small>
+                  {folder ? "Latest daily backup. " : ""}
+                  {previous
+                    ? "Replaces your previous import without duplicating entries. "
+                    : ""}
+                  Notes, reminders and descriptions stay on this device.
+                </small>
+                {caution && (
+                  <label className="confirmBox">
+                    <input
+                      type="checkbox"
+                      checked={replace}
+                      onChange={(e) => setReplace(e.target.checked)}
+                    />
+                    I understand this removes {delta.removed} habits and removes
+                    or lowers {delta.lost} entries. Replace history.
+                  </label>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {canSend && (
+          <button
+            className={"button confirm " + (removing ? "destructive" : "")}
+            type="submit"
+            disabled={locked}
+          >
+            {locked ? (
+              <>
+                <LoaderCircle className="spin" />
+                Working…
+              </>
+            ) : (
+              <>
+                {label}
+                {panel === "oura" && <ArrowUpRight />}
+              </>
+            )}
+          </button>
+        )}
+      </form>
+    </Modal>
+  );
+}

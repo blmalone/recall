@@ -11,3 +11,10 @@ conversations*.json
 *.zip
 
 dist
+exports
+private
+*habitkit*.json
+*HabitKit*.json
+health-*.json
+*.csv
+*.fit

@@ -27,8 +27,7 @@ export default defineConfig({
       APP_URL: baseURL,
       RECALL_LOCAL: "true",
       DATABASE_URL: url.href,
-      OPENAI_BASE_URL: "http://127.0.0.1:3130/v1",
-      OPENAI_API_KEY: "test-only",
+      HEALTH_ENCRYPTION_KEY: "aa".repeat(32),
     },
   },
 });

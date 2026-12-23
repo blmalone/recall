@@ -1,0 +1,136 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { Effect } from "effect";
+import { z } from "zod";
+import { identity, local, cookieOptions } from "../../../lib/auth";
+import * as db from "../../../lib/db";
+import { validZone } from "../../../lib/calendar";
+import { habitSchema } from "../../../lib/habitkit";
+import { authorize } from "../../../lib/oura";
+import { Problem } from "../../../lib/types";
+import { seal } from "../../../lib/vault";
+
+export const maxDuration = 180;
+const headers = {
+  "Cache-Control": "private, no-store, max-age=0",
+  Vary: "Cookie",
+};
+const json = (value: unknown, status = 200) =>
+  NextResponse.json(value, { status, headers });
+const authError = () => json({ error: "Sign in to continue." }, 401);
+function failure(e: unknown) {
+  return e instanceof Problem
+    ? json({ error: e.message }, e.status)
+    : json({ error: "Unable to access your data. Please try again." }, 503);
+}
+const secret = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .regex(/^[!-~]+$/);
+const action = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("authorize"),
+    clientId: secret,
+    clientSecret: secret,
+  }),
+  z.object({ op: z.literal("oura"), full: z.boolean().optional() }),
+  z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
+  z.object({
+    op: z.literal("habitkit"),
+    habits: habitSchema,
+    replace: z.boolean().optional(),
+    revision: z.uuid().optional(),
+  }),
+  z.object({
+    op: z.literal("settings"),
+    zone: z.string().max(100).refine(validZone),
+    weight: z.enum(["kg", "lb"]),
+  }),
+  z.object({ op: z.literal("workout"), id: z.string().max(200) }),
+  z.object({
+    op: z.literal("remove"),
+    provider: z.enum(["oura", "habitkit", "hevy"]),
+  }),
+]);
+async function body(req: NextRequest) {
+  if (
+    req.headers.get("content-type")?.split(";")[0] !== "application/json" ||
+    !req.body
+  )
+    throw new Problem("Send JSON.", 415);
+  const reader = req.body.getReader(),
+    chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 4000000) {
+      await reader.cancel();
+      throw new Problem(
+        "This import is too large (4 MB after removing notes).",
+        413,
+      );
+    }
+    chunks.push(value);
+  }
+  try {
+    return action.parse(JSON.parse(Buffer.concat(chunks).toString()));
+  } catch {
+    throw new Problem("Check your input and try again.");
+  }
+}
+export async function GET(req: NextRequest) {
+  try {
+    const user = await Effect.runPromise(identity(req));
+    if (!user) return authError();
+    return json(await db.dashboard(user.owner, user.email));
+  } catch (e) {
+    return failure(e);
+  }
+}
+export async function POST(req: NextRequest) {
+  try {
+    const user = await Effect.runPromise(identity(req));
+    if (!user) return authError();
+    const { owner, origin } = user;
+    if (req.headers.get("origin") !== origin)
+      return json({ error: "Origin rejected." }, 403);
+    const a = await body(req);
+    switch (a.op) {
+      case "authorize": {
+        const { url, pending } = authorize(
+          { clientId: a.clientId, clientSecret: a.clientSecret },
+          origin,
+          await db.revision(owner, "oura"),
+        );
+        const response = json({ url });
+        response.cookies.set(
+          local ? "oura-state" : "__Host-oura-state",
+          seal(owner, "oauth", pending),
+          { ...cookieOptions, secure: !local, maxAge: 600 },
+        );
+        return response;
+      }
+      case "workout":
+        return json({ exercises: await db.details(owner, a.id) });
+      case "oura":
+        return json({ days: await db.syncOura(owner, !!a.full) });
+      case "hevy":
+        return json({ workouts: await db.syncHevy(owner, a.apiKey) });
+      case "habitkit":
+        await db.saveHabits(owner, a.habits, a.replace, a.revision);
+        break;
+      case "settings":
+        await db.saveSettings(owner, a);
+        break;
+      case "remove":
+        await db.remove(owner, a.provider);
+        break;
+    }
+    return json({ ok: true });
+  } catch (e) {
+    return failure(e);
+  }
+}

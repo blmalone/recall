@@ -17,7 +17,7 @@ export async function GET(
   const { step } = await params;
   const origin = trustedOrigin(req);
   if (!configured() || !origin)
-    return new Response("Recall needs configuration.", { status: 503 });
+    return new Response("Baseline needs configuration.", { status: 503 });
   const google = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,

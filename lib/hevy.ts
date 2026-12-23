@@ -1,0 +1,108 @@
+import { z } from "zod";
+import { Problem, type WorkoutDetail, type Exercise } from "./types";
+import { provider } from "./provider";
+const optional = z.number().nullish();
+const workout = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  start_time: z.iso.datetime({ offset: true }),
+  end_time: z.iso.datetime({ offset: true }),
+  exercises: z.array(
+    z.object({
+      title: z.string(),
+      sets: z.array(
+        z.object({
+          type: z.string(),
+          reps: optional,
+          weight_kg: optional,
+          duration_seconds: optional,
+          distance_meters: optional,
+        }),
+      ),
+    }),
+  ),
+});
+const page = z.object({
+  page: z.number().int(),
+  page_count: z.number().int().nonnegative(),
+  workouts: z.array(workout),
+});
+export function summarise(w: z.infer<typeof workout>): WorkoutDetail {
+  const minutes = (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000;
+  if (minutes < 0)
+    throw new Problem("Hevy returned an invalid workout duration.", 502);
+  let sets = 0,
+    volume = 0,
+    reps = 0;
+  const detail: Exercise[] = w.exercises.map((ex) => ({
+    name: ex.title,
+    sets: ex.sets.map((set) => {
+      sets++;
+      reps += set.reps ?? 0;
+      volume += Math.max(0, set.weight_kg ?? 0) * (set.reps ?? 0);
+      return {
+        type: set.type,
+        kg: set.weight_kg ?? undefined,
+        reps: set.reps ?? undefined,
+        seconds: set.duration_seconds ?? undefined,
+        meters: set.distance_meters ?? undefined,
+      };
+    }),
+  }));
+  return {
+    id: w.id,
+    title: w.title || "Workout",
+    start: w.start_time,
+    minutes,
+    sets,
+    volume,
+    reps,
+    exercises: detail.length,
+    detail,
+  };
+}
+// A complete snapshot incorporates edits and deletions. Never replace history with a partial page set.
+export async function workouts(apiKey: string) {
+  const entries = new Map<string, WorkoutDetail>();
+  const signal = AbortSignal.timeout(105000);
+  let total: number | undefined;
+  const changed = () =>
+    new Problem("Hevy history changed during sync. Try again.", 409);
+  async function get(n: number) {
+    const response = await provider(
+      "Hevy",
+      "https://api.hevyapp.com/v1/workouts?page=" + n + "&pageSize=10",
+      { headers: { "api-key": apiKey } },
+      signal,
+    );
+    const parsed = page.safeParse(response);
+    if (!parsed.success)
+      throw new Problem(
+        "Unexpected response from Hevy. No workouts were changed.",
+        502,
+      );
+    const data = parsed.data;
+    total ??= data.page_count;
+    if (
+      data.page !== n ||
+      total !== data.page_count ||
+      (!data.workouts.length && total > 1)
+    )
+      throw changed();
+    for (const item of data.workouts) {
+      if (entries.has(item.id)) throw changed();
+      entries.set(item.id, summarise(item));
+    }
+  }
+  await get(1);
+  for (let i = 2; i <= (total ?? 0); i += 4) {
+    await Promise.all(
+      Array.from({ length: Math.min(4, (total ?? 0) - i + 1) }, (_, j) =>
+        get(i + j),
+      ),
+    );
+  }
+  return [...entries.values()].sort(
+    (a, b) => Date.parse(b.start) - Date.parse(a.start),
+  );
+}

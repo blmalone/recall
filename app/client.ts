@@ -1,83 +1,53 @@
-import type { Snapshot, Action } from "../lib/model";
-export type Run = (action: Action) => Promise<Snapshot | undefined>;
-export type Props = { data: Snapshot; run: Run };
-export const go = (page: string) => {
-  location.hash = page;
+import { Problem, type Provider } from "../lib/types";
+import type { Model } from "../lib/metrics";
+export type Panel =
+  "oura" | "hevy" | "habitkit" | "settings" | { remove: Provider };
+export type Controls = {
+  model: Model;
+  busy: string;
+  open: (p: Panel) => void;
+  trend: (id: string) => void;
+  sync: (p: Provider, full?: boolean) => void;
 };
-export async function request(
-  action?: Action,
-  revision?: string,
+export async function api<T>(
+  payload?: unknown,
   signal?: AbortSignal,
-) {
-  const res = await fetch("/api/recall", {
-    method: action ? "POST" : "GET",
-    cache: "no-store",
-    signal,
-    headers: {
-      ...(action?.op === "recordQuiz" && { "X-Recall-Delta": "score" }),
-      ...(action && {
-        "Content-Type": "application/json",
-        "X-Recall-Revision": revision || "",
-      }),
-      "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
-    },
-    body: action && JSON.stringify(action),
-  });
-  const result = await res.json();
-  if (res.status === 401) {
-    if (action) location.reload();
-    return result;
-  }
-  if (!res.ok) throw new Error(result.error || "Could not save. Try again.");
-  return result;
-}
-// A connection can drop after PostgreSQL commits. Confirm by ID before asking
-// the learner to retry. Never automatically repeat a paid model request.
-export async function saveStudy(
-  action: Extract<Action, { op: "grade" | "recordQuiz" }>,
-  current: Snapshot,
-): Promise<Snapshot> {
+): Promise<T> {
+  let response: Response;
   try {
-    const result = await request(action, current.revision);
-    if (result.attempt)
-      return {
-        ...current,
-        revision: result.revision,
-        attempts: [...current.attempts, result.attempt],
-      };
-    return result;
-  } catch (error) {
-    if (!(error instanceof TypeError || error instanceof SyntaxError))
-      throw error;
-    const latest = (await request().catch(() => undefined)) as
-      Snapshot | undefined;
-    if (!latest?.revision)
-      throw Error(
-        "Couldn’t confirm this save. Reconnect and reload before continuing.",
-      );
-    const saved =
-      action.op === "grade"
-        ? latest.history.at(-1)?.id === action.reviewId && !!action.reviewId
-        : latest.attempts.some((a) => a.id === action.id);
-    if (saved) return latest;
-    if (latest.revision !== current.revision)
-      throw Error("Your library changed. Reload before continuing.");
-    throw Error("Your score wasn’t saved. Please try again.");
+    response = await fetch("/api/dashboard", {
+      cache: "no-store",
+      signal,
+      ...(payload
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        : {}),
+    });
+  } catch {
+    throw new Problem("Unable to connect. Check your connection and retry.");
   }
+  const value = await response.json().catch(() => null);
+  if (!response.ok || !value)
+    throw new Problem(
+      value?.error ?? "The request couldn’t finish. Try again.",
+      response.status,
+    );
+  return value;
 }
-
-export const fmt = (
-  date: string,
-  zone: string,
-  options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
-) => new Date(date).toLocaleDateString("en-US", { timeZone: zone, ...options });
-export function days(data: Snapshot, count: number, forward = false) {
-  const today = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: data.settings.zone,
-  }).format(new Date(data.now));
-  return Array.from({ length: count }, (_, i) =>
-    new Date(Date.parse(today) + (forward ? i : i - count + 1) * 86400000)
-      .toISOString()
-      .slice(0, 10),
-  );
+export function message(error: unknown) {
+  return error instanceof Problem
+    ? error.message
+    : "Something went wrong. Please try again.";
+}
+export const providers: Provider[] = ["oura", "habitkit", "hevy"];
+export const names = { oura: "Oura Ring", hevy: "Hevy", habitkit: "HabitKit" };
+export function ago(s: string) {
+  const seconds = (Date.now() - Date.parse(s)) / 1000;
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
+  return Math.floor(seconds / 86400) + "d ago";
 }

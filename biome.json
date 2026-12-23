@@ -1,13 +1,6 @@
 {
   "files": {
-    "includes": [
-      "app/**",
-      "lib/**",
-      "scripts/**",
-      "tests/**",
-      "!!**/.local",
-      "extension/**"
-    ]
+    "includes": ["app/**", "lib/**", "tests/**", "!!**/.local"]
   },
   "css": {
     "parser": {

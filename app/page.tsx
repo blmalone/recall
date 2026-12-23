@@ -1,300 +1,383 @@
 "use client";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookOpen,
-  ChartNoAxesColumn,
-  Settings,
-  Sun,
-  LoaderCircle,
-  X,
   ArrowRight,
-  PanelLeft,
+  ChartNoAxesCombined,
+  ChartSpline,
+  Check,
+  CircleAlert,
+  LayoutGrid,
+  LoaderCircle,
+  LockKeyhole,
+  RefreshCw,
+  Settings2,
+  X,
 } from "lucide-react";
-import { day, type Snapshot, type Action } from "../lib/model";
-import { request, saveStudy, go } from "./client";
-import { Today, Progress } from "./overview";
-import { Quiz } from "./quiz";
-import { Review } from "./review";
-import { ChatImport } from "./chat-import";
-import { Import } from "./import";
-import { Library } from "./library";
-import { Preferences } from "./preferences";
+import { dayAt } from "../lib/calendar";
+import { Problem, type Dashboard, type Provider } from "../lib/types";
+import { buildModel } from "../lib/metrics";
+import { api, ago, message, names, type Panel, type Controls } from "./client";
+import { Brand, Orbit } from "./shared";
+import { Overview } from "./overview";
+import { Settings, Setup, type Submit } from "./settings";
+import { Insights, Trends } from "./explore";
+import { newest, storedFolder, type BackupFolder } from "./folder";
 
-function Brand() {
+const pages = [
+  ["overview", "Overview", LayoutGrid],
+  ["trends", "Trends", ChartSpline],
+  ["insights", "Insights", ChartNoAxesCombined],
+  ["settings", "Settings", Settings2],
+] as const;
+type Page = (typeof pages)[number][0];
+function Login() {
+  const denied = new URLSearchParams(location.search).has("denied");
   return (
-    <a className="brand" href="#today">
-      <span />
-      Recall
-    </a>
+    <main className="login">
+      <Orbit />
+      <Brand />
+      <p>Your health and performance, in one place.</p>
+      <a href="/auth/login" className="button">
+        Continue with Google <ArrowRight />
+      </a>
+      {denied ? (
+        <p role="alert">
+          Sign-in failed. Use the Google account linked to this dashboard.
+        </p>
+      ) : (
+        <small>
+          <LockKeyhole />
+          Private access
+        </small>
+      )}
+    </main>
   );
 }
-const nav = [
-  ["today", "Today", Sun],
-  ["library", "Library", BookOpen],
-  ["progress", "Progress", ChartNoAxesColumn],
-  ["settings", "Settings", Settings],
-] as const;
+
 export default function Home() {
-  const [page, setPage] = useState(""),
-    [data, setData] = useState<Snapshot>(),
-    [message, notify] = useState(""),
-    [auth, setAuth] = useState<boolean>();
-  const [collapsed, collapse] = useState(false);
-  useEffect(() => {
+  const [data, setData] = useState<Dashboard>();
+  const [unauthorized, setUnauthorized] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [page, setPage] = useState<Page>("overview");
+  const [panel, setPanel] = useState<Panel>();
+  const [folder, setFolder] = useState<BackupFolder>();
+  const [selected, setSelected] = useState<string>();
+  const [now, setNow] = useState(() => Date.now());
+  const [notice, setNotice] = useState<{ text: string; issue: boolean }>();
+  const mounted = useRef(false);
+  const pending = useRef(false);
+  const [afterAuth, setAfterAuth] = useState(false);
+  const read = useCallback(async () => {
     try {
-      collapse(localStorage.getItem("recall.sidebar") === "closed");
-    } catch {}
+      const result = await api<Dashboard>();
+      setData(result);
+      setError("");
+      setUnauthorized(false);
+      setNow(Date.now());
+    } catch (e) {
+      if (e instanceof Problem && e.status === 401) {
+        setUnauthorized(true);
+        setData(undefined);
+        setPanel(undefined);
+      } else setError(message(e));
+    }
   }, []);
-  const [loading, setLoading] = useState("");
-  const busy = !!loading;
-  const snapshot = useRef<Snapshot | undefined>(undefined),
-    waiting = useRef(false);
-  const update = useCallback((s: Snapshot) => {
-    setData(s);
-    snapshot.current = s;
-    document.documentElement.dataset.theme = s.settings.theme;
-  }, []);
+  useEffect(() => {
+    if (mounted.current) return;
+    mounted.current = true;
+    if (location.hash === "#oura-ready" || location.hash === "#oura-error") {
+      if (location.hash === "#oura-ready") setAfterAuth(true);
+      else
+        setNotice({
+          text: "Oura did not connect. Check your app details and permissions, then try again.",
+          issue: true,
+        });
+      history.replaceState(null, "", "/#settings");
+    }
+    void read();
+    if ("serviceWorker" in navigator)
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => reg?.unregister())
+        .catch(() => {});
+  }, [read]);
   useEffect(() => {
     function navigate() {
-      setPage(location.hash.slice(1));
+      const current =
+        pages.find(([id]) => location.hash === "#" + id)?.[0] ?? "overview";
+      setPage(current);
+      setPanel(undefined);
       window.scrollTo(0, 0);
-      notify("");
+      if (current !== "trends") setSelected(undefined);
+      document.title =
+        pages.find(([id]) => id === current)?.[1] + " · Baseline";
     }
     navigate();
-    async function refresh() {
-      if (waiting.current || document.hidden) return;
-      const last = snapshot.current;
-      try {
-        const res = await request();
-        if (waiting.current || snapshot.current !== last) return;
-        if ("configured" in res) {
-          setAuth(res.configured);
-          setData(undefined);
-          snapshot.current = undefined;
-        } else if (
-          !last ||
-          last.revision === res.revision ||
-          !location.hash ||
-          location.hash === "#today"
-        )
-          update(res);
-        else notify("Changes saved elsewhere. Reload to continue.");
-      } catch {
-        notify("Unable to reach Recall. Check your connection and reload.");
-      }
-    }
-    refresh();
-    const timer = setInterval(() => {
-      const last = snapshot.current;
-      if (!last || document.hidden) return;
-      const now = new Date();
-      const zone = last.settings.zone;
-      const due = last.cards.some(
-        (c) =>
-          c.status === "active" &&
-          c.memory.reps &&
-          new Date(c.memory.dueAt) <= now &&
-          new Date(c.memory.dueAt) > new Date(last.now),
-      );
-      if (due || day(now, zone) !== day(last.now, zone)) refresh();
-    }, 30000);
     window.addEventListener("hashchange", navigate);
-    document.addEventListener("visibilitychange", refresh);
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("hashchange", navigate);
-      document.removeEventListener("visibilitychange", refresh);
+    const interval = setInterval(() => setNow(Date.now()), 60000);
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) void read();
+    }
+    const focus = () => {
+      if (document.visibilityState === "visible" && !pending.current)
+        void read();
     };
-  }, [update]);
-  async function run(action: Action) {
-    if (waiting.current) return;
-    waiting.current = true;
-    setLoading(action.op === "recordQuiz" ? "Saving score…" : "Working…");
-    notify("");
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", focus);
+    return () => {
+      window.removeEventListener("pageshow", restore);
+      clearInterval(interval);
+      window.removeEventListener("hashchange", navigate);
+      document.removeEventListener("visibilitychange", focus);
+    };
+  }, [read]);
+  useEffect(() => {
+    if (!data?.email || !window.showDirectoryPicker) return;
+    void storedFolder()
+      .then(setFolder)
+      .catch(() => {});
+  }, [data?.email]);
+  useEffect(() => {
+    if (!notice || notice.issue) return;
+    const timer = setTimeout(() => setNotice(undefined), 4200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const zone = data?.settings.zone;
+  const today = zone ? dayAt(new Date(now), zone) : "";
+  const model = useMemo(
+    () => (data ? buildModel(data, today) : undefined),
+    [data, today],
+  );
+  function notify(text: string, issue = false) {
+    setNotice({ text, issue });
+  }
+  async function unlink() {
     try {
-      const current = snapshot.current;
-      const result =
-        current && (action.op === "grade" || action.op === "recordQuiz")
-          ? await saveStudy(action, current)
-          : await request(action, snapshot.current?.revision);
-      if (result.cleared) {
-        location.replace("/");
-        return;
-      }
-      if (result.revision) {
-        update(result);
-        return result;
-      }
-    } catch (e) {
-      notify(e instanceof Error ? e.message : "Unable to save. Please retry.");
-    } finally {
-      waiting.current = false;
-      setLoading("");
+      await storedFolder(null);
+      setFolder(undefined);
+      notify("Folder unlinked on this device");
+    } catch {
+      notify(
+        "Unable to unlink. Clear this site’s storage in your browser.",
+        true,
+      );
     }
   }
-  if (!data)
+  const submit: Submit = async (payload, label, link) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(String(payload.op));
+    setNotice(undefined);
+    try {
+      const result = await api<{ url?: string }>(payload);
+      if (result.url) {
+        location.assign(result.url);
+        return;
+      }
+      setPanel(undefined);
+      notify(label);
+      if (link) {
+        try {
+          await storedFolder(link);
+          setFolder(link);
+        } catch {
+          notify(
+            "Imported. Chrome couldn’t save the folder link on this device.",
+            true,
+          );
+        }
+      }
+      if (payload.op === "remove" && payload.provider === "habitkit" && folder)
+        await unlink();
+      await read();
+    } catch (e) {
+      if (e instanceof Problem && e.status === 401) await read();
+      throw e;
+    } finally {
+      pending.current = false;
+      setBusy("");
+    }
+  };
+  const sync = useCallback(
+    async (source?: Provider, full = false) => {
+      if (!data || pending.current) return;
+      const actions: Provider[] = source
+        ? [source]
+        : [
+            ...(folder ? ["habitkit" as const] : []),
+            ...(["oura", "hevy"] as const).filter(
+              (p) => data.sources[p]?.connected,
+            ),
+          ];
+      if (!actions.length) {
+        location.hash = "settings";
+        return;
+      }
+      pending.current = true;
+      setNotice(undefined);
+      const issues: string[] = [];
+      for (const p of actions) {
+        setBusy(p);
+        try {
+          if (p === "habitkit" && folder)
+            await api({
+              op: p,
+              habits: await newest(folder),
+              revision: data.sources.habitkit?.revision,
+            });
+          else await api({ op: p, full });
+        } catch (e) {
+          issues.push(names[p] + " · " + message(e));
+        }
+      }
+      await read();
+      pending.current = false;
+      setBusy("");
+      setNotice({
+        text:
+          issues.join(" ") ||
+          (actions.length === 1
+            ? names[actions[0]] + " updated"
+            : "Sources updated"),
+        issue: !!issues.length,
+      });
+    },
+    [data, folder, read],
+  );
+  useEffect(() => {
+    if (afterAuth && data) {
+      setAfterAuth(false);
+      void sync("oura", true);
+    }
+  }, [afterAuth, data, sync]);
+  if (unauthorized) return <Login />;
+  if (!model || !data)
     return (
-      <main className="welcome">
+      <main className="loading">
         <Brand />
-        {message ? (
+        {error ? (
           <>
-            <p>{message}</p>
-            <button type="button" onClick={() => location.reload()}>
-              Reload
+            <p role="alert">{error}</p>
+            <button type="button" className="button subtle" onClick={read}>
+              Retry
             </button>
           </>
-        ) : auth === undefined ? (
-          <LoaderCircle className="spin" />
         ) : (
-          <div className="hero">
-            <h1>Welcome back</h1>
-            {auth ? (
-              <>
-                {location.search.includes("denied") && (
-                  <p>Sign-in failed or this account does not have access.</p>
-                )}
-                {page.startsWith("import/extension/") && (
-                  <p>
-                    After signing in, return to the source tab and click the
-                    Recall button again.
-                  </p>
-                )}
-                <a className="primary" href="/auth/login">
-                  Continue with Google <ArrowRight />
-                </a>
-              </>
-            ) : (
-              <p>This private instance needs configuration before sign-in.</p>
-            )}
-          </div>
+          <LoaderCircle className="spin" aria-label="Loading dashboard" />
         )}
       </main>
     );
-  const props = { data, run };
-  const [route, filter, transfer] = page.split("/");
-  const view = route && route !== "learn" ? route : "today";
-  const focus = view === "review" || view === "quiz";
-  const topics = data.topics
-    .filter((t) =>
-      data.cards.some(
-        (c) => c.status === "active" && c.topicIds?.includes(t.id),
-      ),
-    )
-    .slice(0, 5);
+  const controls: Controls = {
+    model,
+    busy,
+    open: setPanel,
+    trend: (id) => {
+      setSelected(id);
+      location.hash = "trends";
+    },
+    sync,
+  };
+  const syncable = folder || data.sources.oura || data.sources.hevy;
+  const last = Object.values(data.sources)
+    .map((s) => s?.synced)
+    .filter((t): t is string => !!t)
+    .sort()
+    .at(-1);
   return (
     <>
-      {!focus && (
-        <header className={collapsed ? "collapsed" : ""}>
-          <div className="bar">
-            <div className="side-top">
-              <Brand />
-              <button
-                type="button"
-                className="toggle-sidebar"
-                aria-expanded={!collapsed}
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                onClick={() => {
-                  collapse(!collapsed);
-                  try {
-                    localStorage.setItem(
-                      "recall.sidebar",
-                      collapsed ? "open" : "closed",
-                    );
-                  } catch {}
-                }}
+      <header className="top">
+        <div className="shell">
+          <Brand />
+          <nav aria-label="Main">
+            {pages.map(([id, title, Icon]) => (
+              <a
+                href={"#" + id}
+                key={id}
+                aria-current={page === id ? "page" : undefined}
               >
-                <PanelLeft />
+                <Icon />
+                {title}
+              </a>
+            ))}
+          </nav>
+          <div className="tools">
+            {busy ? (
+              <small role="status">
+                {names[busy as Provider]
+                  ? "Updating " + names[busy as Provider]
+                  : "Saving…"}
+              </small>
+            ) : last ? (
+              <small title={new Date(last).toLocaleString()}>
+                Updated {ago(last)}
+              </small>
+            ) : (
+              <small>
+                <LockKeyhole />
+                Private
+              </small>
+            )}
+            {!!(busy || syncable || data.sources.habitkit) && (
+              <button
+                className="icon"
+                disabled={!!busy}
+                type="button"
+                aria-label={syncable ? "Refresh sources" : "Update HabitKit"}
+                title={syncable ? "Refresh sources" : "Update HabitKit"}
+                onClick={() => (syncable ? sync() : setPanel("habitkit"))}
+              >
+                <RefreshCw className={busy ? "spin" : ""} />
               </button>
-            </div>
-            <nav>
-              {nav.map(([id, label, Icon]) => (
-                <a
-                  key={id}
-                  title={label}
-                  aria-label={label}
-                  aria-current={
-                    (view === "import" ? "library" : view) === id
-                      ? "page"
-                      : undefined
-                  }
-                  href={"#" + id}
-                  className={"nav-" + id}
-                >
-                  <Icon />
-                  <span>{label}</span>
-                  {id === "library" &&
-                    data.cards.some((c) => c.status === "draft") && <i />}
-                </a>
-              ))}
-            </nav>
-            <div className="shortcuts">
-              {topics.length > 0 && <a href="#library/topics">Topics</a>}
-              {topics.map((t) => (
-                <a
-                  className="shortcut"
-                  key={t.id}
-                  title={t.name}
-                  aria-current={t.id === transfer ? "page" : undefined}
-                  href={"#library/topics/" + t.id}
-                >
-                  {t.name}
-                </a>
-              ))}
-            </div>
+            )}
           </div>
-        </header>
-      )}
-      {message && (
-        <aside role="alert">
-          {message}
-          {message.toLowerCase().includes("reload") && (
-            <button
-              type="button"
-              className="link"
-              onClick={() => location.reload()}
-            >
-              Reload
-            </button>
-          )}
-          <button type="button" aria-label="Dismiss" onClick={() => notify("")}>
-            <X />
-          </button>
-        </aside>
-      )}
-      {busy && loading !== "Saving score…" && (
-        <div
-          role="status"
-          className={loading === "Working…" ? "loading saving" : "loading"}
-        >
-          <LoaderCircle className="spin" />
-          {loading}
         </div>
-      )}
-      <main
-        key={page || view}
-        className={focus ? "focus" : ""}
-        aria-busy={busy}
-      >
-        {view === "quiz" ? (
-          <Quiz {...props} initialTopic={filter} />
-        ) : view === "review" ? (
-          <Review {...props} busy={busy} />
-        ) : view === "library" ? (
-          <Library key={page} {...props} filter={filter} sub={transfer} />
-        ) : view === "progress" ? (
-          <Progress data={data} />
-        ) : view === "import" && filter === "extension" ? (
-          <ChatImport key={transfer} {...props} id={transfer} />
-        ) : view === "import" ? (
-          <Import {...props} />
-        ) : view === "settings" ? (
-          <Preferences {...props} />
+      </header>
+      <main className="shell content" key={page}>
+        {error && (
+          <p role="alert">
+            {error}{" "}
+            <button type="button" className="link" onClick={read}>
+              Retry
+            </button>
+          </p>
+        )}
+        {page === "overview" ? (
+          <Overview {...controls} />
+        ) : page === "trends" ? (
+          <Trends model={model} initial={selected} />
+        ) : page === "insights" ? (
+          <Insights model={model} />
         ) : (
-          <Today {...props} start={() => go("review")} />
+          <Settings {...controls} folder={folder} unlink={unlink} />
         )}
       </main>
+      {notice && (
+        <div
+          className={notice.issue ? "toast issue" : "toast"}
+          role={notice.issue ? "alert" : "status"}
+        >
+          {notice.issue ? <CircleAlert /> : <Check />}
+          {notice.text}
+          <button
+            type="button"
+            className="icon"
+            aria-label="Dismiss"
+            onClick={() => setNotice(undefined)}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+      {panel && (
+        <Setup
+          model={model}
+          panel={panel}
+          busy={busy}
+          close={() => setPanel(undefined)}
+          submit={submit}
+        />
+      )}
     </>
   );
 }

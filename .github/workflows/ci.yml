@@ -36,6 +36,7 @@ jobs:
       - run: npm test
       - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/001_recall.sql
       - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/002_tutor.sql
+      - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/003_health.sql
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:

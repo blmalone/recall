@@ -2,12 +2,7 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
-  serverExternalPackages: [
-    "ts-fsrs",
-    "google-auth-library",
-    "htmlparser2",
-    "postgres",
-  ],
+  serverExternalPackages: ["google-auth-library", "postgres"],
   async headers() {
     return [
       {
