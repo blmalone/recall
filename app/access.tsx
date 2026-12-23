@@ -1,17 +1,10 @@
 import { useState, type FormEvent } from "react";
-import {
-  Check,
-  Copy,
-  Fingerprint,
-  Mail,
-  LoaderCircle,
-  UserRoundPlus,
-} from "lucide-react";
+import { Check, Copy, Fingerprint, LoaderCircle } from "lucide-react";
 import {
   startAuthentication,
   startRegistration,
 } from "@simplewebauthn/browser";
-import { Problem, type Invitation } from "../lib/types";
+import { Problem } from "../lib/types";
 import { api, message } from "./client";
 
 async function exchange(payload: unknown) {
@@ -133,122 +126,121 @@ export function Passkey({ invite }: { invite?: string }) {
   );
 }
 
-export function InvitationCard({
-  invitation,
-  reload,
-}: {
-  invitation: Invitation;
-  reload: () => Promise<boolean>;
-}) {
-  const [active, setActive] = useState<{ link: string; expires: string }>();
+// Direct owner-only setup utility. The dashboard never loads a contact list.
+export function SetupLink() {
+  const [email, setEmail] = useState("");
+  const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const { email, joined } = invitation;
-  const expires = active?.expires ?? invitation.expires;
-  const pending = !joined && expires && Date.parse(expires) > Date.now();
+  const [error, setError] = useState("");
+  const [cancelled, setCancelled] = useState(false);
+
   async function manage(cancel: boolean) {
-    if (busy) return;
+    if (busy || !email.trim()) return;
     setBusy(true);
     setError("");
     setCopied(false);
+    setCancelled(false);
     try {
-      const result = await api<{ link: string; expires: string }>({
+      const result = await api<{ link?: string }>({
         op: "invite",
-        email,
+        email: email.trim().toLowerCase(),
         cancel,
       });
-      setActive(cancel ? undefined : result);
-      await reload();
+      setLink(result.link ?? "");
+      setCancelled(cancel);
     } catch (e) {
       setError(message(e));
-      if (e instanceof Problem && e.status === 409) await reload();
     } finally {
       setBusy(false);
     }
   }
-  async function copy(link: string) {
-    setError("");
+  async function copy() {
     try {
       await navigator.clipboard.writeText(link);
+      setError("");
       setCopied(true);
     } catch {
-      setError("Copying failed. Use Email invitation instead.");
+      setError("Copy the link below and send it privately.");
     }
   }
-  const mail =
-    active &&
-    "mailto:" +
-      encodeURIComponent(email).replace("%40", "@") +
-      "?subject=Your%20Baseline%20invitation&body=" +
-      encodeURIComponent(
-        "Here’s your private invitation to Baseline. Open the link on your own device, enter this email address, and save your passkey. This link works once and expires after 24 hours. Please keep it private.\n\n" +
-          active.link,
-      );
   return (
-    <section className="panel prefs invitation">
-      <div className="row">
-        <span>
-          <strong>{joined ? "Separate account" : "Private invitation"}</strong>
-          <small>{email}</small>
-        </span>
-        {joined ? <Check /> : <UserRoundPlus />}
-      </div>
+    <form
+      className="panel setupLink"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!link) void manage(false);
+      }}
+    >
+      <h1>Private setup link</h1>
       <p>
-        {joined
-          ? "Passkey set up. Each of you has a separate dashboard and connections. No records are shared in the app."
-          : "Give this person a separate dashboard. They’ll set up a passkey and connect their own services. Only send the link to the address above."}
+        Only approved addresses can join. Creating a link replaces any unused
+        link for that address. It works once for 24 hours.
       </p>
-      {!joined && (
-        <>
-          <small>
-            {pending
-              ? "Single-use link expires " +
-                new Date(expires).toLocaleString() +
-                ". A new link replaces it."
-              : "Links work once and expire after 24 hours. Creating a link won’t send an email."}
-          </small>
-          <div className="inviteActions">
-            {active && pending && (
-              <>
-                <a className="button" href={mail}>
-                  <Mail />
-                  Email invitation
-                </a>
-                <button
-                  className="button subtle"
-                  type="button"
-                  onClick={() => void copy(active.link)}
-                >
-                  {copied ? <Check /> : <Copy />}
-                  {copied ? "Copied" : "Copy link"}
-                </button>
-              </>
-            )}
-            {(!active || !pending) && (
-              <button
-                type="button"
-                className="button subtle"
-                disabled={busy}
-                onClick={() => void manage(false)}
-              >
-                {pending ? "Replace invitation" : "Create invitation"}
-              </button>
-            )}
-            {pending && (
-              <button
-                className="link"
-                type="button"
-                disabled={busy}
-                onClick={() => void manage(true)}
-              >
-                Cancel invitation
-              </button>
-            )}
-          </div>
-        </>
+      <label>
+        Email address
+        <input
+          required
+          type="email"
+          value={email}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          disabled={busy || !!link}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setCancelled(false);
+            setError("");
+          }}
+        />
+      </label>
+      {link ? (
+        <button type="button" className="button" onClick={() => void copy()}>
+          {copied ? (
+            <>
+              <Check />
+              Copied
+            </>
+          ) : (
+            <>
+              <Copy />
+              Copy setup link
+            </>
+          )}
+        </button>
+      ) : (
+        <button
+          className="button"
+          disabled={busy || !email.trim()}
+          type="submit"
+        >
+          Create setup link
+        </button>
       )}
       {error && <p role="alert">{error}</p>}
-    </section>
+      {link && error && (
+        <input
+          aria-label="Setup link"
+          type="text"
+          readOnly
+          value={link}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
+      {cancelled && <p role="status">No active link for this address.</p>}
+      <div className="row">
+        <a href="#overview" className="link">
+          Done
+        </a>
+        <button
+          type="button"
+          className="link"
+          disabled={busy || !email.trim() || cancelled}
+          onClick={() => void manage(true)}
+        >
+          Cancel unused link
+        </button>
+      </div>
+    </form>
   );
 }

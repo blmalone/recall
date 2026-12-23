@@ -10,9 +10,10 @@ export default function Privacy() {
       <small>December 23, 2026</small>
       <p>
         Baseline is a private, invitation-only dashboard. Each account has
-        separate records and connections. The person who invited you can see
-        whether you joined. They can’t browse your dashboard through their
-        account. These public pages contain no dashboard data.
+        separate records and connections. The person who invited you can’t
+        browse your dashboard through their account. Only the site owner can
+        issue setup links, and only for approved addresses without a passkey.
+        These public pages contain no dashboard data.
       </p>
 
       <h2>What the dashboard uses</h2>

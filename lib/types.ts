@@ -84,11 +84,10 @@ export type SourceStatus = {
   full?: boolean;
   stressAvailable?: boolean;
 } & Coverage;
-export type Invitation = { email: string; joined: boolean; expires?: string };
 export type Dashboard = {
   viewTag?: string;
   member?: boolean;
-  invitations?: Invitation[];
+  passkey?: boolean;
   sharedOura?: boolean;
   email: string;
   settings: Settings;

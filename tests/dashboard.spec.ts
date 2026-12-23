@@ -2216,3 +2216,41 @@ test("Hevy CSV imports on mobile are repeatable and cannot replace a connected a
     (await db.dashboard(owner, "test@example.org")).sources.hevy?.connected,
   ).toBe(true);
 });
+
+test("everyday settings hide setup controls and only the owner can open the separate link tool", async ({
+  page,
+}) => {
+  const view = await db.dashboard(owner, "owner@example.org");
+  let member = false;
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route("**/api/dashboard", async (route) => {
+    if (route.request().method() !== "GET") return route.abort();
+    return route.fulfill({
+      json: {
+        ...view,
+        member,
+        passkey: true,
+        viewTag: member ? "guest" : "owner",
+      },
+    });
+  });
+  await page.goto("/#settings");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByText(/invitation|setup link|send email/i)).toHaveCount(
+    0,
+  );
+  await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  await page.goto("/#invite");
+  const create = page.getByRole("button", { name: "Create setup link" });
+  await expect(create).toBeDisabled();
+  await page.getByLabel("Email address").fill("new@example.org");
+  await expect(create).toBeEnabled();
+  await noOverflow(page);
+  member = true;
+  await page.reload();
+  await expect(
+    page.getByRole("region", { name: "Mood check-in" }),
+  ).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+});

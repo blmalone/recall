@@ -297,7 +297,10 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
   const b = await (await read(memberCookie)).json();
   expect(a.journal[date].entry).toEqual({ pattern: "wave" });
   expect(b.journal[date].entry).toEqual(entry.entry);
-  expect(a.invitations[0].joined).toBe(true);
+  expect(a.passkey).toBe(true);
+  expect(a.invitations).toBeUndefined();
+  expect(JSON.stringify(a)).not.toContain(memberEmail);
+  expect(JSON.stringify(a)).not.toContain(extra);
   expect(a.habits[0].name).toBe("Owner log");
   expect(b.habits[0].name).toBe("Member log");
   expect(

@@ -10,7 +10,7 @@ import {
 } from "../../../lib/auth";
 import { readJSON } from "../../../lib/json";
 import { members } from "../../../lib/household";
-import { invitation, invite, sharedClient } from "../../../lib/membership";
+import { invite, sharedClient } from "../../../lib/membership";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
 import { journalSchema } from "../../../lib/journal";
@@ -164,16 +164,14 @@ export async function GET(req: NextRequest) {
     const user = await Effect.runPromise(identity(req));
     if (!user) return authError(req);
     const accounts = members();
-    const [dashboard, invitations] = await Promise.all([
-      db.dashboard(user.owner, user.email),
-      user.member ? undefined : Promise.all(accounts.map(invitation)),
-    ]);
+    const dashboard = await db.dashboard(user.owner, user.email);
     if (accounts.length) {
       dashboard.viewTag = viewTag(user.owner);
+      dashboard.passkey = accounts.some((m) => m.origin === user.origin);
       if (user.member) {
         dashboard.member = true;
         dashboard.sharedOura = user.sharedOura;
-      } else dashboard.invitations = invitations;
+      }
     }
     return json(dashboard);
   } catch (e) {
@@ -199,7 +197,10 @@ export async function POST(req: NextRequest) {
       case "invite": {
         const account = accounts.find((m) => m.email === a.email);
         if (!account || user.member)
-          throw new Problem("Only the site owner can invite.", 403);
+          throw new Problem(
+            "Only the owner can create links for approved email addresses.",
+            403,
+          );
         return json(await invite(owner, account, a.cancel));
       }
       case "authorize": {

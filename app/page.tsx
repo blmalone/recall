@@ -23,7 +23,7 @@ import {
 import { buildModel } from "../lib/metrics";
 import { mergeRing, replaceReadings } from "../lib/ring";
 import { ArchiveImport } from "./archive";
-import { Passkey } from "./access";
+import { Passkey, SetupLink } from "./access";
 import {
   SignInRequired,
   api,
@@ -56,7 +56,7 @@ const pages = [
   ["insights", "Insights", ChartNoAxesCombined],
   ["settings", "Settings", Settings2],
 ] as const;
-type Page = (typeof pages)[number][0] | "journal";
+type Page = (typeof pages)[number][0] | "journal" | "invite";
 const ouraIssues = new Map([
   ["expired", "The connection request expired. Start again in this browser."],
   ["denied", "Access was declined. Choose Connect when you’re ready."],
@@ -180,7 +180,7 @@ export default function Home() {
     try {
       const result = await api<Dashboard>();
       if (latestRead.current !== request) return false;
-      setPasskey(!!result.member || !!result.invitations?.length);
+      setPasskey(!!result.passkey);
       setInvite(undefined);
       setAccount(result);
       setOura((view) =>
@@ -237,10 +237,12 @@ export default function Home() {
     function navigate() {
       const [section, date] = location.hash.split("/");
       const current =
-        section === "#journal"
-          ? "journal"
-          : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
-            "overview");
+        location.hash === "#invite"
+          ? "invite"
+          : section === "#journal"
+            ? "journal"
+            : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
+              "overview");
       setJournalDate(
         current === "journal" && date && validDay(date) && date >= "2013-01-01"
           ? date
@@ -251,9 +253,11 @@ export default function Home() {
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
       document.title =
-        (current === "journal"
-          ? "Mood history"
-          : pages.find(([id]) => id === current)?.[1]) + " · Baseline";
+        (current === "invite"
+          ? "Account setup"
+          : current === "journal"
+            ? "Mood history"
+            : pages.find(([id]) => id === current)?.[1]) + " · Baseline";
     }
     navigate();
     window.addEventListener("hashchange", navigate);
@@ -721,9 +725,11 @@ export default function Home() {
             </button>
           </p>
         )}
-        {page === "journal" ? (
+        {page === "invite" && !data.member && data.passkey ? (
+          <SetupLink />
+        ) : page === "journal" ? (
           <MoodJournal key={journalDate} initial={journalDate} {...controls} />
-        ) : page === "overview" ? (
+        ) : page === "overview" || page === "invite" ? (
           <Overview {...controls} />
         ) : page === "trends" ? (
           <Trends {...controls} initial={selected} />

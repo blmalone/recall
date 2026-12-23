@@ -38,7 +38,6 @@ import {
 } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
-import { InvitationCard } from "./access";
 import { FocusStrip } from "./focus-strip";
 
 const desc = {
@@ -466,9 +465,6 @@ export function Settings({
           {logout === "busy" ? "Signing out…" : "Sign out"}
         </button>
       </section>
-      {model.data.invitations?.map((info) => (
-        <InvitationCard key={info.email} invitation={info} reload={reload} />
-      ))}
       {logout === "failed" && (
         <p role="alert" className="hint">
           Couldn’t confirm sign-out. Check your connection and try again.

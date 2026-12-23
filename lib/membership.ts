@@ -14,18 +14,6 @@ export const invalidInvite = () =>
   );
 const joined = () => new Problem("This account already has a passkey.", 409);
 
-export async function invitation(account: Member) {
-  return transaction(account.owner, async (sql) => {
-    const [row] =
-      await sql`select passkey is not null as joined,expires from health.member_access`;
-    return {
-      email: account.email,
-      joined: !!row?.joined,
-      expires: row?.expires?.toISOString() as string | undefined,
-    };
-  });
-}
-
 export async function invite(primary: string, account: Member, cancel = false) {
   if (primary === account.owner)
     throw new Problem("Only the site owner can invite.", 403);
