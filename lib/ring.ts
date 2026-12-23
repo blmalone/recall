@@ -194,3 +194,52 @@ export function mergeRing(base: Ring, patch: Ring) {
     result[day] = { ...result[day], ...row };
   return result;
 }
+
+// Replace only successfully read collections in a date range. A deleted
+// workout should disappear. A failed optional source should keep its last
+// good value until the provider responds again.
+export function replaceReadings(
+  base: Ring,
+  patch: Ring,
+  start: string,
+  end: string,
+  loaded: readonly string[],
+  pulse: boolean,
+) {
+  const keys = new Set<Signal>();
+  for (const endpoint of endpoints) {
+    if (!loaded.includes(collectionNames[endpoint])) continue;
+    for (const [key] of mapping[endpoint]) keys.add(key);
+    if (endpoint === "daily_activity") keys.add("activeMinutes");
+    if (endpoint === "sleep") {
+      keys.add("bedtime");
+      keys.add("wakeTime");
+    }
+    if (endpoint === "workout") {
+      keys.add("ringWorkouts");
+      keys.add("workoutMinutes");
+    }
+    if (endpoint === "session") {
+      keys.add("sessions");
+      keys.add("sessionMinutes");
+    }
+  }
+  if (pulse)
+    for (const key of [
+      "dailyHeart",
+      "lowestHeart",
+      "peakHeart",
+      "awakeHeart",
+      "workoutHeart",
+    ] as const)
+      keys.add(key);
+  const values = { ...base };
+  for (const [date, daily] of Object.entries(base)) {
+    if (date < start || date > end) continue;
+    const remaining = { ...daily };
+    for (const key of keys) delete remaining[key];
+    if (Object.keys(remaining).length) values[date] = remaining;
+    else delete values[date];
+  }
+  return mergeRing(values, patch);
+}

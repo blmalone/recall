@@ -28,3 +28,7 @@ dist/
 health-*.json
 *.csv
 *.fit
+*[Oo][Uu][Rr][Aa]*.json
+*[Hh][Ee][Vv][Yy]*.json
+*.CSV
+*.ZIP

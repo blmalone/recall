@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { dayAt, prettyDate } from "../lib/calendar";
 import type { Signal } from "../lib/signals";
-import type { Habit, Provider, Weight } from "../lib/types";
+import type { Habit, Provider, Weight, SourceStatus } from "../lib/types";
 import { fields, measurements, profileText } from "../lib/profile";
 import { habitChanges } from "../lib/habitkit";
 import {
@@ -143,6 +143,43 @@ function RingCoverage({ model, trend }: Pick<Controls, "model" | "trend">) {
     </details>
   );
 }
+function sourceUpdate(
+  provider: Provider,
+  status: SourceStatus,
+  zone: string,
+  backup: BackupCheck | undefined,
+  busy: string,
+) {
+  if (backup === "permission") return "Folder access needed. Choose Refresh.";
+  if (backup === "review") return "Backup differs. Check it in Update import.";
+  if (backup === "error") return "Last backup check failed. Try Refresh.";
+  if (backup) {
+    const checked = "Checked " + ago(backup.at);
+    if (!backup.backupAt) return checked;
+    const saved = new Date(backup.backupAt).toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: zone,
+    });
+    return "Backup from " + saved + " · " + checked;
+  }
+  if (!status.connected && status.archiveAt)
+    return "Imported " + ago(status.archiveAt);
+  if (status.synced)
+    return (
+      (provider === "oura"
+        ? "Loaded "
+        : provider === "hevy"
+          ? "Checked "
+          : "Updated ") + ago(status.synced)
+    );
+  return provider === "oura" && busy === "oura"
+    ? "Loading readings…"
+    : "Awaiting first refresh";
+}
 export function Settings({
   model,
   open,
@@ -192,7 +229,7 @@ export function Settings({
                       {p === "habitkit"
                         ? linked
                           ? folder.onOpen
-                            ? "Checks on open"
+                            ? "Auto-import on"
                             : "Folder linked"
                           : "Imported"
                         : "Connected"}
@@ -212,25 +249,18 @@ export function Settings({
                           : ""
                       }
                     >
-                      {linked && backupCheck
-                        ? backupCheck === "permission"
-                          ? "Folder access needed. Choose Refresh."
-                          : backupCheck === "review"
-                            ? "Backup differs. Check it in Update import."
-                            : backupCheck === "error"
-                              ? "Last backup check failed. Try Refresh."
-                              : "Backup checked " + ago(backupCheck.at)
-                        : status.synced
-                          ? (p === "oura" ? "Loaded " : "Updated ") +
-                            ago(status.synced)
-                          : p === "oura" && busy === "oura"
-                            ? "Loading readings…"
-                            : "Awaiting first refresh"}
+                      {sourceUpdate(
+                        p,
+                        status,
+                        settings.zone,
+                        linked ? backupCheck : undefined,
+                        busy,
+                      )}
                     </small>
                   )}
                 </div>
                 <div className="sourceActions">
-                  {!!status && (p !== "habitkit" || linked) && (
+                  {status?.connected && (p !== "habitkit" || linked) && (
                     <button
                       className="button subtle"
                       disabled={!!busy}
@@ -247,7 +277,7 @@ export function Settings({
                     className={"button " + (status ? "subtle" : "")}
                     onClick={() => open(p)}
                   >
-                    {!status
+                    {!status?.connected
                       ? intro(p)
                       : p === "habitkit"
                         ? "Update import"
@@ -297,7 +327,7 @@ export function Settings({
                     </small>
                   )}
                   <RingCoverage model={model} trend={trend} />
-                  {!status.full && (
+                  {status.connected && !status.full && (
                     <button
                       className="link secondary"
                       type="button"
@@ -308,6 +338,26 @@ export function Settings({
                     </button>
                   )}
                 </>
+              )}
+              {p === "oura" && (
+                <div className="updatesLine">
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={!!busy}
+                    onClick={() => open("archive")}
+                  >
+                    {status?.archiveDays
+                      ? "Manage Oura export"
+                      : "Import Oura export"}{" "}
+                    <Upload />
+                  </button>
+                  {status?.archiveDays ? (
+                    <small>
+                      {status.archiveDays.toLocaleString()} days from files
+                    </small>
+                  ) : null}
+                </div>
               )}
               {model.data.delivery && status?.connected && p !== "habitkit" && (
                 <Delivery provider={p} status={status} reload={reload} />
@@ -362,8 +412,11 @@ export function Settings({
       </section>
       <p className="hint">
         <LockKeyhole />
-        Credentials are encrypted. Oura readings stay in the open view. No
-        health data goes to AI services.
+        Credentials are encrypted.{" "}
+        {model.data.storeApi
+          ? "Oura daily summaries are saved."
+          : "Oura API readings stay in the open view."}{" "}
+        No health data goes to AI services.
       </p>
       <div className="policyLinks">
         <a href="/privacy">Privacy</a>
@@ -396,6 +449,7 @@ export function Setup({
   const locked = !!busy || reading;
   const [habits, setHabits] = useState<Habit[]>();
   const [folder, setFolder] = useState<BackupFolder>();
+  const [backupAt, setBackupAt] = useState<number>();
   const [replace, setReplace] = useState(false);
   const [onOpen, setOnOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -468,12 +522,15 @@ export function Setup({
     setReplace(false);
     setHabits(undefined);
     setFolder(undefined);
+    setBackupAt(undefined);
     setReading(true);
     try {
       if (f) setHabits(await readFile(f));
       else if (window.showDirectoryPicker) {
         const dir = await window.showDirectoryPicker({ mode: "read" });
-        setHabits(await newest(dir));
+        const backup = await newest(dir);
+        setHabits(await readFile(backup.file));
+        setBackupAt(backup.backupAt);
         setFolder(dir);
       }
     } catch (e) {
@@ -560,7 +617,7 @@ export function Setup({
                 linkOnly
                   ? "Folder linked. History unchanged."
                   : "HabitKit updated",
-                folder ? { handle: folder, onOpen } : undefined,
+                folder ? { handle: folder, onOpen, backupAt } : undefined,
               );
           } catch (err) {
             setError(message(err));
@@ -703,9 +760,11 @@ export function Setup({
             </label>
             <small>
               Enable these optional permissions in the developer portal first.
-              You can choose what to share on Oura’s consent screen. Only the
-              encrypted connection is saved. Remove Oura in Settings to
-              disconnect.{" "}
+              You can choose what to share on Oura’s consent screen.{" "}
+              {data.storeApi
+                ? "The encrypted connection and daily summaries are saved."
+                : "This saves the encrypted connection. API readings stay in your open dashboard."}{" "}
+              Remove Oura in Settings to disconnect.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy
               </a>
@@ -726,8 +785,8 @@ export function Setup({
               >
                 personal API key <ExternalLink />
               </a>{" "}
-              from Hevy Pro. Baseline only reads workout history. Hevy keys also
-              allow changes, so keep yours private.
+              from Hevy Pro. Baseline only reads workouts and their updates.
+              Hevy keys also allow changes, so keep yours private.
             </p>
             <label>
               API key
@@ -816,7 +875,8 @@ export function Setup({
                       checked={onOpen}
                       onChange={(e) => setOnOpen(e.target.checked)}
                     />
-                    Import new entries when I open Baseline on this device
+                    Import new entries when I open Baseline and every minute
+                    while visible on this device
                   </label>
                 )}
                 {caution && !folder && (

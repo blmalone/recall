@@ -5,6 +5,7 @@ import { identity, local, cookieOptions } from "../../../lib/auth";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
 import { habitSchema } from "../../../lib/habitkit";
+import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
 import { Problem } from "../../../lib/types";
 import { seal } from "../../../lib/vault";
@@ -57,6 +58,12 @@ const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
   z.object({ op: z.literal("activity") }),
   z.object({ op: z.literal("changes") }),
+  z.strictObject({
+    op: z.literal("archive"),
+    ring: archiveSchema,
+    revision: z.uuid().optional(),
+  }),
+  z.strictObject({ op: z.literal("clearArchive"), revision: z.uuid() }),
   z.object({
     op: z.literal("habitkit"),
     habits: habitSchema,
@@ -164,6 +171,14 @@ export async function POST(req: NextRequest) {
       }
       case "habitkit":
         await db.saveHabits(owner, a.habits, a.replace, a.revision);
+        break;
+      case "archive":
+      case "clearArchive":
+        await db.saveArchive(
+          owner,
+          a.op === "archive" ? a.ring : null,
+          a.revision,
+        );
         break;
       case "settings":
         await db.saveSettings(owner, a);

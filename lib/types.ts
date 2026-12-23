@@ -66,6 +66,8 @@ export type SourceStatus = {
   connected: boolean;
   notified?: string;
   subscribedUntil?: string;
+  archiveDays?: number;
+  archiveAt?: string;
   from?: string;
   full?: boolean;
   stressAvailable?: boolean;
@@ -75,6 +77,7 @@ export type Dashboard = {
   settings: Settings;
   secureSetup: boolean;
   delivery?: boolean;
+  storeApi?: boolean;
   sources: Partial<Record<Provider, SourceStatus>>;
   ring: Ring;
   workouts: Workout[];

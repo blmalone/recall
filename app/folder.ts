@@ -17,13 +17,21 @@ declare global {
     showDirectoryPicker?: (options: { mode: "read" }) => Promise<BackupFolder>;
   }
 }
-export type FolderLink = { handle: BackupFolder; onOpen: boolean };
+export type FolderLink = {
+  handle: BackupFolder;
+  onOpen: boolean;
+  backupAt?: number;
+};
 export class FolderAccess extends Problem {
   constructor() {
     super("Allow read access to the HabitKit folder or upload a file.");
   }
 }
-export type BackupCheck = "permission" | "review" | "error" | { at: string };
+export type BackupCheck =
+  | "permission"
+  | "review"
+  | "error"
+  | { at: string; backupAt?: number; version?: string };
 export async function storedFolder(
   email: string,
   value?: FolderLink | null,
@@ -92,7 +100,7 @@ export async function newest(folder: BackupFolder, prompt = true) {
       throw new Problem(
         "No daily HabitKit backup found here. Select the HabitKit folder in iCloud Drive.",
       );
-    return await readFile(await file.getFile());
+    return { file: await file.getFile(), backupAt: timestamp };
   } catch (e) {
     if (e instanceof Problem) throw e;
     if (e instanceof DOMException && e.name === "NotAllowedError")

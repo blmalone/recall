@@ -367,9 +367,10 @@ test("two concurrent syncs cannot bring back removed sources or partially replac
   expect(await db.revision(owner, "hevy")).toBeNull();
 });
 
-test("a linked folder can start behind, update once on open and refuse a rollback", async ({
+test("a linked folder updates on open and during use, skips repeats and refuses rollback", async ({
   page,
 }) => {
+  await page.clock.install();
   const file = backup();
   await db.saveHabits(owner, parseExport(JSON.stringify(file)));
   const revision = await db.revision(owner, "habitkit");
@@ -404,7 +405,7 @@ test("a linked folder can start behind, update once on open and refuse a rollbac
   await expect(page.getByText(/This backup would remove/)).toBeVisible();
   await page.getByLabel(/Import new entries when I open/).check();
   await page.getByRole("button", { name: "Link folder only" }).click();
-  await expect(page.getByText("Checks on open")).toBeVisible();
+  await expect(page.getByText("Auto-import on")).toBeVisible();
   expect(await db.revision(owner, "habitkit")).toBe(revision);
   await writeBackup(1788538000000, {
     ...file,
@@ -424,8 +425,34 @@ test("a linked folder can start behind, update once on open and refuse a rollbac
   ).toBeVisible();
   const current = await db.dashboard(owner, "demo@example.org");
   expect(current.habits[1].values["2026-03-03"]).toBe(2);
-  const after = current.sources.habitkit?.revision;
-  expect(after).not.toBe(revision);
+  const before = current.sources.habitkit?.revision;
+  expect(before).not.toBe(revision);
+  await expect(page.getByText(/Backup from/)).toBeVisible();
+  await writeBackup(1788542000000, {
+    ...file,
+    completions: [
+      ...file.completions,
+      {
+        habitId: "walk",
+        id: "added",
+        date: "2026-03-03",
+        amountOfCompletions: 4,
+      },
+    ],
+  });
+  await page.clock.fastForward(75_000);
+  await expect
+    .poll(
+      async () =>
+        (await db.dashboard(owner, "demo@example.org")).habits[1].values[
+          "2026-03-03"
+        ],
+    )
+    .toBe(4);
+  const after = await db.revision(owner, "habitkit");
+  expect(after).not.toBe(before);
+  await page.clock.fastForward(75_000);
+  await expect(page.getByText(/Backup from/)).toBeVisible();
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(page.getByText("No new HabitKit entries")).toBeVisible();
   expect(await db.revision(owner, "habitkit")).toBe(after);
@@ -439,7 +466,7 @@ test("a linked folder can start behind, update once on open and refuse a rollbac
   await expect(page.getByText("Folder unlinked on this device")).toBeVisible();
   await page.reload();
   await expect(page.getByText("Imported", { exact: true })).toBeVisible();
-  await expect(page.getByText("Checks on open")).toHaveCount(0);
+  await expect(page.getByText("Auto-import on")).toHaveCount(0);
 });
 
 test("Oura rotates its token once and never stores readings, even across a retry", async () => {
@@ -820,5 +847,139 @@ test("signed Oura change is an owner-scoped signal with no body saved, and remov
   } finally {
     delete process.env.HEALTH_WEBHOOK_OWNER;
     delete process.env.APP_URL;
+  }
+});
+
+test("a personal Oura file previews locally, imports once per day, survives a reload and can be removed independently", async ({
+  page,
+  request,
+}) => {
+  const text =
+    "day;steps;note\n2025-03-01;1111;ignore-private\n2025-03-03;0;ignore-private\n";
+  let uploads = 0,
+    rawSent = false;
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/dashboard")) {
+      if (req.postData()?.includes("ignore-private")) rawSent = true;
+      if (req.postDataJSON()?.op === "archive") uploads++;
+    }
+  });
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.goto("/#settings");
+  for (const label of ["Import Oura export", "Manage Oura export"]) {
+    await page.getByText(label, { exact: true }).click();
+    await page.getByLabel("Oura export file").setInputFiles({
+      name: "dailyactivity.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(text),
+    });
+    await expect(
+      page.getByText("2 days · 1 metric", { exact: true }),
+    ).toBeVisible();
+    await noOverflow(page);
+    expect(uploads).toBe(label.startsWith("Import") ? 0 : 1);
+    await page.getByRole("button", { name: "Save history" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(/2 days from files/)).toBeVisible();
+  }
+  expect(rawSent).toBe(false);
+  expect(uploads).toBe(2);
+  await page.reload();
+  await expect(page.getByText(/2 days from files/)).toBeVisible();
+  await expect(page.getByText("Load full history")).toHaveCount(0);
+  const existing = await db.dashboard(owner, "test@example.org");
+  expect(existing.ring).toEqual({
+    "2025-03-01": { steps: 1111 },
+    "2025-03-03": { steps: 0 },
+  });
+  expect(existing.sources.oura?.connected).toBe(false);
+  expect((await db.dashboard("someone-else", "demo@example.org")).ring).toEqual(
+    {},
+  );
+  for (const invalid of [
+    { notes: "bad" },
+    { notes: 73 },
+    { steps: "private" },
+    { trace: [1, 2] },
+    {},
+  ]) {
+    const res = await request.post("/api/dashboard", {
+      headers: { origin },
+      data: {
+        op: "archive",
+        revision: existing.sources.oura?.revision,
+        ring: { "2025-03-01": invalid },
+      },
+    });
+    expect(res.status()).toBe(400);
+  }
+  await page.getByText("Manage Oura export", { exact: true }).click();
+  await page.getByRole("button", { name: "Remove saved export" }).click();
+  await page.getByRole("button", { name: "Remove export" }).click();
+  await expect(
+    page.getByText("Import Oura export", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    db.saveArchive(owner, existing.ring, existing.sources.oura?.revision),
+  ).rejects.toThrow();
+  expect(await db.revision(owner, "oura")).toBeNull();
+});
+test("Oura export and approved API storage stay separate, preserve credentials and respect removals", async () => {
+  const day = "2026-01-01";
+  await db.saveArchive(owner, { [day]: { steps: 201 } });
+  const client = {
+    clientId: "demo",
+    clientSecret: "fixture",
+    access: "token",
+    refresh: "refresh",
+    expires: Date.now() + 600000,
+    scopes: ["daily", "heartrate"],
+  };
+  await db.connectOura(owner, client, await db.revision(owner, "oura"));
+  const initial = await db.dashboard(owner, "test@example.org");
+  const original = globalThis.fetch;
+  let corrected = false;
+  globalThis.fetch = async (url) => {
+    const path = new URL(String(url)).pathname;
+    const data = path.endsWith("/heartrate")
+      ? [{ bpm: 68, source: "awake", timestamp: day + "T17:00:00Z" }]
+      : path.endsWith("/daily_sleep") && !corrected
+        ? [{ day, score: 73 }]
+        : [];
+    return Response.json({ data });
+  };
+  try {
+    const now = new Date(day + "T19:00Z");
+    const transient = await db.syncOura(owner, false, now, undefined, true);
+    expect(transient.trace?.points).toHaveLength(1);
+    expect((await db.dashboard(owner, "test@example.org")).ring).toEqual({
+      [day]: { steps: 201 },
+    });
+    process.env.OURA_API_STORAGE_APPROVED = "true";
+    await db.syncOura(owner, false, now, undefined, true);
+    let view = await db.dashboard(owner, "test@example.org");
+    expect(view.ring[day]).toMatchObject({
+      steps: 201,
+      sleepScore: 73,
+      dailyHeart: 68,
+    });
+    expect(JSON.stringify(view)).not.toContain("points");
+    corrected = true;
+    await db.syncOura(owner, false, now, undefined, true);
+    await db.saveArchive(owner, null, initial.sources.oura?.revision);
+    view = await db.dashboard(owner, "test@example.org");
+    expect(view.ring[day]).toEqual({
+      dailyHeart: 68,
+      awakeHeart: 68,
+      lowestHeart: 68,
+      peakHeart: 68,
+    });
+    expect(view.sources.oura?.connected).toBe(true);
+    expect((await db.ouraClient(owner)).client.clientId).toBe("demo");
+    await db.remove(owner, "oura");
+    expect((await db.dashboard(owner, "test@example.org")).ring).toEqual({});
+  } finally {
+    delete process.env.OURA_API_STORAGE_APPROVED;
+    globalThis.fetch = original;
   }
 });

@@ -8,7 +8,8 @@ import { dayAt, shift } from "./calendar";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { history, heartRates, renew, type Grant } from "./oura";
-import { mergeRing } from "./ring";
+import { mergeRing, replaceReadings } from "./ring";
+import { apiStorageApproved } from "./storage";
 import { keyReady, seal, unseal } from "./vault";
 import {
   Problem,
@@ -17,6 +18,7 @@ import {
   type Settings,
   type Habit,
   type OuraView,
+  type Ring,
   type WorkoutDetail,
   type Workout,
 } from "./types";
@@ -76,6 +78,7 @@ export async function dashboard(
       sources: {},
       secureSetup: keyReady(),
       delivery: deliveryOwner() === owner,
+      storeApi: apiStorageApproved(),
       ring: {},
       habits: [],
       workouts: [],
@@ -93,6 +96,13 @@ export async function dashboard(
       };
       if (name === "habitkit") result.habits = row.snapshot;
       if (name === "hevy") result.workouts = row.snapshot;
+      if (name === "oura" && result.sources.oura) {
+        const archive = row.snapshot.archive ?? {};
+        const saved = result.storeApi ? (row.snapshot.saved ?? {}) : {};
+        result.ring = mergeRing(archive, saved);
+        result.sources.oura.archiveDays = Object.keys(archive).length;
+        result.sources.oura.archiveAt = row.snapshot.archiveAt;
+      }
     }
     return result;
   });
@@ -174,6 +184,75 @@ export async function saveHabits(
     );
   });
 }
+export async function saveArchive(
+  owner: string,
+  imported: Ring | null,
+  expectedRevision?: string,
+) {
+  return transaction(owner, async (sql) => {
+    const [row] =
+      await sql`select snapshot,vault,revision,synced_at from health.sources where provider='oura' for update`;
+    if (row?.revision !== expectedRevision)
+      throw new Problem("Oura history changed. Reload before importing.", 409);
+    if (!imported && !row?.vault) {
+      await sql`delete from health.sources where provider='oura'`;
+      return;
+    }
+    const value = { ...row?.snapshot };
+    if (imported) {
+      value.archive = mergeRing(value.archive ?? {}, imported);
+      value.archiveAt = new Date().toISOString();
+    } else {
+      delete value.archive;
+      delete value.archiveAt;
+    }
+    if (JSON.stringify(value.archive ?? {}).length > 3900000)
+      throw new Problem(
+        "This saved history is too large. Choose fewer years.",
+        413,
+      );
+    await snapshot(
+      sql,
+      "oura",
+      row?.revision ?? null,
+      value,
+      row?.vault ?? null,
+      row?.synced_at ?? null,
+    );
+  });
+}
+// Personal exports never imply permission to store API responses. Renewals
+// and archive edits serialize on the same row, and disconnects win over reads.
+async function finishOuraRead(
+  owner: string,
+  rev: string,
+  ring: Ring,
+  from: string,
+  to: string,
+  loaded: string[],
+  pulse: boolean,
+) {
+  if (!apiStorageApproved()) {
+    if ((await revision(owner, "oura")) !== rev)
+      throw new Problem("Oura changed while syncing. Please refresh.", 409);
+    return;
+  }
+  await transaction(owner, async (sql) => {
+    const [row] =
+      await sql`select snapshot->'saved' as saved from health.sources where provider='oura' and revision=${rev} and vault is not null for update`;
+    if (!row)
+      throw new Problem("Oura changed while syncing. Please refresh.", 409);
+    const saved = replaceReadings(
+      row.saved ?? {},
+      ring,
+      from,
+      to,
+      loaded,
+      pulse,
+    );
+    await sql`update health.sources set snapshot=jsonb_set(snapshot,'{saved}',${JSON.stringify(saved)}::text::jsonb),synced_at=clock_timestamp() where provider='oura' and revision=${rev}`;
+  });
+}
 export async function connectOura(
   owner: string,
   grant: Grant,
@@ -183,7 +262,7 @@ export async function connectOura(
   return transaction(owner, async (sql) => {
     if (!rev) return snapshot(sql, "oura", null, {}, vault, null);
     verifyWrite(
-      await sql`update health.sources set vault=${vault},snapshot='{}'::jsonb,synced_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
+      await sql`update health.sources set vault=${vault},snapshot=snapshot-'saved',synced_at=null,subscribed_until=null,notified_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
     );
   });
 }
@@ -250,8 +329,15 @@ export async function syncOura(
       : undefined,
   ]);
   if (samples) readings.ring = mergeRing(readings.ring, samples.ring);
-  if ((await revision(owner, "oura")) !== source.rev)
-    throw new Problem("Oura changed while syncing. Please refresh.", 409);
+  await finishOuraRead(
+    owner,
+    source.rev,
+    readings.ring,
+    from,
+    today,
+    readings.loaded,
+    !!samples,
+  );
   return {
     ...readings,
     trace: samples?.trace,
@@ -290,8 +376,7 @@ export async function syncPulse(
     source.zone,
     to === today ? today : undefined,
   );
-  if ((await revision(owner, "oura")) !== rev)
-    throw new Problem("Oura changed. Please refresh.", 409);
+  await finishOuraRead(owner, rev, response.ring, start, to, [], true);
   return response;
 }
 export async function saveWorkouts(

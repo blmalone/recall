@@ -30,9 +30,19 @@ export default function Privacy() {
         readiness, activity, stress, heart rate, heart health, blood oxygen,
         workouts and sessions from Oura. The server passes selected readings to
         the open dashboard for charts and comparisons with the owner’s habits
-        and workouts. The readings and comparisons are not saved to the
-        database, browser storage or a server cache. The encrypted connection is
-        saved so the dashboard can request fresh readings.
+        and workouts. Baseline saves the encrypted connection. By default, API
+        readings stay in the open view. A site owner with written approval from
+        Oura can configure storage of daily summaries. Settings explains which
+        mode is active. Individual samples and comparisons are never saved to
+        the database or a server cache.
+      </p>
+      <p>
+        The owner can also import a personal Oura export. The browser reads the
+        ZIP or CSV locally. Saving the preview sends dates and daily
+        measurements to the private database. The original file, personal
+        details, notes, tags and individual samples stay on the device. Remove
+        the saved export in Settings to clear that copy and keep the Oura
+        connection.
       </p>
       <p>
         For live updates, Oura and Hevy can notify this dashboard about changes.
@@ -71,21 +81,22 @@ export default function Privacy() {
       <h2>Control and deletion</h2>
       <p>
         Open <Link href="/#settings">Settings</Link> to inspect connections,
-        unlink a local folder or remove a source. Imported HabitKit and Hevy
-        history and connection details are kept while that source is in use.
-        Removal deletes the source’s records and credentials from the active
-        database. Close any other open tabs to clear their current view. The
-        originals stay with the provider or on the device.
+        unlink a local folder or remove a source. Imported Oura, HabitKit and
+        Hevy history and connection details are kept while that source is in
+        use. Removal deletes the source’s records and credentials from the
+        active database. Close any other open tabs to clear their current view.
+        The originals stay with the provider or on the device.
       </p>
       <p>
         To stop Oura access, remove Oura in Settings and revoke the app in{" "}
         <a href="https://cloud.ouraring.com/" rel="noreferrer">
           Oura Cloud
         </a>
-        . A Hevy key can be revoked in Hevy. Clear site data in the browser to
-        remove local settings and folder references. Preferences remain in the
-        owner’s database until changed or deleted by the owner, who administers
-        this private installation.
+        . Remove the workout notification in Hevy Developers and revoke the key
+        there. Clear site data in the browser to remove local settings and
+        folder references. Preferences remain in the owner’s database until
+        changed or deleted by the owner, who administers this private
+        installation.
       </p>
       <Link href="/terms">Terms of service →</Link>
     </main>

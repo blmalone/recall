@@ -166,7 +166,7 @@ test("encrypted credentials are bound to the owner and service, with fresh nonce
   assert.throws(() => seal("x", "y", "z"));
 });
 test("folder refresh reads only the newest named daily backup and fails with no permission", async () => {
-  const { newest } = await import("../app/folder");
+  const { newest, readFile } = await import("../app/folder");
   const calls: string[] = [];
   const directory = {
     queryPermission: async () => "prompt" as PermissionState,
@@ -189,7 +189,8 @@ test("folder refresh reads only the newest named daily backup and fails with no 
     },
   };
   const result = await newest(directory);
-  assert.equal(result.length, 2);
+  assert.equal((await readFile(result.file)).length, 2);
+  assert.equal(result.backupAt, 1788529000000);
   assert.deepEqual(calls, ["habitkit_backup_abc_1788529000000.json"]);
   let prompted = false;
   await assert.rejects(

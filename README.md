@@ -26,11 +26,21 @@ Heart-rate samples are read separately and reduced to daily minimum, maximum and
 
 Oura workouts and meditation sessions remain separate from Hevy. Each is counted only once per activity day in Insights. A comparison date without a log must be after the first known entry in that collection, before today, have steps and have fewer than 12 hours of recorded non-wear. This coverage rule is a practical filter, not proof of inactivity.
 
+### Optional Oura file import
+
+Under **Settings → Oura Ring → Import Oura export**, choose the ZIP of CSV files from the [Oura Membership Hub](https://support.ouraring.com/hc/en-us/articles/4409086524819-Oura-Membership), or one CSV with its original filename. Check the dates and metric count, then choose **Save history**. This works with or without an API connection. A browser worker opens recognized files on your device. The server accepts only dates and numeric daily summaries. No tags, notes, raw sample lists, credentials or original files are uploaded.
+
+- Supported collections include `dailyactivity`, `dailysleep`, `sleepmodel`, `dailyreadiness`, `dailystress`, `dailyresilience`, `dailyspo2`, `dailycardiovascularage`, `vo2max`, `workout`, `session` and `heartrate`. The parser accepts semicolon or comma delimiters. Each ZIP can include one file per collection.
+- Each import updates the dates and fields provided. Repeating it cannot add a second workout or sleep for the same day. New live readings take precedence over matching file values in the active view. The personal archive remains a separate copy. **Manage Oura export → Remove saved export** deletes it and keeps your connection. Removing Oura deletes both.
+- The limits are 256 MiB for the ZIP and total recognized contents, 128 MiB per recognized file and 3.9 MB for the saved daily summary. If needed, use individual CSV files or a smaller date range.
+
+Storage of API readings is off by default. See [section 4(a)(xx) of the Oura API agreement](https://cloud.ouraring.com/legal/api-agreement). Only installations with prior written approval from Oura should enable the server option below. In that mode a successful request also saves daily summaries without the individual samples. Removing Oura deletes saved API history.
+
 ### HabitKit on iPhone
 
 You can choose the latest [daily backup](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery) in **iCloud Drive → HabitKit**. For changes since that backup, choose **Settings → Backup & Restore → Export a copy** in HabitKit and save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
 
-On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
+On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Import new entries when I open Baseline and every minute while visible on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. Settings shows the creation time of the backup separately from the last check. Unchanged files are skipped on automatic checks. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
 
 The browser stores a read-only folder handle in IndexedDB on that device. No iCloud password, server access to your folder or background job is involved. Unlink in Settings on that device or clear site storage. Other browsers can use file upload.
 
@@ -116,6 +126,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | GOOGLE_SUB | Optional Google subject restriction |
 | HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
+| OURA_API_STORAGE_APPROVED | Leave false unless Oura has given prior written permission for API storage. Independent of personal file imports. |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 
 Keep the encryption key stable. Losing it requires reconnecting providers. The public source code contains no production data or login credentials.

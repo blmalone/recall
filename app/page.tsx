@@ -21,7 +21,8 @@ import {
   type Provider,
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
-import { mergeRing } from "../lib/ring";
+import { mergeRing, replaceReadings } from "../lib/ring";
+import { ArchiveImport } from "./archive";
 import { api, ago, message, names, type Panel, type Controls } from "./client";
 import { Brand, Orbit } from "./shared";
 import { Overview } from "./overview";
@@ -30,6 +31,7 @@ import { Insights, Trends } from "./explore";
 import {
   FolderAccess,
   newest,
+  readFile,
   storedFolder,
   type BackupCheck,
   type FolderLink,
@@ -102,7 +104,9 @@ export default function Home() {
     const { ring, ...live } = oura;
     return {
       ...account,
-      ring,
+      ring: Object.keys(account.ring).length
+        ? mergeRing(account.ring, ring)
+        : ring,
       sources: { ...account.sources, oura: { ...status, ...live } },
     };
   }, [account, oura]);
@@ -269,10 +273,16 @@ export default function Home() {
       notify(label);
       if (link) {
         try {
-          await storedFolder(data.email, link);
+          await storedFolder(data.email, {
+            handle: link.handle,
+            onOpen: link.onOpen,
+          });
           checkedOnOpen.current = true;
           setFolder(link);
-          setBackupCheck({ at: new Date().toISOString() });
+          setBackupCheck({
+            at: new Date().toISOString(),
+            backupAt: link.backupAt,
+          });
         } catch {
           notify(
             (payload ? "Imported. " : "") +
@@ -324,7 +334,23 @@ export default function Home() {
         try {
           if (p === "habitkit" && folder) {
             if (!data.sources.habitkit) continue;
-            const habits = await newest(folder.handle, !opening);
+            const { file, backupAt } = await newest(folder.handle, !opening);
+            const version = [
+              data.sources.habitkit.revision,
+              backupAt,
+              file.lastModified,
+              file.size,
+            ].join("/");
+            const checked = { at: new Date().toISOString(), backupAt, version };
+            if (
+              opening &&
+              typeof backupCheck === "object" &&
+              backupCheck.version === version
+            ) {
+              setBackupCheck(checked);
+              continue;
+            }
+            const habits = await readFile(file);
             const delta = habitChanges(data.habits, habits);
             if (delta.lost || delta.removed) {
               setBackupCheck("review");
@@ -334,7 +360,7 @@ export default function Home() {
                 );
               continue;
             }
-            setBackupCheck({ at: new Date().toISOString() });
+            setBackupCheck(checked);
             if (!(delta.newEntries || delta.added || delta.changed)) continue;
             await api({
               op: p,
@@ -362,11 +388,6 @@ export default function Home() {
                   ...view,
                   trace: view.pulse ? previous.trace : undefined,
                 };
-              const prior = Object.fromEntries(
-                Object.entries(previous.ring).filter(
-                  ([date]) => date < view.from,
-                ),
-              );
               const backfill =
                 !!previous.pulseTo && previous.pulse === "loading";
               return {
@@ -377,7 +398,14 @@ export default function Home() {
                 pulseTo: backfill ? previous.pulseTo : undefined,
                 pulseFrom: backfill ? previous.pulseFrom : undefined,
                 trace: view.trace ?? (view.pulse ? previous.trace : undefined),
-                ring: { ...prior, ...view.ring },
+                ring: replaceReadings(
+                  previous.ring,
+                  view.ring,
+                  view.from,
+                  dayAt(view.synced, data.settings.zone),
+                  view.loaded ?? [],
+                  view.pulse === "ready",
+                ),
               };
             });
           } else if (p === "hevy") {
@@ -417,7 +445,7 @@ export default function Home() {
             },
       );
     },
-    [data, folder, read],
+    [data, folder, read, backupCheck],
   );
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
@@ -510,7 +538,8 @@ export default function Home() {
     },
     sync,
   };
-  const syncable = folder || data.sources.oura || data.sources.hevy;
+  const syncable =
+    folder || data.sources.oura?.connected || data.sources.hevy?.connected;
   const last = Object.values(data.sources)
     .map((s) => s?.synced)
     .filter((t): t is string => !!t)
@@ -643,14 +672,23 @@ export default function Home() {
           </button>
         </div>
       )}
-      {panel && (
-        <Setup
-          model={model}
-          panel={panel}
-          busy={busy}
+      {panel === "archive" ? (
+        <ArchiveImport
+          data={data}
+          busy={!!busy}
           close={() => setPanel(undefined)}
           submit={submit}
         />
+      ) : (
+        panel && (
+          <Setup
+            model={model}
+            panel={panel}
+            busy={busy}
+            close={() => setPanel(undefined)}
+            submit={submit}
+          />
+        )
       )}
     </>
   );

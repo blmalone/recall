@@ -566,7 +566,9 @@ export function Overview({ model, open, trend, sync, busy }: Controls) {
   const [chosen, setDate] = useState("");
   const connected = data.sources.oura;
   const min =
-    connected && !connected.full && first > "2013-01-01" ? "2013-01-01" : first;
+    connected?.connected && !connected.full && first > "2013-01-01"
+      ? "2013-01-01"
+      : first;
   const date = chosen && chosen <= today && chosen >= min ? chosen : today;
   const ringDays = Object.keys(data.ring)
     .filter((d) => d <= date)

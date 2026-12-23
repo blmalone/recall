@@ -1,7 +1,7 @@
 import { Problem, type Provider } from "../lib/types";
 import type { Model } from "../lib/metrics";
 export type Panel =
-  "oura" | "hevy" | "habitkit" | "settings" | { remove: Provider };
+  "oura" | "hevy" | "habitkit" | "settings" | "archive" | { remove: Provider };
 export type Controls = {
   model: Model;
   busy: string;
