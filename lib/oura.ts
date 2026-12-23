@@ -284,43 +284,76 @@ export async function heartRates(
   end: string,
   zone: string,
 ) {
-  const stop = AbortSignal.timeout(110000);
-  const url = new URL(apiRoot + "heartrate");
-  // Oura heart samples use UTC instants. An extra day on either side covers
-  // every UTC offset, including daylight-saving changes.
-  url.searchParams.set("start_datetime", shift(start, -1) + "T00:00:00Z");
-  url.searchParams.set("end_datetime", shift(end, 2) + "T00:00:00Z");
-  url.searchParams.set("fields", "timestamp,bpm,source");
+  const cancel = new AbortController();
+  const stop = AbortSignal.any([cancel.signal, AbortSignal.timeout(130000)]);
   const days: Record<string, Samples> = {};
-  for await (const page of pages(url, token, pulsePage, stop)) {
-    for (const { bpm, source, timestamp } of page.data) {
-      if (bpm <= 0 || !Number.isFinite(Date.parse(timestamp))) continue;
-      const day = dayAt(timestamp, zone);
-      if (day < start || day > end) continue;
-      days[day] ??= {
-        count: 0,
-        total: 0,
-        min: bpm,
-        max: bpm,
-        awake: 0,
-        awakeCount: 0,
-        training: 0,
-        trainingCount: 0,
-      };
-      const s = days[day];
-      s.count++;
-      s.total += bpm;
-      s.min = Math.min(s.min, bpm);
-      s.max = Math.max(s.max, bpm);
-      if (source === "awake") {
-        s.awake += bpm;
-        s.awakeCount++;
-      }
-      if (source === "workout") {
-        s.training += bpm;
-        s.trainingCount++;
+  // Time-series requests have a shorter range than daily collections.
+  // Fetch bounded UTC windows. The API may include both endpoints, so
+  // accept the start instant and leave the end instant for the next page.
+  const chunks: { start: string; end: string }[] = [];
+  const endUTC = shift(end, 2);
+  for (
+    let cursor = shift(start, -1);
+    cursor < endUTC;
+    cursor = shift(cursor, 29)
+  ) {
+    const through = shift(cursor, 29);
+    chunks.push({ start: cursor, end: through < endUTC ? through : endUTC });
+  }
+  async function run() {
+    while (chunks.length) {
+      const bounds = chunks.pop();
+      if (!bounds) return;
+      const url = new URL(apiRoot + "heartrate");
+      const from = bounds.start + "T00:00:00+00:00",
+        to = bounds.end + "T00:00:00+00:00";
+      const first = Date.parse(from),
+        last = Date.parse(to);
+      url.searchParams.set("start_datetime", from);
+      url.searchParams.set("end_datetime", to);
+      for await (const page of pages(url, token, pulsePage, stop)) {
+        for (const { bpm, source, timestamp } of page.data) {
+          const time = Date.parse(timestamp);
+          if (
+            bpm <= 0 ||
+            !Number.isFinite(time) ||
+            time < first ||
+            time >= last
+          )
+            continue;
+          const day = dayAt(timestamp, zone);
+          if (day < start || day > end) continue;
+          days[day] ??= {
+            count: 0,
+            total: 0,
+            min: bpm,
+            max: bpm,
+            awake: 0,
+            awakeCount: 0,
+            training: 0,
+            trainingCount: 0,
+          };
+          const s = days[day];
+          s.count++;
+          s.total += bpm;
+          s.min = Math.min(s.min, bpm);
+          s.max = Math.max(s.max, bpm);
+          if (source === "awake") {
+            s.awake += bpm;
+            s.awakeCount++;
+          }
+          if (source === "workout") {
+            s.training += bpm;
+            s.trainingCount++;
+          }
+        }
       }
     }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(chunks.length, 3) }, run));
+  } finally {
+    cancel.abort();
   }
   const ring: Ring = {};
   for (const [date, s] of Object.entries(days)) {

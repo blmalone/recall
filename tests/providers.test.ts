@@ -431,3 +431,24 @@ test("an optional endpoint outage discards its partial page, with no extra permi
   assert.equal(calls.includes("daily_spo2"), false);
   assert.equal(calls.includes("daily_stress"), false);
 });
+
+test("Oura heart-rate requests stay below 30 days and keep a shared boundary exactly once", async (t) => {
+  const calls = t.mock.method(globalThis, "fetch", async (url: URL) => {
+    const begin = Date.parse(url.searchParams.get("start_datetime") ?? "");
+    const end = Date.parse(url.searchParams.get("end_datetime") ?? "");
+    const rows = [
+      { timestamp: "2026-01-29T00:00:00Z", bpm: 75, source: "awake" },
+      { timestamp: "2026-01-29T01:00:00Z", bpm: 105, source: "awake" },
+    ];
+    if (end - begin > 30 * 86400000) return new Response(null, { status: 400 });
+    return Response.json({
+      data: rows.filter(
+        (r) =>
+          Date.parse(r.timestamp) >= begin && Date.parse(r.timestamp) <= end,
+      ),
+    });
+  });
+  const result = await heartRates("fake", "2026-01-01", "2026-04-01", "UTC");
+  assert.equal(calls.mock.callCount(), 4);
+  assert.equal(result["2026-01-29"].dailyHeart, 90);
+});
