@@ -349,24 +349,34 @@ export default function Home() {
               op: p,
               full: full || !!current.full,
               from: from ?? current.from,
-              recent,
+              recent: recent && !!current.from,
             });
             if (view.revision !== current.revision) {
               reload = true;
               continue;
             }
             setOura((previous) => {
-              if (!recent || previous?.revision !== view.revision) return view;
+              if (previous?.revision !== view.revision) return view;
+              if (!recent || !current.from)
+                return {
+                  ...view,
+                  trace: view.pulse ? previous.trace : undefined,
+                };
               const prior = Object.fromEntries(
                 Object.entries(previous.ring).filter(
                   ([date]) => date < view.from,
                 ),
               );
+              const backfill =
+                !!previous.pulseTo && previous.pulse === "loading";
               return {
                 ...view,
                 from: previous.from,
                 full: previous.full,
-                pulseFrom: view.from,
+                pulse: backfill ? "loading" : view.pulse,
+                pulseTo: backfill ? previous.pulseTo : undefined,
+                pulseFrom: backfill ? previous.pulseFrom : undefined,
+                trace: view.trace ?? (view.pulse ? previous.trace : undefined),
                 ring: { ...prior, ...view.ring },
               };
             });
@@ -412,8 +422,9 @@ export default function Home() {
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
     const connection = data.sources.oura;
-    if (connection?.connected && loadedOura.current !== connection.revision) {
-      loadedOura.current = connection.revision;
+    const id = connection?.revision + "/" + data.settings.zone;
+    if (connection?.connected && loadedOura.current !== id) {
+      loadedOura.current = id;
       void sync("oura", afterAuth.current, undefined, true);
       afterAuth.current = false;
       return;
@@ -425,27 +436,34 @@ export default function Home() {
   }, [folder, busy, panel, data, sync, now]);
   // Heart-rate samples can take longer than the rest of the daily data.
   // Load them in parallel with use of the dashboard and ignore obsolete reads.
+  const pulseRevision = oura?.pulse === "loading" ? oura.revision : undefined;
+  const pulseTo =
+    oura && zone ? (oura.pulseTo ?? dayAt(oura.synced, zone)) : undefined;
+  const pulseFrom =
+    oura?.pulseFrom ??
+    (oura && (Object.keys(oura.ring).sort()[0] ?? oura.from));
+  const historic = !!oura?.pulseTo;
   useEffect(() => {
-    if (oura?.pulse !== "loading" || !zone) return;
+    if (!pulseRevision || !pulseFrom || !pulseTo) return;
     // Keep years of high-frequency data out of a single server request.
     // Newest days appear first, with no overlapping local calendar days.
-    const to = oura.pulseTo ?? dayAt(oura.synced, zone);
-    const first =
-      oura.pulseFrom ?? Object.keys(oura.ring).sort()[0] ?? oura.from;
-    const from = [first, shift(to, -111)].sort()[1];
+    const to = pulseTo,
+      first = pulseFrom;
+    const from = [first, shift(to, historic ? -111 : -6)].sort()[1];
     const more = from > first;
     const controller = new AbortController();
-    void api<Pick<OuraView, "ring">>(
-      { op: "pulse", revision: oura.revision, from, to },
+    void api<Pick<OuraView, "ring" | "trace">>(
+      { op: "pulse", revision: pulseRevision, from, to },
       controller.signal,
     )
-      .then(({ ring }) => {
+      .then(({ ring, trace }) => {
         if (!controller.signal.aborted)
           setOura((current) =>
-            current === oura
+            current?.revision === pulseRevision && current.pulse === "loading"
               ? {
                   ...current,
                   ring: mergeRing(current.ring, ring),
+                  trace: trace ?? current.trace,
                   pulse: more ? "loading" : "ready",
                   pulseTo: more ? shift(from, -1) : undefined,
                   pulseFrom: first,
@@ -458,11 +476,13 @@ export default function Home() {
         if (error instanceof Problem && [401, 409].includes(error.status))
           void read();
         setOura((current) =>
-          current === oura ? { ...current, pulse: "failed" } : current,
+          current?.revision === pulseRevision
+            ? { ...current, pulse: "failed" }
+            : current,
         );
       });
     return () => controller.abort();
-  }, [oura, read, zone]);
+  }, [pulseRevision, pulseFrom, pulseTo, historic, read, zone]);
   if (unauthorized) return <Login />;
   if (!model || !data)
     return (
@@ -503,6 +523,18 @@ export default function Home() {
         paused={!!(busy || panel)}
         read={read}
         folder={!!folder?.onOpen}
+        checkedHevy={(revision, synced) =>
+          setAccount((current) => {
+            if (current?.sources.hevy?.revision !== revision) return current;
+            return {
+              ...current,
+              sources: {
+                ...current.sources,
+                hevy: { ...current.sources.hevy, synced },
+              },
+            };
+          })
+        }
         refresh={(provider) =>
           sync(provider, false, undefined, true, provider === "oura")
         }

@@ -8,6 +8,7 @@ import { dayAt, shift } from "./calendar";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { history, heartRates, renew, type Grant } from "./oura";
+import { mergeRing } from "./ring";
 import { keyReady, seal, unseal } from "./vault";
 import {
   Problem,
@@ -234,12 +235,33 @@ export async function syncOura(
     : full
       ? "2013-01-01"
       : [start, shift(today, -90)].filter((d): d is string => !!d).sort()[0];
-  const readings = await history(source.access, from, today, source.scopes);
+  const includeHeart = source.scopes?.includes("heartrate");
+  // Small foreground refreshes include the current week of samples. They
+  // can finish while an older segment is still loading in another request.
+  const [readings, samples] = await Promise.all([
+    history(source.access, from, today, source.scopes),
+    recent && includeHeart
+      ? heartRates(source.access, from, today, source.zone, today).catch(
+          (error) => {
+            if (!(error instanceof Problem)) throw error;
+            return undefined;
+          },
+        )
+      : undefined,
+  ]);
+  if (samples) readings.ring = mergeRing(readings.ring, samples.ring);
   if ((await revision(owner, "oura")) !== source.rev)
     throw new Problem("Oura changed while syncing. Please refresh.", 409);
   return {
     ...readings,
-    pulse: source.scopes?.includes("heartrate") ? "loading" : undefined,
+    trace: samples?.trace,
+    pulse: !includeHeart
+      ? undefined
+      : !recent
+        ? "loading"
+        : samples
+          ? "ready"
+          : "failed",
     revision: source.rev,
     synced: now.toISOString(),
     from,
@@ -261,10 +283,16 @@ export async function syncPulse(
   const to = end ?? today;
   if (start > to || to > today || start < shift(to, -111))
     throw new Problem("Choose up to 112 days ending no later than today.");
-  const ring = await heartRates(source.access, start, to, source.zone);
+  const response = await heartRates(
+    source.access,
+    start,
+    to,
+    source.zone,
+    to === today ? today : undefined,
+  );
   if ((await revision(owner, "oura")) !== rev)
     throw new Problem("Oura changed. Please refresh.", 409);
-  return { ring };
+  return response;
 }
 export async function saveWorkouts(
   owner: string,

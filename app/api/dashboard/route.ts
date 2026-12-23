@@ -158,8 +158,10 @@ export async function POST(req: NextRequest) {
         return json(await db.enableDelivery(owner, a.provider, origin));
       case "activity":
         return json(await db.activity(owner));
-      case "changes":
-        return json({ changed: await db.updateHevy(owner) });
+      case "changes": {
+        const checked = new Date().toISOString();
+        return json({ changed: await db.updateHevy(owner), checked });
+      }
       case "habitkit":
         await db.saveHabits(owner, a.habits, a.replace, a.revision);
         break;

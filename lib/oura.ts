@@ -1,3 +1,4 @@
+import { pulseCollector } from "./pulse";
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import { dayAt, shift, validDay } from "./calendar";
@@ -266,27 +267,18 @@ export async function history(
   };
 }
 
-type Samples = {
-  count: number;
-  total: number;
-  min: number;
-  max: number;
-  awake: number;
-  awakeCount: number;
-  training: number;
-  trainingCount: number;
-};
-// Process the sample stream page by page on the server. Only daily summaries
-// reach the browser. A partial stream never becomes a complete-looking day.
+// Read the sample stream in pages. Only daily summaries and today's
+// time-stamped points reach the open dashboard.
 export async function heartRates(
   token: string,
   start: string,
   end: string,
   zone: string,
+  traceDay?: string,
 ) {
   const cancel = new AbortController();
   const stop = AbortSignal.any([cancel.signal, AbortSignal.timeout(130000)]);
-  const days: Record<string, Samples> = {};
+  const collector = pulseCollector(traceDay);
   // Time-series requests have a shorter range than daily collections.
   // Fetch bounded UTC windows. The API may include both endpoints, so
   // accept the start instant and leave the end instant for the next page.
@@ -323,29 +315,7 @@ export async function heartRates(
             continue;
           const day = dayAt(timestamp, zone);
           if (day < start || day > end) continue;
-          days[day] ??= {
-            count: 0,
-            total: 0,
-            min: bpm,
-            max: bpm,
-            awake: 0,
-            awakeCount: 0,
-            training: 0,
-            trainingCount: 0,
-          };
-          const s = days[day];
-          s.count++;
-          s.total += bpm;
-          s.min = Math.min(s.min, bpm);
-          s.max = Math.max(s.max, bpm);
-          if (source === "awake") {
-            s.awake += bpm;
-            s.awakeCount++;
-          }
-          if (source === "workout") {
-            s.training += bpm;
-            s.trainingCount++;
-          }
+          collector.record(day, time, bpm, source);
         }
       }
     }
@@ -355,17 +325,5 @@ export async function heartRates(
   } finally {
     cancel.abort();
   }
-  const ring: Ring = {};
-  for (const [date, s] of Object.entries(days)) {
-    ring[date] = {
-      dailyHeart: s.total / s.count,
-      lowestHeart: s.min,
-      peakHeart: s.max,
-      ...(s.awakeCount ? { awakeHeart: s.awake / s.awakeCount } : {}),
-      ...(s.trainingCount
-        ? { workoutHeart: s.training / s.trainingCount }
-        : {}),
-    };
-  }
-  return ring;
+  return collector.finish();
 }

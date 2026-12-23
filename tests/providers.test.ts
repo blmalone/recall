@@ -388,13 +388,14 @@ test("sampled heart rate follows cursors, attributes UTC instants to local days 
       next_token: "two",
     });
   });
-  const pulse = await heartRates(
+  const { ring: pulse, trace } = await heartRates(
     "fake",
     "2026-03-08",
     "2026-03-08",
     "America/New_York",
   );
   assert.equal(mock.mock.callCount(), 2);
+  assert.equal(trace, undefined);
   assert.deepEqual(pulse, {
     "2026-03-08": {
       dailyHeart: 88,
@@ -448,7 +449,17 @@ test("Oura heart-rate requests stay below 30 days and keep a shared boundary exa
       ),
     });
   });
-  const result = await heartRates("fake", "2026-01-01", "2026-04-01", "UTC");
+  const { ring: result, trace } = await heartRates(
+    "fake",
+    "2026-01-01",
+    "2026-04-01",
+    "UTC",
+    "2026-01-29",
+  );
+  assert.deepEqual(
+    trace?.points.map(([, v]) => v),
+    [75, 105],
+  );
   assert.equal(calls.mock.callCount(), 4);
   assert.equal(result["2026-01-29"].dailyHeart, 90);
 });

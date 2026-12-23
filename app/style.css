@@ -2378,3 +2378,90 @@ dialog::backdrop {
     margin-left: 0;
   }
 }
+
+.pulseStrip {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 4vw, 56px);
+  margin-top: var(--gap);
+  padding: 14px var(--pad);
+}
+.pulseText {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.pulseText h2 {
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+.pulseText svg,
+.pulsePlot {
+  color: #f39fba;
+}
+.pulseText svg {
+  width: 20px;
+  height: 20px;
+}
+.pulseReading {
+  font-size: 23px;
+  font-weight: 540;
+  letter-spacing: -0.04em;
+  min-width: 4em;
+  text-align: right;
+}
+.pulsePlot {
+  height: 44px;
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+  flex: 1;
+  min-width: 0;
+}
+.pulsePlot svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+}
+.pulsePlot i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  pointer-events: none;
+}
+.pulsePlot .pulseSelected {
+  width: 8px;
+  height: 8px;
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 5px #f39fba21;
+}
+@media (max-width: 760px) {
+  .pulseStrip {
+    gap: 18px;
+    padding: 10px var(--pad);
+  }
+  .pulseText svg {
+    display: none;
+  }
+  .pulseText h2 {
+    font-size: 14px;
+  }
+  .pulseText small {
+    font-size: 11px;
+  }
+  .pulseReading {
+    min-width: 3.3em;
+    font-size: 19px;
+  }
+  .pulseReading small {
+    font-size: 11px;
+  }
+  .pulsePlot svg {
+    opacity: 0.78;
+  }
+}

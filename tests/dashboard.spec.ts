@@ -3,6 +3,7 @@ import * as db from "../lib/db";
 import { parseExport } from "../lib/habitkit";
 import { dayAt, shift } from "../lib/calendar";
 import { seal } from "../lib/vault";
+import { createHmac } from "node:crypto";
 import { backup, sample, exampleWorkout } from "./fixtures";
 
 const uri = new URL(
@@ -645,12 +646,179 @@ test("extended Oura pulse history is requested in consecutive batches, newest fi
     return route.fulfill({ json: { ring: { [from]: { dailyHeart: 60 } } } });
   });
   await page.goto("/#settings");
-  await expect.poll(() => reads.length).toBe(3);
+  await expect.poll(() => reads.length).toBe(4);
   expect(reads).toEqual([
-    [shift(today, -111), today],
-    [shift(today, -223), shift(today, -112)],
-    [earliest, shift(today, -224)],
+    [shift(today, -6), today],
+    [shift(today, -118), shift(today, -7)],
+    [shift(today, -230), shift(today, -119)],
+    [earliest, shift(today, -231)],
   ]);
   await expect(page.getByText(/Loading heart rate/)).toHaveCount(0);
   await expect(page.getByText(/couldn’t load/)).toHaveCount(0);
+});
+
+test("today's heart rate is time-stamped and a notification refreshes it during a history load", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  const now = Date.parse("2026-09-17T19:00:00Z");
+  const date = "2026-09-17";
+  const f = sample();
+  const status = {
+    connected: true,
+    synced: null,
+    revision: "b459cba5-cd6d-463c-abd6-54f8eafcadcb",
+  };
+  const first = shift(date, -40);
+  const trace = (v: number) => ({
+    day: date,
+    points: [
+      [now - 7200000, 64],
+      [now - 3600000, 74],
+      [now - 3000000, v],
+    ],
+  });
+  let older = false,
+    fresh = false,
+    hevy = 0;
+  let release!: () => void;
+  const blocker = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.clock.install({ time: now });
+  await page.route("**/api/dashboard", async (route) => {
+    const request = route.request();
+    if (request.method() === "GET")
+      return route.fulfill({
+        json: {
+          ...f,
+          ring: {},
+          habits: [],
+          workouts: [],
+          sources: {
+            oura: status,
+            hevy: { ...status, synced: new Date(now).toISOString() },
+          },
+        },
+      });
+    const { op, from, recent } = request.postDataJSON();
+    if (op === "activity")
+      return route.fulfill({
+        json: {
+          oura: { ...status, notified: new Date(now + 5000).toISOString() },
+          hevy: status,
+        },
+      });
+    if (op === "changes") {
+      hevy++;
+      return route.fulfill({
+        json: { changed: false, checked: new Date(now + 62000).toISOString() },
+      });
+    }
+    if (op === "oura") {
+      fresh = !!recent;
+      return route.fulfill({
+        json: {
+          ...status,
+          ring: recent
+            ? { [date]: { dailyHeart: 68, steps: 103 } }
+            : { [first]: { steps: 220 }, [date]: { steps: 100 } },
+          from: recent ? shift(date, -6) : first,
+          full: false,
+          stressAvailable: true,
+          synced: new Date(now + (recent ? 20000 : 0)).toISOString(),
+          pulse: recent ? "ready" : "loading",
+          trace: recent ? trace(80) : undefined,
+        },
+      });
+    }
+    if (op === "pulse") {
+      if (from === first) {
+        older = true;
+        await blocker;
+        return route.fulfill({
+          json: { ring: { [first]: { dailyHeart: 50 } } },
+        });
+      }
+      return route.fulfill({
+        json: { ring: { [date]: { dailyHeart: 65 } }, trace: trace(65) },
+      });
+    }
+    return route.abort();
+  });
+  try {
+    await page.goto("/");
+    const plot = page.getByRole("slider", { name: /Oura heart rate/ });
+    await expect(plot).toHaveAttribute("aria-valuetext", "65 bpm at 2:10 PM");
+    await expect.poll(() => older).toBe(true);
+    await noOverflow(page);
+    await plot.press("Home");
+    await expect(plot).toHaveAttribute("aria-valuetext", "64 bpm at 1:00 PM");
+    await plot.press("ArrowRight");
+    await expect(plot).toHaveAttribute("aria-valuetext", "74 bpm at 2:00 PM");
+    await plot.press("End");
+    await page.clock.fastForward(20000);
+    await expect.poll(() => fresh).toBe(true);
+    await expect(plot).toHaveAttribute("aria-valuetext", "80 bpm at 2:10 PM");
+    release();
+    await page.clock.fastForward(50000);
+    await expect.poll(() => hevy).toBeGreaterThan(0);
+    await expect(plot).toHaveAttribute("aria-valuetext", "80 bpm at 2:10 PM");
+    await page.getByLabel("Previous day").click();
+    await expect(plot).toHaveCount(0);
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByText(/2 days · Latest/)).toBeVisible();
+    await expect(page.getByText(/Loading heart rate/)).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("signed Oura change is an owner-scoped signal with no body saved, and removal ends delivery", async () => {
+  await populate();
+  const host = "owner.example.org";
+  process.env.APP_URL = "https://" + host;
+  process.env.HEALTH_WEBHOOK_OWNER = owner;
+  try {
+    const { NextRequest } = await import("next/server.js");
+    const { POST } = await import("../app/api/hooks/[provider]/route");
+    const raw = JSON.stringify({
+      event_type: "update",
+      data_type: "sleep",
+      object_id: "ignored-marker",
+      user_id: "ignored-identity",
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signed = createHmac("sha256", "fixture")
+      .update(timestamp + raw)
+      .digest("hex");
+    const send = (body: string) =>
+      POST(
+        new NextRequest("https://" + host + "/api/hooks/oura", {
+          method: "POST",
+          headers: {
+            host,
+            "x-oura-timestamp": timestamp,
+            "x-oura-signature": signed,
+          },
+          body,
+        }),
+        { params: Promise.resolve({ provider: "oura" }) },
+      );
+    expect((await send(raw + " ")).status).toBe(401);
+    expect((await db.activity(owner)).oura.notified).toBeUndefined();
+    expect((await send(raw)).status).toBe(200);
+    expect((await db.activity(owner)).oura.notified).toBeTruthy();
+    expect((await db.activity("someone-else")).oura).toBeUndefined();
+    const [record] = await db.transaction(
+      owner,
+      (sql) => sql`select snapshot from health.sources where provider='oura'`,
+    );
+    expect(record.snapshot).toEqual({});
+    await db.remove(owner, "oura");
+    expect((await send(raw)).status).toBe(404);
+  } finally {
+    delete process.env.HEALTH_WEBHOOK_OWNER;
+    delete process.env.APP_URL;
+  }
 });

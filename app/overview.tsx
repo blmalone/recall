@@ -31,6 +31,7 @@ import {
 } from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
+import { TodayPulse } from "./pulse";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
   const fill = Math.min(100, Math.max(0, score ?? 0));
@@ -640,6 +641,11 @@ export function Overview({ model, open, trend, sync, busy }: Controls) {
             </div>
           )}
           <Scores model={model} date={date} trend={trend} />
+          {date === today &&
+            connected?.trace?.day === today &&
+            connected.trace.points.length > 0 && (
+              <TodayPulse trace={connected.trace} zone={data.settings.zone} />
+            )}
           <div className="dailyLayout">
             <Preview model={model} date={date} trend={trend} />
             <Signals model={model} date={date} trend={trend} />

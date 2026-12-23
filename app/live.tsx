@@ -14,6 +14,7 @@ type WatchProps = {
   data: Dashboard;
   paused: boolean;
   folder: boolean;
+  checkedHevy: (revision: string, at: string) => void;
   read: () => Promise<void>;
   refresh: (source: "oura" | "habitkit") => Promise<void>;
 };
@@ -30,6 +31,7 @@ export function LiveChecks({
   data,
   paused,
   folder,
+  checkedHevy,
   read,
   refresh,
 }: WatchProps) {
@@ -52,6 +54,7 @@ export function LiveChecks({
     try {
       const marks = await api<Markers>({ op: "activity" });
       if (
+        marks.hevy?.notified !== hevy?.notified ||
         (["oura", "hevy", "habitkit"] as const).some(
           (p) => marks[p]?.revision !== data.sources[p]?.revision,
         )
@@ -69,13 +72,17 @@ export function LiveChecks({
       ) {
         last.current.hevy = now;
         try {
-          if ((await api<{ changed: boolean }>({ op: "changes" })).changed)
-            await read();
-        } catch {
+          const result = await api<{ changed: boolean; checked?: string }>({
+            op: "changes",
+          });
+          if (result.changed) await read();
+          else if (result.checked) checkedHevy(hevy.revision, result.checked);
+        } catch (error) {
+          if (error instanceof Problem && error.status === 401) throw error;
           failures.push("Hevy");
         }
       }
-      if (oura?.connected && oura.synced && oura.pulse !== "loading") {
+      if (oura?.connected && (oura.pulse !== "loading" || oura.pulseTo)) {
         const event = Date.parse(marks.oura?.notified ?? "");
         const cutoff = Math.max(since(oura), last.current.oura);
         if (

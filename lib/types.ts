@@ -9,7 +9,12 @@ export type Settings = {
 };
 export type Daily = Partial<Record<Signal, number>>;
 export type Ring = Record<string, Daily>;
+export type PulseTrace = {
+  day: string;
+  points: [time: number, bpm: number][];
+};
 export type Coverage = {
+  trace?: PulseTrace;
   loaded?: string[];
   unavailable?: string[];
   pulse?: "loading" | "ready" | "failed";
