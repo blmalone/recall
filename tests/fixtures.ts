@@ -1,5 +1,6 @@
 import { dayAt, shift } from "../lib/calendar";
-import type { Dashboard, WorkoutDetail } from "../lib/types";
+import { workingSets } from "../lib/training";
+import type { Dashboard, WorkoutDetail, Exercise } from "../lib/types";
 
 export function backup() {
   return {
@@ -56,6 +57,30 @@ export function exampleWorkout(date: string): WorkoutDetail {
   };
 }
 
+export function sampleSets(title: string, index: number): Exercise[] {
+  const names =
+    title === "Legs & core"
+      ? ["Squat (Barbell)", "Leg Extension", "Calf Raise"]
+      : title === "Full body"
+        ? ["Pull Up", "Goblet Squat"]
+        : ["Bench press", "Overhead Press", "Pull Up"];
+  return names.map((name, n) => {
+    const kg =
+      name === "Pull Up"
+        ? undefined
+        : (name.includes("Squat") ? 90 : n === 0 ? 50 : 30) -
+          Math.floor(index / 10) * 2.5 +
+          (index % 3 === 1 ? 2.5 : 0);
+    return {
+      name,
+      sets: [
+        { type: "warmup", kg: kg ? kg * 0.8 : undefined, reps: 8 },
+        { type: "normal", kg, reps: 8 - (index % 4) },
+        { type: "normal", kg, reps: 6 - (index % 3) },
+      ],
+    };
+  });
+}
 export function sample(): Dashboard {
   const today = dayAt(new Date(), "America/New_York");
   const status = {
@@ -97,6 +122,8 @@ export function sample(): Dashboard {
         stress: 85 + level * 4,
         activity: 75 + level,
         steps: 8462 + level * 360,
+        nonWear: i === 7 ? 890 : 55,
+        ...(i % 3 === 1 ? { ringWorkouts: 1 } : {}),
         respiration: 14.3,
         deep: 86 + level,
         rem: 110 + level,
@@ -104,11 +131,17 @@ export function sample(): Dashboard {
     }
     if (i % 3 === 1 || i % 5 === 3) {
       const { detail: _, ...w } = exampleWorkout(day);
+      const title = ["Legs & core", "Upper body", "Full body"][i % 3];
+      const detail = sampleSets(title, data.workouts.length);
+      const sets = detail.flatMap((ex) => ex.sets);
       data.workouts.push({
         ...w,
-        title: ["Legs & core", "Upper body", "Full body"][i % 3],
-        volume: 4810 - i * 12,
-        sets: 18,
+        title,
+        lifts: workingSets(detail),
+        exercises: detail.length,
+        volume: sets.reduce((n, set) => n + (set.kg ?? 0) * (set.reps ?? 0), 0),
+        reps: sets.reduce((n, set) => n + (set.reps ?? 0), 0),
+        sets: sets.length,
       });
     }
     data.habits.forEach((h, j) => {

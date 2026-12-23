@@ -13,6 +13,15 @@ export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
 }
 function axis(m: Metric, dates: string[], height: number) {
+  if (m.id === "workoutDays") {
+    const grouped = m.unit === "%";
+    const y = (v: number) => 14 + height * (1 - v / (grouped ? 100 : 1));
+    const labels = (grouped ? [0, 25, 50, 75, 100] : [0, 1]).map((v) => ({
+      y: y(v),
+      label: grouped ? String(v) : v ? "Yes" : "No",
+    }));
+    return { y, labels };
+  }
   const { min = 0, max = 1 } = summary(m, dates);
   const unit = m.unit;
   const padding = Math.max(
@@ -38,7 +47,7 @@ function axis(m: Metric, dates: string[], height: number) {
     ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((v) => v * pow >= span) ?? 10) *
     pow;
   if (
-    m.bars &&
+    (m.bars || m.unit === "reps") &&
     m.unit !== "min" &&
     Number.isInteger(min) &&
     Number.isInteger(max) &&

@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
+import { workingSets } from "./training";
 import { history, heartRates, renew, type Grant } from "./oura";
 import { mergeRing, replaceReadings } from "./ring";
 import { apiStorageApproved } from "./storage";
@@ -84,7 +85,9 @@ export async function dashboard(
       workouts: [],
     };
     const rows =
-      await sql`select provider,revision,synced_at,notified_at,subscribed_until,vault is not null as connected,snapshot from health.sources`;
+      await sql`select provider,revision,synced_at,notified_at,subscribed_until,vault is not null as connected,snapshot,
+        case when provider='hevy' then (select jsonb_object_agg(id,exercises) from health.sessions) end as exercises
+        from health.sources`;
     for (const row of rows) {
       const name: Provider = row.provider;
       result.sources[name] = {
@@ -95,7 +98,13 @@ export async function dashboard(
         subscribedUntil: row.subscribed_until?.toISOString(),
       };
       if (name === "habitkit") result.habits = row.snapshot;
-      if (name === "hevy") result.workouts = row.snapshot;
+      // Read the summary and sets from the same database snapshot. Keep
+      // full set lists on the server until a specific workout is opened.
+      if (name === "hevy")
+        result.workouts = row.snapshot.map((w: Workout) => ({
+          ...w,
+          lifts: workingSets(row.exercises?.[w.id] ?? []),
+        }));
       if (name === "oura" && result.sources.oura) {
         const archive = row.snapshot.archive ?? {};
         const saved = result.storeApi ? (row.snapshot.saved ?? {}) : {};

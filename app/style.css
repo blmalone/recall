@@ -505,8 +505,8 @@ nav a[aria-current] svg {
 
 /* Overview */
 .scores,
-.dailyLayout,
-.pair {
+.pair,
+.dailyLayout {
   display: grid;
   gap: var(--gap);
 }
@@ -576,13 +576,11 @@ nav a[aria-current] svg {
 }
 .preview,
 .signals,
-.habits,
 .training,
 .wideChart,
 .stats,
 .breakdown,
-.compare .compareBody,
-.habitReport {
+.compare .compareBody {
   padding: var(--pad);
 }
 .preview {
@@ -619,8 +617,7 @@ nav a[aria-current] svg {
   margin: 14px 0 15px;
 }
 .previewValue strong,
-.diff,
-.habitReport strong {
+.diff {
   font-size: 35px;
   line-height: 1.15;
   letter-spacing: -0.055em;
@@ -636,7 +633,6 @@ nav a[aria-current] svg {
   flex-direction: column;
 }
 .signals .row,
-.habits > .row,
 .training > .row {
   min-height: 32px;
   margin-bottom: 10px;
@@ -652,8 +648,7 @@ nav a[aria-current] svg {
   border-bottom: 1px solid var(--line);
 }
 .signals button:last-child,
-.session:last-child,
-.habitRow:last-child {
+.session:last-child {
   border-bottom: none;
 }
 .signals button > span:first-child {
@@ -671,41 +666,10 @@ nav a[aria-current] svg {
 .signals .row small {
   font-size: 12px;
 }
-.pair {
-  margin-top: var(--gap);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-}
-.pair:empty {
-  display: none;
-}
-.pair > :only-child {
-  grid-column: 1/-1;
-}
-.habits,
 .training {
   padding-top: 21px;
   padding-bottom: 17px;
 }
-.week {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(90px, 1fr) repeat(7, minmax(22px, 8.25%));
-  align-items: center;
-  padding: 2px 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.week > button {
-  padding: 6px 0;
-  text-align: center;
-}
-.habitRow {
-  padding: 9px 0;
-  min-height: 58px;
-  border-bottom: 1px solid var(--line);
-}
-.habitRow > span:first-child,
 .workoutTitle {
   color: var(--text);
   font-size: 14px;
@@ -713,34 +677,12 @@ nav a[aria-current] svg {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.habitRow small,
 .workoutTitle small,
 .prefs small,
 .sourceTitle small {
   display: block;
   margin-top: 3px;
   font-size: 12px;
-}
-.habitRow > span:not(:first-child) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: center;
-  height: 25px;
-  width: min(82%, 25px);
-  border-radius: 7px;
-  background: #ffffff06;
-  color: #838b96;
-  font-size: 11px;
-}
-.habitRow > span.logged:not(:first-child) {
-  color: var(--green);
-  background: var(--weak);
-}
-.habitRow svg {
-  width: 15px;
-  height: 15px;
-  stroke-width: 2.2;
 }
 .session {
   display: flex;
@@ -782,59 +724,6 @@ nav a[aria-current] svg {
 .expand {
   margin-top: 7px;
 }
-.habitReport {
-  display: grid;
-  grid-template-columns: 0.44fr 1fr;
-  gap: 32px;
-  align-items: center;
-  padding: 28px 36px;
-  background:
-    radial-gradient(ellipse 55% 185% at -8% -40%, #1d3331, transparent),
-    var(--panel);
-}
-.habitReport > div {
-  min-width: 0;
-}
-.habitReport strong {
-  display: block;
-  font-size: 52px;
-  margin: 12px 0 3px;
-}
-.habitReport .noEntries {
-  grid-column: 1/-1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  margin-top: -5px;
-}
-.noEntries .link {
-  margin: 0;
-  white-space: nowrap;
-}
-.habitReport b {
-  color: var(--text);
-  margin-left: 4px;
-}
-.habitReport > div:first-child button {
-  margin-top: 18px;
-}
-.frequency button {
-  display: block;
-  width: 100%;
-  min-height: 65px;
-}
-.frequency button small {
-  flex-shrink: 0;
-}
-.frequency .bar {
-  margin-top: 10px;
-  height: 5px;
-}
 .nudge {
   display: flex;
   align-items: center;
@@ -864,6 +753,317 @@ nav a[aria-current] svg {
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
+.dailyLayout > :only-child {
+  grid-column: 1/-1;
+}
+.pair {
+  margin-top: var(--gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.pair > :only-child {
+  grid-column: 1/-1;
+}
+.dailyLayout + .preview {
+  margin-top: var(--gap);
+}
+.training {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.trainingWeek,
+.habitFallback,
+.exerciseLink,
+.liftButton,
+.topSet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.habitFallback {
+  padding: var(--pad);
+}
+.trainingWeek {
+  padding: 12px 16px;
+  background: var(--raised);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.trainingWeek small,
+.liftButton small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.weekDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 53%;
+  max-width: 245px;
+  gap: 5px;
+  text-align: center;
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+.weekDays span::before {
+  content: "";
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+  margin-bottom: 7px;
+  background: #414851;
+}
+.weekDays [data-state="1"] {
+  color: #ffbf98;
+}
+.weekDays [data-state="1"]::before {
+  background: #ffb78b;
+}
+.weekDays [data-state="unknown"]::before {
+  background: transparent;
+  border: 1px dashed #535961;
+  box-sizing: border-box;
+}
+.training > .session {
+  flex: 1;
+  min-height: 82px;
+}
+.training > p {
+  margin: auto 0;
+  padding: 18px 0;
+  font-size: 14px;
+}
+.training .liftHeader {
+  margin: 12px 0 2px;
+}
+.liftButton {
+  min-height: 63px;
+  font-size: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.liftButton:last-child {
+  border: 0;
+}
+.liftButton span:first-child {
+  margin-right: auto;
+  font-weight: 490;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.liftButton b {
+  font-size: 13.5px;
+  white-space: nowrap;
+  font-weight: 510;
+}
+.liftButton svg:not(.lucide) {
+  width: 68px;
+  color: var(--lilac);
+  margin-right: 8px;
+}
+.liftButton .lucide {
+  width: 16px;
+  color: var(--muted);
+}
+.trainingBack {
+  display: flex;
+  margin: -9px 0 10px;
+  overflow-wrap: anywhere;
+}
+.exerciseLink {
+  min-height: 42px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.exerciseLink span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--green);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.exerciseLink svg {
+  width: 15px;
+}
+.exerciseSearch {
+  display: block;
+  position: relative;
+  margin-bottom: 8px;
+}
+.exerciseSearch input[type="search"] {
+  width: 100%;
+  padding-left: 39px;
+  font-size: 16px;
+}
+.exerciseSearch svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+dialog:has(.liftHistory, .exerciseSearch) {
+  width: min(560px, calc(100vw - 26px));
+}
+.training .modal > .row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--panel);
+  padding-block: 10px;
+  margin-top: -10px;
+}
+.topSet {
+  align-items: baseline;
+  gap: 18px;
+}
+.topSet strong {
+  display: block;
+  font-weight: 530;
+  font-size: clamp(20px, 5.8vw, 28px);
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+  margin-top: 5px;
+}
+.topSet > div + div {
+  text-align: right;
+}
+.topSet > div + div strong {
+  color: var(--sub);
+  font-size: clamp(17px, 4.7vw, 23px);
+}
+.liftDelta {
+  font-size: 13px;
+  margin: 6px 0 14px;
+  color: var(--green);
+}
+.liftNote {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 3px 0 14px;
+}
+.liftLegend,
+.liftLegend span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.liftLegend {
+  margin-top: 18px;
+}
+.liftLegend span {
+  gap: 6px;
+}
+.liftLegend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 8px;
+}
+.liftBests {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 10px;
+  border-block: 1px solid var(--edge);
+  padding: 16px 0;
+}
+.liftBests b {
+  display: block;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  margin: 4px 0;
+}
+.liftBests small {
+  display: block;
+}
+.liftRow {
+  display: grid;
+  grid-template-columns: 1.05fr 1.2fr 0.75fr;
+  gap: 6px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  font-size: 13px;
+}
+.liftRow > :not(:first-child) {
+  text-align: right;
+}
+.liftRow span {
+  color: var(--sub);
+}
+.liftRow:last-child {
+  border-bottom: 0;
+}
+.liftTable {
+  margin-top: 7px;
+}
+@media (max-width: 900px) and (min-width: 761px), (max-width: 480px) {
+  .trainingWeek {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+  .training .session {
+    min-height: 72px;
+  }
+  .training .liftHeader {
+    margin-top: 8px;
+  }
+  .liftButton {
+    min-height: 54px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  .liftButton svg:not(.lucide) {
+    width: 42px;
+    margin-right: 3px;
+  }
+  .liftButton b {
+    font-size: 12.5px;
+  }
+  .liftButton small {
+    font-size: 11px;
+  }
+  .weekDays {
+    gap: 4px;
+  }
+}
+@media (max-width: 480px) {
+  .liftBests b {
+    font-size: 14px;
+  }
+  .liftBests small,
+  .topSet small,
+  .liftRow small {
+    font-size: 11px;
+  }
+  .liftRow {
+    font-size: 12px;
+  }
+  .topSet {
+    gap: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .liftButton svg:not(.lucide) {
+    display: none;
+  }
+  .trainingWeek {
+    padding: 9px;
+    gap: 5px;
+  }
+  .weekDays {
+    width: 50%;
+  }
+  .topSet small {
+    font-size: 10px;
+  }
+}
+
 /* Trends and comparisons */
 .picker {
   position: relative;
@@ -1180,6 +1380,89 @@ td svg.lucide {
   color: var(--muted);
   height: 14px;
   width: 14px;
+}
+.patterns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr));
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.pattern {
+  padding: 20px var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.pattern[aria-pressed="true"] {
+  background: #17231f;
+  border-color: #396252;
+}
+.pattern > span {
+  margin-right: auto;
+}
+.pattern b {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  font-weight: 510;
+}
+.pattern small {
+  display: block;
+  margin-top: 5px;
+}
+.pattern strong {
+  font-size: 23px;
+  font-weight: 500;
+  white-space: nowrap;
+  letter-spacing: -0.045em;
+}
+.pattern > svg {
+  width: 21px;
+  height: 21px;
+}
+.typical {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+}
+.sensitivity {
+  display: block;
+  color: #ffbf98;
+  margin-top: 8px;
+  max-width: 40ch;
+}
+@media (hover: hover) {
+  .pattern:hover {
+    border-color: var(--green);
+  }
+}
+@media (max-width: 760px) {
+  .patterns {
+    gap: 9px;
+  }
+  .pattern {
+    padding: 14px var(--pad);
+    gap: 10px;
+  }
+  .pattern b {
+    font-size: 13px;
+  }
+  .pattern strong {
+    font-size: 19px;
+  }
+  .pattern small {
+    font-size: 11px;
+  }
+  .pattern > svg {
+    width: 17px;
+  }
+}
+@media (max-width: 390px) {
+  .pattern > svg {
+    display: none;
+  }
+  .pattern strong {
+    font-size: 17px;
+  }
 }
 .compareFilters {
   display: grid;
@@ -1712,11 +1995,11 @@ dialog::backdrop {
     border-color: #50565e;
   }
   .session:hover .workoutTitle,
-  .habitRow:not(:disabled):hover > span:first-child,
+  .liftButton:hover span:first-child,
+  .exerciseLink:hover,
+  .trainingWeek:hover b,
   .signals button:hover > span:first-child,
   .intro:hover .sourceTitle,
-  .week button:hover,
-  .frequency button:hover,
   td button:hover {
     color: var(--green);
   }
@@ -1777,9 +2060,6 @@ dialog::backdrop {
   .signals button > span:first-child {
     font-size: 13px;
     gap: 7px;
-  }
-  .week {
-    grid-template-columns: minmax(88px, 1fr) repeat(7, 8.5%);
   }
 }
 @media (max-width: 870px) {
@@ -2013,11 +2293,10 @@ dialog::backdrop {
   }
   .dailyLayout,
   .pair,
-  .compareBody,
-  .habitReport {
+  .compareBody {
     grid-template-columns: minmax(0, 1fr);
   }
-  .signals {
+  .dailyLayout:has(.preview) .signals {
     grid-row: 1;
   }
   .signals button {
@@ -2033,13 +2312,11 @@ dialog::backdrop {
     font-size: 12.5px;
   }
   .signals .row,
-  .training > .row,
-  .habits > .row {
+  .training > .row {
     margin-bottom: 6px;
   }
   .signals,
-  .training,
-  .habits {
+  .training {
     padding-top: 17px;
     padding-bottom: 11px;
   }
@@ -2051,57 +2328,6 @@ dialog::backdrop {
   }
   .previewValue strong {
     font-size: 30px;
-  }
-  .habitReport {
-    padding: var(--pad);
-    gap: 12px;
-  }
-  .habitReport > div:first-child {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: baseline;
-    gap: 6px 13px;
-  }
-  .habitReport strong {
-    grid-row: 2;
-    margin: 0;
-    font-size: 38px;
-  }
-  .habitReport > div:first-child button {
-    justify-self: end;
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
-  }
-  .habitReport p {
-    font-size: 12px;
-  }
-  .habitReport .noEntries {
-    margin-top: 4px;
-    padding-top: 8px;
-    font-size: 12px;
-  }
-  .habitReport .eyebrow {
-    font-size: 10px;
-    letter-spacing: 0.075em;
-  }
-  .habitReport .link {
-    font-size: 12px;
-  }
-  .week {
-    grid-template-columns: minmax(86px, 1fr) repeat(7, 9%);
-  }
-  .habitRow > span:first-child {
-    font-size: 13px;
-  }
-  .habitRow > span:not(:first-child) {
-    height: auto;
-    aspect-ratio: 1;
-    border-radius: 6px;
-  }
-  .habitRow svg {
-    width: 13px;
-    height: 13px;
   }
   .nudge {
     align-items: flex-start;

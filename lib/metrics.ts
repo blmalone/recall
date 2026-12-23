@@ -1,4 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
+import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
 export type Metric = {
@@ -6,7 +7,7 @@ export type Metric = {
   name: string;
   unit: string;
   color: string;
-  group: "Oura" | "Hevy" | "HabitKit";
+  group: "Oura" | "Hevy" | "HabitKit" | "Training";
   values: Record<string, number>;
   bars?: boolean;
   note?: string;
@@ -39,7 +40,13 @@ export function buildModel(
   for (const key of ["ringWorkouts", "sessions"] as const) {
     const logs = metrics[key].values;
     const first = Object.keys(logs).sort()[0];
-    if (!first) continue;
+    if (
+      !first ||
+      data.sources.oura?.unavailable?.includes(
+        key === "sessions" ? "Sessions" : "Workouts",
+      )
+    )
+      continue;
     for (const [day, row] of Object.entries(data.ring)) {
       if (day < first || day >= today || logs[day] != null) continue;
       if ((row.steps ?? 0) > 0 && row.nonWear != null && row.nonWear < 720)
@@ -49,7 +56,7 @@ export function buildModel(
   const sessions: Record<string, Workout[]> = {};
   const weight = data.settings.weight;
   const training = [
-    ["workouts", "Workouts", "sessions"],
+    ["workouts", "Hevy workouts", "sessions"],
     ["volume", "Weight lifted", weight],
     ["training", "Workout duration", "min"],
     ["sets", "Sets", "sets"],
@@ -67,7 +74,9 @@ export function buildModel(
       note:
         id === "volume"
           ? "Positive logged weight × reps, including warm-ups. Bodyweight is excluded."
-          : undefined,
+          : id === "workouts"
+            ? "Sessions recorded in Hevy. A zero means no Hevy log, even if another source recorded exercise."
+            : undefined,
     };
   for (const item of data.workouts) {
     const day = dayAt(item.start, data.settings.zone);
@@ -92,6 +101,26 @@ export function buildModel(
     metrics.reps.values[date] = rows.reduce((n, w) => n + w.reps, 0);
     metrics.sets.values[date] = rows.reduce((n, w) => n + w.sets, 0);
   }
+  const { trained, split } = trainingDays(data, sessions, today);
+  const workoutDays: Metric = {
+    id: "workoutDays",
+    name: "Workout days",
+    group: "Training",
+    color: peach,
+    values: trained,
+    unit: "",
+    bars: true,
+    note: "One per date across Hevy, Oura and explicit Workout or Exercise entries in HabitKit. A day with no log needs tracking coverage. Today stays open until a workout is recorded or the day ends.",
+  };
+  const strengthSplit: Metric = {
+    id: "strengthSplit",
+    name: "Lower vs upper body",
+    group: "Training",
+    values: split,
+    unit: "",
+    color: peach,
+  };
+  if (Object.values(trained).includes(1)) metrics.workoutDays = workoutDays;
   const logged = new Set(data.habits.flatMap((h) => Object.keys(h.values)));
   const totals: Metric = {
     id: "logged",
@@ -139,6 +168,16 @@ export function buildModel(
   const available = Object.values(metrics).filter(
     (m) => Object.keys(m.values).length,
   );
+  // The strength comparison uses 0 to denote upper body, not an absence
+  // of training. It has no numeric meaning as a line in Trends.
+  const exposures = [
+    ...(metrics.workoutDays ? [workoutDays] : []),
+    ...(Object.keys(split).length ? [strengthSplit] : []),
+    metrics.workouts,
+    metrics.ringWorkouts,
+    metrics.sessions,
+    ...available.filter((m) => m.id.startsWith("habit:")),
+  ].filter((m) => Object.keys(m.values).length);
   const dates = Array.from(activityDates)
     .filter((d) => d <= today)
     .sort();
@@ -146,6 +185,7 @@ export function buildModel(
     today,
     data,
     metrics,
+    exposures,
     sessions,
     available,
     first: dates[0] ?? today,
@@ -194,13 +234,19 @@ export function groupTrend(
     if (!groups.length || start) groups.push([]);
     groups[groups.length - 1].push(date);
   }
-  const series: Metric[] = metrics.map((metric) => ({ ...metric, values: {} }));
+  const series: Metric[] = metrics.map((metric) => ({
+    ...metric,
+    unit: metric.id === "workoutDays" ? "%" : metric.unit,
+    values: {},
+  }));
   const periods: TrendPeriods = {};
   const labels = groups.map((group) => {
     const first = group[0];
     const counts = metrics.map((metric, index) => {
       const { avg, n } = mean(group.map((day) => metric.values[day]));
-      if (avg != null) series[index].values[first] = avg;
+      if (avg != null)
+        series[index].values[first] =
+          metric.id === "workoutDays" ? avg * 100 : avg;
       return n;
     });
     periods[first] = { end: group[group.length - 1], counts };
@@ -213,6 +259,28 @@ export function dailyGoal(habit: Habit, date: string) {
     habit.targets?.find((t) => date >= t.start && (!t.end || date <= t.end))
       ?.amount ?? 1
   );
+}
+function comparisonGroup(
+  values: number[],
+): ReturnType<typeof mean> & { middle?: [number, number] } {
+  const stats = mean(values);
+  if (stats.n < 5) return stats;
+  values.sort((a, b) => a - b);
+  function percentile(fraction: number) {
+    const at = fraction * (values.length - 1);
+    const index = Math.floor(at);
+    return values[index] + (values[index + 1] - values[index]) * (at - index);
+  }
+  return { ...stats, middle: [percentile(0.25), percentile(0.75)] };
+}
+// A useful warning for personal data with a few unusually high or low
+// readings. Recompute one group at a time, leaving one paired date out.
+function sensitiveToOneDay(values: number[], avg: number, other: number) {
+  const total = avg * values.length;
+  return values.some((value) => {
+    const remaining = (total - value) / (values.length - 1);
+    return avg > other ? remaining <= other + 1e-8 : remaining >= other - 1e-8;
+  });
 }
 export function compare(
   exposure: Metric,
@@ -241,11 +309,64 @@ export function compare(
     const positive = goal ? log >= dailyGoal(goal, d) : log > 0;
     (positive ? withLog : withoutLog).push(value);
   }
-  const yes = mean(withLog),
-    no = mean(withoutLog);
+  const yes = comparisonGroup(withLog),
+    no = comparisonGroup(withoutLog);
   const difference =
     yes.avg != null && no.avg != null ? yes.avg - no.avg : undefined;
-  return { yes, no, difference, missing, unknown, total: yes.n + no.n };
+  const sensitive =
+    yes.avg != null &&
+    no.avg != null &&
+    Math.min(yes.n, no.n) >= 3 &&
+    Math.abs(yes.avg - no.avg) > 1e-8 &&
+    (sensitiveToOneDay(withLog, yes.avg, no.avg) ||
+      sensitiveToOneDay(withoutLog, no.avg, yes.avg));
+  return {
+    yes,
+    no,
+    difference,
+    missing,
+    unknown,
+    total: yes.n + no.n,
+    ...(sensitive && { sensitive }),
+  };
+}
+
+export function trainingPatterns(model: Model, dates: string[]) {
+  // Fixed questions, never ranked by effect size. Prefer the targeted
+  // comparison when there are enough upper and lower body days.
+  const results = [];
+  for (const id of ["sleep", "hrv"]) {
+    const outcome = model.metrics[id];
+    for (const key of id === "sleep"
+      ? ["workoutDays", "strengthSplit"]
+      : ["strengthSplit", "workoutDays"]) {
+      const exposure = model.exposures.find((m) => m.id === key);
+      if (!exposure) continue;
+      const { yes, no, difference, sensitive } = compare(
+        exposure,
+        outcome,
+        dates,
+        1,
+        model.today,
+      );
+      if (difference == null || Math.min(yes.n, no.n) < 3) continue;
+      const overlap =
+        yes.middle && no.middle
+          ? yes.middle[1] >= no.middle[0] && no.middle[1] >= yes.middle[0]
+          : undefined;
+      results.push({
+        exposure,
+        outcome,
+        yes,
+        no,
+        difference,
+        overlap,
+        sensitive,
+      });
+      break;
+    }
+  }
+  return results;
 }
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 export function clockLabel(value: number) {
@@ -262,6 +383,8 @@ export function format(
   delta = false,
   short = false,
 ) {
+  if (m.id === "workoutDays" && m.unit !== "%")
+    return value == null ? "Unknown" : value ? "Logged" : "No log";
   if (value == null || !Number.isFinite(value)) return "—";
   if (Math.abs(value) < 1e-8) value = 0;
   const sign = delta && value > 0 ? "+" : value < 0 ? "−" : "";

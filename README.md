@@ -1,10 +1,10 @@
 # Baseline
 
-A private, single-user dashboard for recovery, habits and strength training. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
+A private, single-user dashboard for recovery and strength training. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
 
-- **Overview** compares a selected day with your preceding 30 days. Browse daily readings, habit quantities and workout sets.
+- **Overview** compares a selected day with your preceding 30 days. Check recovery and recent training first. Tap an exercise for its progress or a workout for its full set log.
 - **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. For more than 90 days, the chart starts with weekly averages, or monthly averages beyond 548 days. Use the interval menu to switch back to daily values. Touch, hover or use the arrow keys to see dates, readings and the number of recorded days per metric. Weeks start on Monday. Partial periods include only dates within the selected range. The statistics, table and Insights always use daily data.
-- **Insights** compares two groups of days. See averages, differences, sample sizes and exclusions for a selected habit or workout.
+- **Insights** highlights differences in sleep and next-morning HRV. Compare training days or optionally select a habit. See the averages, group sizes, spread and missing dates.
 - **Settings** manages connections, imports, time zone, weight units and data removal.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
@@ -24,7 +24,7 @@ The server uses [Oura API v2](https://api.ouraring.com/v2/docs) with the [author
 
 Heart-rate samples are read separately and reduced to daily minimum, maximum and mean, plus awake and workout means. Measurements are grouped by the selected time zone, so a sample can appear on a different date after travel. These are sample averages. They do not represent a continuous recording. Bedtime is shown in local time with the day changing at noon when calculating the average, so 23:50 and 00:10 average to midnight.
 
-Oura workouts and meditation sessions remain separate from Hevy. Each is counted only once per activity day in Insights. A comparison date without a log must be after the first known entry in that collection, before today, have steps and have fewer than 12 hours of recorded non-wear. This coverage rule is a practical filter, not proof of inactivity.
+Individual Oura workout and meditation counts remain available separately. For these Oura-only comparisons, a date without a log must follow the first event in that collection, precede today, have steps and have fewer than 12 hours of recorded non-wear. The combined **Workout days** measure is explained below.
 
 ### Optional Oura file import
 
@@ -52,6 +52,10 @@ Generate a [personal API key](https://developers.hevy.com/api-key) in Hevy Pro. 
 
 Workouts use the local start date in your chosen zone. Volume sums positive recorded weight × reps, including warm-ups. Body weight and assistance estimates are excluded. Values are stored in kilograms and can be displayed in pounds.
 
+**Exercise progress** uses working sets with at least one rep. Exercises match by name ignoring case and extra spaces, so equipment variations stay distinct. The top set is the heaviest set, with more reps breaking ties. Unweighted movements use the most reps in a set. Assisted movements use the least recorded assistance. A single session can have a different top set and total rep record.
+
+The chart shows the top set for each training date, spaced by training day. The table and the latest and previous session comparison keep separate workouts on the same date. Personal bests use all available sessions through the day selected on Overview. Frequency counts sessions in the 28 calendar days ending on that day. Use **Hevy history** to open older workouts and the volume chart.
+
 ### Automatic updates
 
 With a single owner configured, open Settings and select **Enable Oura notifications**. Baseline verifies the callback and requests changes to enabled collections. An open dashboard renews subscriptions near expiry. Notifications only record the delivery time. No Oura readings are included in the saved notification.
@@ -64,9 +68,12 @@ The automatic checks pause in hidden tabs, when offline or while a form is open.
 
 - The personal average covers the 30 calendar days **before** the selected date. A real zero counts. A missing reading does not. There is no filling in gaps or carrying a prior measurement forward.
 - The Insights filter selects **activity dates** through yesterday. Sleep and overnight outcomes use the following Oura day. Daytime outcomes such as stress and steps use the same day. A workout on Monday is paired with sleep ending Tuesday morning.
-- Each date contributes at most one observation. Multiple workouts count as one workout day. A day without a Hevy log counts as a comparison day only from the first recorded session through the last fully synced day. It can still include unrecorded exercise.
+- **Workout days** combines Hevy sessions, Oura workouts and positive entries for a HabitKit habit named exactly “Workout” or “Exercise” after trimming and ignoring case. Inverse habits, skips, unrelated check-ins and entries outside the habit’s tracking dates are excluded. One or more logs on a date count once, regardless of overlap or number of sessions.
+- **No workout logged** requires a completed date with an explicit zero for that habit or Oura workout coverage, steps and less than 12 hours off finger. An unobserved date stays unknown. A missing log cannot confirm a rest day. The separate **Hevy workouts** filter compares logging in Hevy alone from the first session through the last fully synced date.
+- **Lower vs upper body** groups recognized Hevy exercises across all workouts on each date. Squats and leg curls are lower-body examples. Bench presses and pull-ups are upper-body examples. Mixed or unrecognized days are omitted. This is a name-based estimate and custom exercise names may be missed.
+- The two highlights use fixed comparisons within the selected dates. Sleep prioritizes workout days against days without a log. HRV prioritizes lower against upper body. If a comparison lacks three paired days per group the other grouping is tried, then the highlight is omitted. Highlights are never ranked by how large the differences look.
 - A positive habit entry is compared with zero or a day within the tracking period when only other habits were logged. Dates without any HabitKit tracking and marked skips are excluded. For quantity goals, switch between any amount and reaching the daily target in effect that day. A recorded event for a quit habit can mean a lapse.
-- Days missing an outcome are excluded from both groups. Differences use unrounded means and are shown only when both groups have observations. Fewer than five observations on either side triggers a caution. This is a display convention, not a statistical test. Temperature uses degrees Celsius. A change in efficiency uses percentage points.
+- Days missing an outcome are excluded from both groups. Differences use unrounded means and are shown only when both groups have observations. Fewer than five observations on either side triggers a caution. With at least three days in each group, Baseline also flags a difference that can disappear or reverse when just one paired date is left out. From five observations, each group shows its middle 50% of readings (25th to 75th percentile). This describes day-to-day variation. It cannot establish confidence in the difference or causation. Temperature uses degrees Celsius. A change in efficiency uses percentage points.
 
 ## Local development
 
@@ -135,6 +142,6 @@ Keep the encryption key stable. Losing it requires reconnecting providers. The p
 
 Next.js serves a static interface and authenticated route handlers. A signed, HTTP-only secure session identifies the owner. State-changing dashboard requests require a matching origin. Server responses containing health data are marked private and uncacheable. Charts use local SVG with keyboard, touch and pointer interaction. No analytics, inference services or external font requests are needed.
 
-Postgres enforces owner policies for sources, workout details and preferences. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. Workout sets load separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
+Postgres enforces owner policies for sources, workout details and preferences. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. The authenticated dashboard receives a compact top set and rep total per exercise and session. Opening an individual workout loads the full set list separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
 
 Licensed under [MIT](LICENSE).

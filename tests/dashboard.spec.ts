@@ -4,7 +4,7 @@ import { parseExport } from "../lib/habitkit";
 import { dayAt, shift } from "../lib/calendar";
 import { seal } from "../lib/vault";
 import { createHmac } from "node:crypto";
-import { backup, sample, exampleWorkout } from "./fixtures";
+import { backup, sample, exampleWorkout, sampleSets } from "./fixtures";
 
 const uri = new URL(
   process.env.TEST_DATABASE_URL || "postgres://localhost/missing",
@@ -36,8 +36,8 @@ async function populate() {
   const secret = seal(owner, "hevy", "sample-api-key");
   await db.saveWorkouts(
     owner,
-    data.workouts.map((w) => ({
-      ...exampleWorkout(w.start.slice(0, 10)),
+    data.workouts.map(({ lifts: _, ...w }, i) => ({
+      detail: sampleSets(w.title, i),
       ...w,
     })),
     secret,
@@ -111,9 +111,18 @@ test("isolates owners, keeps credentials private, removes workout detail and blo
   const response = await request.get("/api/dashboard");
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toContain("no-store");
+  // Overview gets per-exercise summaries. Raw sets stay behind the
+  // owner-scoped, on-demand session request.
   expect(await response.text()).not.toMatch(
-    /vault|sample-api-key|fake-token|Bench press/,
+    /vault|sample-api-key|fake-token|warmup|"detail":|"sets":\[/,
   );
+  const first = (await response.json()).workouts[0];
+  expect(first.lifts[0]).toEqual({
+    name: "Bench press",
+    kg: 50,
+    reps: 8,
+    totalReps: 14,
+  });
   const bad = await request.post("/api/dashboard", {
     headers: { origin: "https://other.example" },
     data: { op: "remove", provider: "hevy" },
@@ -125,7 +134,7 @@ test("isolates owners, keeps credentials private, removes workout detail and blo
   });
   expect(badZone.status()).toBe(400);
   const id = sample().workouts[0].id;
-  expect(await db.details(owner, id)).toHaveLength(1);
+  expect(await db.details(owner, id)).toHaveLength(3);
   await db.remove(owner, "hevy");
   await expect(db.details(owner, id)).rejects.toThrow();
   expect((await request.get("/api/recall")).status()).toBe(404);
@@ -231,6 +240,9 @@ for (const width of [320, 390, 1280]) {
         page.getByRole("heading", { name: "Daily metrics" }),
       ).toBeVisible();
       await expect(page.locator(".scores")).toContainText("Readiness");
+      await expect(page.locator(".training h2")).toBeInViewport();
+      await expect(page.locator(".trainingWeek")).toContainText("days logged");
+      await expect(page.locator(".habitRow")).toHaveCount(0);
       await noOverflow(page);
       await page.getByLabel("Previous day").click();
       const priorDay = shift(dayAt(new Date(), "America/New_York"), -1);
@@ -242,10 +254,34 @@ for (const width of [320, 390, 1280]) {
       await page.getByLabel("Previous day").click();
       await page.getByRole("button", { name: "Today", exact: true }).click();
       await page.locator(".session").first().click();
-      await expect(page.getByText("Bench press")).toBeVisible();
-      await expect(page.getByText("40 kg · 8 reps")).toBeVisible();
-      await page.getByLabel("Close").click();
-      await page.getByRole("link", { name: "Trends" }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("40 kg · 8 reps")).toBeVisible();
+      await dialog.getByRole("button", { name: /Bench press/ }).click();
+      await expect(dialog.locator(".topSet")).toContainText("50 kg × 8");
+      await expect(dialog.locator(".liftBests")).toContainText("Best set");
+      await expect(dialog.locator(".liftBests")).toContainText("Last 28 days");
+      await dialog.getByRole("slider").press("ArrowLeft");
+      await expect(dialog.locator(".tip")).toContainText("Reps");
+      await noOverflow(page);
+      await dialog.getByRole("button", { name: "Upper body" }).click();
+      await expect(dialog.getByText("40 kg · 8 reps")).toBeVisible();
+      await dialog.getByLabel("Close").click();
+      await page.getByRole("button", { name: "All exercises" }).click();
+      await dialog.getByLabel("Find an exercise").fill("squat");
+      await dialog.getByRole("button", { name: /Squat \(Barbell\)/ }).click();
+      await expect(dialog.locator(".liftRow").first()).toContainText(
+        "Total reps",
+      );
+      await dialog.getByLabel("Close").click();
+      await page.locator(".trainingWeek").click();
+      await expect(page.getByLabel("Primary metric")).toHaveValue(
+        "workoutDays",
+      );
+      await expect(page.locator(".stats")).toContainText("Unknown");
+      await page.getByRole("button", { name: "1Y" }).click();
+      await expect(page.locator(".axisTitle")).toContainText("% days");
+      await page.getByRole("button", { name: "30D" }).click();
+      await page.getByLabel("Primary metric").selectOption("sleep");
       await page.getByText("Overlay metric").click();
       await expect(page.getByLabel("Comparison metric")).toHaveValue("hrv");
       await page.getByRole("button", { name: "7D" }).click();
@@ -272,6 +308,25 @@ for (const width of [320, 390, 1280]) {
       await noOverflow(page);
       await page.getByRole("link", { name: "Insights" }).click();
       await expect(page.locator(".compare")).toContainText("Next morning");
+      await expect(page.getByLabel("Activity or habit")).toHaveValue(
+        "workoutDays",
+      );
+      await page.locator(".pattern").filter({ hasText: "HRV" }).click();
+      await expect(page.getByLabel("Activity or habit")).toHaveValue(
+        "strengthSplit",
+      );
+      await expect(page.locator(".bars")).toContainText("Lower body");
+      await expect(page.locator(".bars")).toContainText("Upper body");
+      await expect(page.locator(".bars")).toContainText("Middle 50%");
+      await page.getByText("How days are counted").click();
+      await expect(page.locator(".caveat")).toContainText("skip mixed days");
+      await page.getByRole("button", { name: "7D" }).click();
+      await expect(page.getByLabel("Activity or habit")).toHaveValue(
+        "strengthSplit",
+      );
+      await expect(page.getByLabel("Health outcome")).toHaveValue("hrv");
+      await expect(page.locator(".caveat")).toContainText("Small sample");
+      await noOverflow(page);
       await page.getByLabel("Activity or habit").selectOption("habit:h0");
       await page.getByLabel("Health outcome").selectOption("hrv");
       await expect(page.locator(".sample")).toContainText("paired days");
@@ -645,6 +700,12 @@ test("Hevy update events add, correct and delete workouts without duplicate hist
     const detail = await db.details(owner, "new");
     expect(detail[0].sets[0].reps).toBe(14);
     expect(JSON.stringify(detail)).not.toContain("private");
+    const corrected = (
+      await db.dashboard(owner, "demo@example.org")
+    ).workouts.find((w) => w.id === "new");
+    expect(corrected?.lifts).toEqual([
+      { name: "Pull", reps: 14, kg: 0, totalReps: 14 },
+    ]);
     remove = true;
     expect(await db.updateHevy(owner)).toBeTruthy();
     expect(

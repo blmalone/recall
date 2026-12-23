@@ -1,10 +1,19 @@
 import { useState } from "react";
-import { ArrowLeftRight, ArrowUpRight, Info, Plus, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  HeartPulse,
+  Moon,
+  Info,
+  Plus,
+  X,
+} from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import {
   format,
   summary,
   compare,
+  trainingPatterns,
   groupTrend,
   type Metric,
 } from "../lib/metrics";
@@ -67,6 +76,19 @@ function Stats({
   color: string;
 }) {
   const { n, avg, min, max } = summary(m, dates);
+  const logged = dates.filter((day) => m.values[day] === 1).length;
+  const values =
+    m.id === "workoutDays"
+      ? [
+          ["Logged", logged],
+          ["No log", n - logged],
+          ["Unknown", dates.length - n],
+        ]
+      : [
+          ["Average", format(m, avg)],
+          ["Lowest", format(m, min)],
+          ["Highest", format(m, max)],
+        ];
   return (
     <section className="panel stats">
       <div className="row">
@@ -79,14 +101,10 @@ function Stats({
         </small>
       </div>
       <div className="statValues">
-        {[
-          ["Average", avg],
-          ["Lowest", min],
-          ["Highest", max],
-        ].map(([key, val]) => (
+        {values.map(([key, val]) => (
           <div key={key}>
             <small>{key}</small>
-            <strong>{format(m, val as number)}</strong>
+            <strong>{val}</strong>
           </div>
         ))}
       </div>
@@ -137,6 +155,13 @@ export function Trends({
     scale === "day"
       ? undefined
       : groupTrend(dates, overlay ? [main, overlay] : [main], scale);
+  const workouts = main.id === "workoutDays" || overlay?.id === "workoutDays";
+  function axisLabel(metric: Metric) {
+    if (metric.id === "workoutDays") return plot ? "% days" : "Logged";
+    return metric.unit === "min" || metric.unit === "clock"
+      ? "hh:mm"
+      : metric.unit || "Quantity";
+  }
   return (
     <>
       <div className="pageTitle">
@@ -204,11 +229,7 @@ export function Trends({
           ) : null}
         </div>
         <div className={longRange ? "axisTitle longRange" : "axisTitle"}>
-          <span style={{ color: main.color }}>
-            {main.unit === "min" || main.unit === "clock"
-              ? "hh:mm"
-              : main.unit || "Quantity"}
-          </span>
+          <span style={{ color: main.color }}>{axisLabel(main)}</span>
           <div className="plotDates">
             {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}
             {longRange && (
@@ -227,11 +248,7 @@ export function Trends({
             )}
           </div>
           {overlay ? (
-            <span style={{ color: other }}>
-              {overlay.unit === "min" || overlay.unit === "clock"
-                ? "hh:mm"
-                : overlay.unit || "Quantity"}
-            </span>
+            <span style={{ color: other }}>{axisLabel(overlay)}</span>
           ) : (
             <span />
           )}
@@ -245,6 +262,10 @@ export function Trends({
         />
         <div className="chartCaption">
           {overlay ? "Each line or bar uses its own scale. " : ""}
+          {workouts &&
+            (plot
+              ? "Workout days show the share of observed days with a workout. "
+              : "A workout bar means logged. A dot marks an observed day with no log. ")}
           {plot
             ? "Averages use recorded days only. Touch or hover for day counts."
             : "Gaps indicate missing data. Touch or hover for daily values."}
@@ -329,24 +350,26 @@ const daytime = [
   "mediumMinutes",
 ];
 export function Insights({ model, busy, sync }: Controls) {
-  const { first, today, metrics } = model;
+  const { first, today, metrics, exposures } = model;
   const end = shift(today, -1);
   const [selection, setRange] = useState(() => preset("90", end, first));
   const range =
     selection.period === "all" ? preset("all", end, first) : selection;
-  const [subject, setSubject] = useState("workouts");
+  const [choice, setChoice] = useState<{ subject: string; target: string }>();
   const [useGoal, setUseGoal] = useState(true);
-  const [target, setTarget] = useState("sleep");
-  const exposures = model.available.filter(
-    (m) =>
-      m.id.startsWith("habit:") ||
-      ["workouts", "ringWorkouts", "sessions"].includes(m.id),
-  );
+  const dates = days(range.from, range.to);
+  const patterns = trainingPatterns(model, dates);
   const outcomes = [...morning, ...daytime]
     .map((id) => metrics[id])
     .filter((m) => Object.keys(m.values).length);
-  const exposure = exposures.find((m) => m.id === subject) ?? exposures[0];
-  const outcome = outcomes.find((m) => m.id === target) ?? outcomes[0];
+  const exposure =
+    exposures.find((m) => m.id === choice?.subject) ??
+    patterns[0]?.exposure ??
+    exposures[0];
+  const outcome =
+    outcomes.find((m) => m.id === choice?.target) ??
+    patterns[0]?.outcome ??
+    outcomes[0];
   if (!exposure || !outcome)
     return (
       <>
@@ -359,14 +382,17 @@ export function Insights({ model, busy, sync }: Controls) {
               : !outcome
                 ? exposure
                   ? "Connect Oura to compare sleep and HRV with your existing " +
-                    (exposure.group === "Hevy" ? "workouts." : "habit log.")
+                    (exposure.group === "HabitKit" ? "habit log." : "workouts.")
                   : "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
                 : "Add a HabitKit backup or connect Hevy to compare habits and training with your Oura readings."
           }
         />
       </>
     );
-  const workout = exposure.id === "workouts" || exposure.id === "ringWorkouts";
+  const combined = exposure.id === "workoutDays";
+  const split = exposure.id === "strengthSplit";
+  const workout =
+    combined || exposure.id === "workouts" || exposure.id === "ringWorkouts";
   const meditation = exposure.id === "sessions";
   const selectedHabit = model.data.habits.find(
     (h) => "habit:" + h.id === exposure.id,
@@ -376,8 +402,7 @@ export function Insights({ model, busy, sync }: Controls) {
     !selectedHabit.inverse;
   const goal = hasGoal && useGoal ? selectedHabit : undefined;
   const lag = morning.includes(outcome.id) ? 1 : 0;
-  const dates = days(range.from, range.to);
-  const { yes, no, difference, total, unknown, missing } = compare(
+  const { yes, no, difference, total, unknown, missing, sensitive } = compare(
     exposure,
     outcome,
     dates,
@@ -390,13 +415,24 @@ export function Insights({ model, busy, sync }: Controls) {
     low = Math.min(yes.n, no.n) < 5;
   const negative = (yes.avg ?? 0) < 0 || (no.avg ?? 0) < 0;
   const signed = outcome.unit === "°C" && negative;
-  const comparison = meditation
-    ? "days with a recorded session and days without one"
-    : workout
-      ? "days with a logged workout and days without one"
-      : goal
-        ? "days you met your target and days you fell short"
-        : "days with a positive entry and days without one";
+  const groups = split
+    ? ["Lower body", "Upper body"]
+    : meditation
+      ? ["Session logged", "No session logged"]
+      : workout
+        ? ["Workout logged", "No workout logged"]
+        : goal
+          ? ["Target met", "Below target"]
+          : ["Positive entry", "No positive entry"];
+  const comparison = split
+    ? "lower-body and upper-body training days"
+    : meditation
+      ? "days with a recorded session and days without one"
+      : workout
+        ? "days with a logged workout and days without one"
+        : goal
+          ? "days you met your target and days you fell short"
+          : "days with a positive entry and days without one";
   const timing = lag ? "Next morning" : "Same day";
   const rows = (lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
@@ -405,7 +441,17 @@ export function Insights({ model, busy, sync }: Controls) {
     <>
       <div className="pageTitle">
         <h1>Insights</h1>
-        <RangeSelect range={range} change={setRange} first={first} end={end} />
+        <RangeSelect
+          range={range}
+          change={(next) => {
+            // Keep the selected comparison stable even when a smaller date
+            // range no longer has enough data for its highlight.
+            setChoice({ subject: exposure.id, target: outcome.id });
+            setRange(next);
+          }}
+          first={first}
+          end={end}
+        />
       </div>
       <EarlierReadings
         model={model}
@@ -413,6 +459,49 @@ export function Insights({ model, busy, sync }: Controls) {
         sync={sync}
         from={range.period === "all" ? "2013-01-01" : range.from}
       />
+      {!!patterns.length && (
+        <section className="patterns" aria-label="Next-morning patterns">
+          {patterns.map((p) => {
+            const isSplit = p.exposure.id === "strengthSplit";
+            const sleep = p.outcome.id === "sleep";
+            const Icon = sleep ? Moon : HeartPulse;
+            return (
+              <button
+                type="button"
+                key={p.outcome.id}
+                className="panel pattern"
+                aria-pressed={
+                  p.exposure.id === exposure.id && p.outcome.id === outcome.id
+                }
+                onClick={() => {
+                  setChoice({ subject: p.exposure.id, target: p.outcome.id });
+                }}
+              >
+                <Icon style={{ color: p.outcome.color }} />
+                <span>
+                  <b>
+                    {sleep ? "Sleep" : "HRV"}{" "}
+                    {isSplit
+                      ? "after lower vs upper body"
+                      : "after a workout vs no log"}
+                  </b>
+                  <small>
+                    {p.yes.n} vs {p.no.n} days ·{" "}
+                    {p.overlap === undefined
+                      ? "Small sample"
+                      : p.sensitive
+                        ? "Sensitive to one day"
+                        : p.overlap
+                          ? "Middle 50% overlaps"
+                          : "Middle 50% differs"}
+                  </small>
+                </span>
+                <strong>{format(p.outcome, p.difference, true)}</strong>
+              </button>
+            );
+          })}
+        </section>
+      )}
       <section className="panel compare">
         <div className="compareFilters">
           <div>
@@ -420,7 +509,7 @@ export function Insights({ model, busy, sync }: Controls) {
             <Picker
               label="Activity or habit"
               value={exposure.id}
-              change={setSubject}
+              change={(subject) => setChoice({ subject, target: outcome.id })}
             >
               <MetricOptions list={exposures} />
             </Picker>
@@ -430,7 +519,7 @@ export function Insights({ model, busy, sync }: Controls) {
             <Picker
               label="Health outcome"
               value={outcome.id}
-              change={setTarget}
+              change={(target) => setChoice({ subject: exposure.id, target })}
             >
               {[morning, daytime].map((group, i) => (
                 <optgroup label={i ? "Same day" : "Following morning"} key={i}>
@@ -465,40 +554,31 @@ export function Insights({ model, busy, sync }: Controls) {
               <>
                 <div className="diff">{format(outcome, difference, true)}</div>
                 <p>Average difference between {comparison}.</p>
+                {sensitive && (
+                  <small className="sensitivity">
+                    Leaving out one day can erase or reverse this difference.
+                  </small>
+                )}
               </>
             ) : (
               <>
                 <h2>Not enough overlap</h2>
                 <p>
                   Both groups need a reading. Try a longer range or a different
-                  habit.
+                  comparison.
                 </p>
               </>
             )}
           </div>
           <div className="bars">
-            {[yes, no].map(({ n, avg }, i) => {
+            {[yes, no].map(({ n, avg, middle }, i) => {
               const w =
                 avg != null ? (Math.abs(avg) / max) * (signed ? 50 : 100) : 0;
               return (
                 <div key={i}>
                   <div className="row">
                     <span>
-                      {meditation
-                        ? i
-                          ? "No session logged"
-                          : "Session logged"
-                        : workout
-                          ? i
-                            ? "No workout logged"
-                            : "Workout logged"
-                          : goal
-                            ? i
-                              ? "Below target"
-                              : "Target met"
-                            : i
-                              ? "No positive entry"
-                              : "Positive entry"}{" "}
+                      {groups[i]}{" "}
                       <small>
                         · {n} {n === 1 ? "day" : "days"}
                       </small>
@@ -515,6 +595,12 @@ export function Insights({ model, busy, sync }: Controls) {
                       }}
                     />
                   </div>
+                  {middle && (
+                    <small className="typical">
+                      Middle 50% · {format(outcome, middle[0])} to{" "}
+                      {format(outcome, middle[1])}
+                    </small>
+                  )}
                 </div>
               );
             })}
@@ -522,7 +608,14 @@ export function Insights({ model, busy, sync }: Controls) {
         </div>
         <div className="sample">
           <span>{total} paired days</span>
-          <span>{unknown} outside tracking or skipped</span>
+          <span>
+            {unknown}{" "}
+            {split
+              ? "other or unclassified"
+              : combined
+                ? "without coverage"
+                : "outside tracking or skipped"}
+          </span>
           <span>
             {missing} missing {missing === 1 ? "outcome" : "outcomes"}
           </span>
@@ -548,19 +641,32 @@ export function Insights({ model, busy, sync }: Controls) {
               Today’s activities and missing readings are excluded.
             </p>
             <p>
-              {exposure.id === "ringWorkouts" || meditation
-                ? "Oura logs are counted separately from Hevy. After the first recorded event, a completed day without a log counts only when Oura detected steps and reported less than 12 hours off your finger."
-                : workout
-                  ? "From your first Hevy workout through the last fully synced day, days without a logged workout are the comparison group. Other exercise may be unrecorded."
-                  : goal
-                    ? "We use the daily target in effect on each date. A day below target may have a smaller amount or only other habits logged. Dates without any log and skipped dates are excluded."
-                    : "Any quantity above zero counts as a positive entry, regardless of goals. Zero and days when only other habits were recorded count as no positive entry within the habit’s known dates. Skips and dates without any habit records are excluded."}{" "}
+              {split
+                ? "Hevy exercises identify lower-body or upper-body days. For example, squats count toward lower body and bench presses toward upper body. We pool all sessions on a date and skip mixed days, warm-ups and days without a recognized lift."
+                : combined
+                  ? "A workout in Hevy, Oura or an explicit Workout or Exercise entry in HabitKit counts once per date. Days without a log need a recorded zero in that habit, or Oura workout coverage with steps and less than 12 hours off your finger. Other days are unknown."
+                  : exposure.id === "ringWorkouts" || meditation
+                    ? "Oura logs are counted separately from Hevy. After the first recorded event, a completed day without a log counts only when Oura detected steps and reported less than 12 hours off your finger."
+                    : workout
+                      ? "From your first Hevy workout through the last fully synced day, days without a logged workout are the comparison group. Other exercise may be unrecorded."
+                      : goal
+                        ? "We use the daily target in effect on each date. A day below target may have a smaller amount or only other habits logged. Dates without any log and skipped dates are excluded."
+                        : "Any quantity above zero counts as a positive entry, regardless of goals. Zero and days when only other habits were recorded count as no positive entry within the habit’s known dates. Skips and dates without any habit records are excluded."}{" "}
               A missing log does not prove inactivity.
             </p>
             <p>
-              Differences use unrounded averages. Fewer than five days in either
-              group triggers a small sample flag. No statistical significance
-              test is performed.
+              Differences subtract the second average from the first before
+              rounding. The middle 50% shows how much readings vary. With three
+              or more days in each group, we also check whether leaving out a
+              single date could change the direction of the difference. Fewer
+              than five days in either group triggers a small sample flag. No
+              statistical significance test is performed.
+            </p>
+            <p>
+              The highlights check sleep and HRV the next morning. They require
+              at least three paired days per group and use the selected date
+              range. They compare lower with upper body or workout days with
+              days without a log.
             </p>
           </details>
         </div>
@@ -573,8 +679,8 @@ export function Insights({ model, busy, sync }: Controls) {
               <thead>
                 <tr>
                   <th>Metric</th>
-                  <th>With</th>
-                  <th>Without</th>
+                  <th>{split ? "Lower" : goal ? "Met" : "With"}</th>
+                  <th>{split ? "Upper" : goal ? "Below" : "Without"}</th>
                   <th>Difference</th>
                 </tr>
               </thead>
@@ -588,7 +694,7 @@ export function Insights({ model, busy, sync }: Controls) {
                         <button
                           type="button"
                           onClick={() => {
-                            setTarget(key);
+                            setChoice({ subject: exposure.id, target: key });
                             window.scrollTo({ top: 0 });
                           }}
                         >

@@ -540,11 +540,9 @@ export default function Home() {
   };
   const syncable =
     folder || data.sources.oura?.connected || data.sources.hevy?.connected;
-  const last = Object.values(data.sources)
-    .map((s) => s?.synced)
-    .filter((t): t is string => !!t)
-    .sort()
-    .at(-1);
+  // A background workout check must not make an older Oura sync look fresh.
+  const { oura: ring, hevy, habitkit } = data.sources;
+  const last = ring?.synced ?? hevy?.synced ?? habitkit?.synced;
   return (
     <>
       <LiveChecks
@@ -593,12 +591,13 @@ export default function Home() {
               </small>
             ) : last ? (
               <small title={new Date(last).toLocaleString()}>
-                {data.sources.habitkit &&
-                !data.sources.oura &&
-                !data.sources.hevy &&
-                model.latest
-                  ? "Last entry " + prettyDate(model.latest)
-                  : "Last sync " + ago(last)}
+                {ring?.synced
+                  ? "Oura " + ago(last)
+                  : hevy?.synced
+                    ? "Hevy " + ago(last)
+                    : !ring && !hevy && model.latest
+                      ? "Last entry " + prettyDate(model.latest)
+                      : "HabitKit " + ago(last)}
               </small>
             ) : (
               <small>

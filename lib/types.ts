@@ -37,6 +37,14 @@ export type SetLog = {
   meters?: number;
 };
 export type Exercise = { name: string; sets: SetLog[] };
+// One representative working set and the rep count across working sets.
+export type Lift = {
+  name: string;
+  kg: number;
+  reps: number;
+  totalReps: number;
+  assisted?: boolean;
+};
 export type Workout = {
   id: string;
   title: string;
@@ -46,6 +54,7 @@ export type Workout = {
   volume: number;
   reps: number;
   exercises: number;
+  lifts?: Lift[];
 };
 export type WorkoutDetail = Workout & { detail: Exercise[] };
 export type Habit = {

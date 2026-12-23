@@ -61,8 +61,8 @@ export function GettingStarted({
           </div>
           <h1>Your baseline starts here.</h1>
           <p>
-            Bring sleep, habits and training together. See how today compares
-            with your last 30 days.
+            Bring recovery and training together. See how today compares with
+            your last 30 days.
           </p>
         </div>
       </section>
