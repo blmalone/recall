@@ -24,6 +24,7 @@ async function clear() {
     await sql`delete from health.sources`;
     await sql`delete from health.preferences`;
     await sql`delete from health.focus_checks`;
+    await sql`delete from health.work_ratings`;
   });
 }
 test.beforeEach(clear);
@@ -1144,46 +1145,149 @@ test("private focus results reject backdating, extra fields, cross-owner access 
   expect(data.focus[day]).toEqual({
     ...focusResult,
     recorded: expect.any(String),
+    revision: expect.any(String),
   });
-  expect((await write({ op: "removeFocus", day })).status()).toBe(200);
+  const revision = data.focus[day].revision;
+  expect((await write({ op: "removeFocus", day })).status()).toBe(400);
+  expect((await write({ op: "removeFocus", day, revision })).status()).toBe(
+    200,
+  );
   expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
 });
 
-test("daily focus restarts interrupted steps, retries a save and links a real result to Trends", async ({
+// Choose an hour well away from the two boundaries, whatever time CI runs.
+async function setHour(hour: number) {
+  const now = new Date();
+  const offset = ((hour - now.getUTCHours() + 36) % 24) - 12;
+  const zone =
+    offset === 0
+      ? "UTC"
+      : "Etc/GMT" + (offset < 0 ? "+" : "-") + Math.abs(offset);
+  await db.saveSettings(owner, { zone, weight: "kg" });
+  return dayAt(now, zone);
+}
+
+test("a redo is atomic, private and safe against stale tabs", async ({
+  request,
+}) => {
+  const day = await setHour(9);
+  const after = async () =>
+    (await db.dashboard(owner, "demo@example.org")).focus;
+  await db.saveFocus(owner, day, focusResult);
+  const prior = (await after())[day];
+  const write = (data: unknown) =>
+    request.post("/api/dashboard", { headers: { origin }, data });
+  const redo = {
+    op: "focus",
+    day,
+    replace: prior.revision,
+    check: { ...focusResult, reaction: 278 },
+  };
+  expect((await write({ ...redo, day: shift(day, -1) })).status()).toBe(409);
+  expect((await write({ ...redo, replace: true })).status()).toBe(400);
+  await expect(
+    db.saveFocus("other", day, redo.check, prior.revision),
+  ).rejects.toThrow();
+  // Force a DB failure after deleting the old row inside the transaction.
+  await expect(
+    db.saveFocus(owner, day, { ...focusResult, reaction: 0 }, prior.revision),
+  ).rejects.toThrow();
+  expect(await after()).toEqual({ [day]: prior });
+  const racing = await Promise.all([write(redo), write(redo)]);
+  expect(racing.map((r) => r.status()).sort()).toEqual([200, 409]);
+  expect(
+    (
+      await write({ op: "removeFocus", day, revision: prior.revision })
+    ).status(),
+  ).toBe(409);
+  const result = await after();
+  expect(Object.keys(result)).toEqual([day]);
+  expect(result[day].revision).not.toBe(prior.revision);
+  expect(result[day].reaction).toBe(278);
+});
+
+test("work ratings require a private afternoon, guard edits and stay independent of redos", async ({
+  request,
+}) => {
+  const write = (data: unknown) =>
+    request.post("/api/dashboard", { headers: { origin }, data });
+  const morning = await setHour(9);
+  expect(
+    (await write({ op: "workRating", day: morning, score: 2 })).status(),
+  ).toBe(409);
+  const day = await setHour(15);
+  const action = { op: "workRating", day, score: 4 };
+  for (const score of [0, -1, 6, 3.5, "5", null])
+    expect((await write({ ...action, score })).status()).toBe(400);
+  expect((await write({ ...action, owner: "other" })).status()).toBe(400);
+  expect((await write({ ...action, day: shift(day, -1) })).status()).toBe(409);
+  expect((await write(action)).status()).toBe(200);
+  expect((await write(action)).status()).toBe(409);
+  const read = () => db.dashboard(owner, "demo@example.org");
+  const rating = (await read()).workRatings[day];
+  expect(
+    (await db.dashboard("other", "other@example.org")).workRatings,
+  ).toEqual({});
+  await expect(
+    db.saveWorkRating("other", day, null, rating.revision),
+  ).rejects.toThrow();
+  await db.removeFocus("other", null);
+  expect((await read()).workRatings[day]).toEqual(rating);
+  await db.saveFocus(owner, day, focusResult);
+  const saved = (await read()).focus[day];
+  await db.saveFocus(owner, day, { ...focusResult, slow: 4 }, saved.revision);
+  expect((await read()).workRatings[day]).toEqual(rating);
+  const edit = { ...action, revision: rating.revision, score: 3 };
+  expect((await write(edit)).status()).toBe(200);
+  expect((await write({ ...edit, score: null })).status()).toBe(409);
+  const updated = await read();
+  expect(updated.workRatings[day].score).toBe(3);
+  await db.removeFocus(owner, day, updated.focus[day].revision);
+  expect((await read()).workRatings[day].score).toBe(3);
+  await db.removeFocus(owner, null);
+  expect((await read()).workRatings).toEqual({});
+});
+
+test("phone work rating takes one tap, can be edited, charted or removed without a test", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const today = dayAt(new Date(), "America/New_York");
-  const start = new Date(today + "T15:30:00Z");
-  const saves: unknown[] = [];
-  await page.route("**/api/dashboard", async (route) => {
-    const r = route.request();
-    if (r.method() === "POST" && r.postDataJSON().op === "focus") {
-      saves.push(r.postDataJSON());
-      if (saves.length === 1) return route.abort();
-    }
-    return route.continue();
-  });
-  await page.goto("/#focus");
+  await page.setViewportSize({ width: 320, height: 667 });
+  await setHour(9);
+  await page.goto("/");
+  await expect(page.locator(".focusStrip")).toBeVisible();
+  await expect(page.locator(".workRating")).toHaveCount(0);
+  const day = await setHour(15);
+  await page.reload();
+  const rating = page.locator(".workRating");
+  await expect(rating).toContainText("most demanding work");
+  await rating.getByRole("button", { name: "5", exact: true }).click();
+  await expect(rating.locator(".workValue")).toContainText("5/5");
+  await page.reload();
+  await rating.getByText("Edit").click();
+  await rating.getByRole("button", { name: "3", exact: true }).click();
+  await expect(rating.locator(".workValue")).toContainText("3/5");
+  await noOverflow(page);
+  await rating.locator(".workValue").click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("workFocus");
+  await page.getByRole("link", { name: "Overview" }).click();
+  await rating.getByText("Edit").click();
+  await rating.getByText("Remove", { exact: true }).click();
+  await rating.getByText("Cancel").click();
+  expect(
+    (await db.dashboard(owner, "demo@example.org")).workRatings[day].score,
+  ).toBe(3);
+  await rating.getByText("Edit").click();
+  await rating.getByText("Remove", { exact: true }).click();
+  await rating.getByText("Remove rating").click();
+  await expect(rating).toContainText("most demanding work");
+  expect((await db.dashboard(owner, "demo@example.org")).workRatings).toEqual(
+    {},
+  );
+  await noOverflow(page);
+});
+
+async function completeTimedSteps(page: Page) {
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Start check")).toBeDisabled();
-  await dialog.getByRole("button", { name: "4", exact: true }).click();
-  await page.clock.install({ time: start });
-  await page.clock.pauseAt(new Date(+start + 1000));
-  await dialog
-    .getByText("Start check")
-    .evaluate((el: HTMLButtonElement) => el.click());
-  const target = dialog.locator(".tapZone");
-  await expect(target).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(target).toHaveText("Too soon");
-  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await expect(dialog.getByRole("alert")).toContainText("interrupted");
-  expect(saves).toHaveLength(0);
-  await dialog
-    .getByText("Start check")
-    .evaluate((el: HTMLButtonElement) => el.click());
-  await expect(target).toBeVisible();
   // Exercise the full durations with browser time. No test-only app modes.
   for (let i = 0; i < 360; i++) {
     await page.clock.runFor(500);
@@ -1223,6 +1327,137 @@ test("daily focus restarts interrupted steps, retries a save and links a real re
     await page.clock.runFor(900);
   }
   await page.clock.runFor(81100);
+}
+
+test("completing a same-day redo replaces just the selected check", async ({
+  page,
+}) => {
+  const today = await setHour(15);
+  await db.saveFocus(owner, today, focusResult);
+  await db.saveWorkRating(owner, today, 3);
+  const read = () => db.dashboard(owner, "demo@example.org");
+  const before = await read();
+  let saves = 0;
+  let dropRefresh = true;
+  await page.route("**/api/dashboard", (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.postDataJSON().op === "focus") saves++;
+    if (req.method() === "GET" && saves && dropRefresh) {
+      dropRefresh = false;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.setViewportSize({ width: 320, height: 639 });
+  await page.goto("/#focus");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".lapseSummary")).toContainText("1 of 53");
+  await dialog.getByText("Redo", { exact: true }).click();
+  await dialog.getByRole("button", { name: "5", exact: true }).click();
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 1500);
+  await dialog
+    .getByText("Start redo")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  await expect(dialog.locator(".tapZone")).toBeVisible();
+  await completeTimedSteps(page);
+  await page.clock.resume();
+  await expect(dialog).toContainText("Your check was saved");
+  await expect(dialog.locator(".focusRows")).toHaveCount(0);
+  await dialog.getByText("Refresh result").click();
+  await expect(dialog.locator(".focusRows")).toContainText("5/5");
+  expect(saves).toBe(1);
+  const after = await read();
+  expect(after.focus[today].revision).not.toBe(before.focus[today].revision);
+  expect(after.focus[today]).toMatchObject({
+    input: "keyboard",
+    matches: 9,
+    alertness: 5,
+  });
+  expect(Object.keys(after.focus)).toEqual([today]);
+  expect(after.workRatings).toEqual(before.workRatings);
+  await page.reload();
+  await expect(dialog.locator(".focusRows")).toContainText("5/5");
+  await dialog.getByText("Done").click();
+  await expect(page.locator(".workValue")).toContainText("3/5");
+  await noOverflow(page);
+});
+
+test("work comparisons use only matching activity dates and show no redo for a past check", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  await db.transaction(owner, async (sql) => {
+    await sql`insert into health.work_ratings(day,recorded,score)
+      select d, (d + time '15:00') at time zone 'America/New_York',5-3*(i%2)
+      from (select ${today}::date - i as d, i from generate_series(0,24) i) history`;
+    await sql`insert into health.focus_checks(day,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors)
+      select d, (d + time '08:00') at time zone 'America/New_York', 'touch',3,280,50,5*(i%2),0,0,48,0
+      from (select ${today}::date - i as d, i from generate_series(0,24) i) history`;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#insights");
+  const panel = page.locator(".workInsights");
+  await expect(panel).toContainText("25 afternoons");
+  await expect(panel).toContainText("3.0 points higher");
+  await expect(panel).toContainText("15 later days");
+  await panel.locator("summary").click();
+  await expect(panel.locator("li").first()).toContainText("5.0/5 on 13 days");
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(panel).toContainText("7 afternoons");
+  await expect(panel).not.toContainText("later days,");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(panel).toContainText("25 afternoons");
+  await panel.getByRole("button", { name: "Trend" }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("workFocus");
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByLabel("Previous day").click();
+  await expect(page.locator(".workRating")).toContainText("Details");
+  await page.locator(".focusStrip").click();
+  await expect(page.getByRole("dialog").locator(".focusRows")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Redo", exact: true }),
+  ).toHaveCount(0);
+  await noOverflow(page);
+});
+
+test("daily focus restarts interrupted steps, retries a save and links a real result to Trends", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const today = dayAt(new Date(), "America/New_York");
+  const start = new Date(today + "T15:30:00Z");
+  const saves: unknown[] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    const r = route.request();
+    if (r.method() === "POST" && r.postDataJSON().op === "focus") {
+      saves.push(r.postDataJSON());
+      if (saves.length === 1) return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto("/#focus");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Start check")).toBeDisabled();
+  await dialog.getByRole("button", { name: "4", exact: true }).click();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(+start + 1000));
+  await dialog
+    .getByText("Start check")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  const target = dialog.locator(".tapZone");
+  await expect(target).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(target).toHaveText("Too soon");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(dialog.getByRole("alert")).toContainText("interrupted");
+  expect(saves).toHaveLength(0);
+  await dialog
+    .getByText("Start check")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  await expect(target).toBeVisible();
+  await completeTimedSteps(page);
   await expect(dialog.getByText("Retry save")).toBeVisible();
   await page.clock.resume();
   await dialog.getByText("Retry save").click();
@@ -1242,6 +1477,21 @@ test("daily focus restarts interrupted steps, retries a save and links a real re
     },
   });
   await noOverflow(page);
+  const before = (await db.dashboard(owner, "demo@example.org")).focus[today];
+  await dialog.getByText("Redo", { exact: true }).click();
+  await expect(dialog).toContainText("replaces today");
+  await dialog.getByText("Keep saved result").click();
+  await expect(dialog.locator(".focusRows")).toBeVisible();
+  await dialog.getByText("Redo", { exact: true }).click();
+  await dialog.getByRole("button", { name: "2", exact: true }).click();
+  await dialog.getByText("Start redo").click();
+  await expect(dialog.locator(".tapZone")).toBeVisible();
+  await dialog.getByLabel("Close").click();
+  await page.locator(".focusSnapshot").click();
+  expect((await db.dashboard(owner, "demo@example.org")).focus[today]).toEqual(
+    before,
+  );
+  expect(saves).toHaveLength(2);
   await dialog.getByRole("button", { name: /^Reaction time/ }).click();
   await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
   await page.goto("/#overview");
@@ -1268,6 +1518,8 @@ test("all dates includes the first focus check without any connected source", as
   });
   await page.goto("/#insights");
   const comparison = page.locator(".focusInsights");
+  await expect(page.getByLabel("Focus result")).toHaveValue("slowRate");
+  await page.getByLabel("Focus result").selectOption("reaction");
   await expect(comparison).toContainText("20 ms faster");
   await page.getByRole("button", { name: "7D" }).click();
   await expect(comparison).toContainText("7 paired checks");
@@ -1288,7 +1540,7 @@ test("focus compares paired sleep and next-day workout results and clears indepe
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/#focus");
   await expect(page.getByRole("dialog")).toContainText(
-    "15 ms faster than your average over the previous 29 checks",
+    "Your slow or missed rate matched the average of your previous 29 checks",
   );
   await page.getByText("View insights").click();
   await expect(page.locator(".focusDifference")).toContainText("longer sleep");

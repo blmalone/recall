@@ -21,6 +21,7 @@ import {
   type Model,
 } from "../lib/metrics";
 import { Chart, secondColor } from "./chart";
+import { WorkInsights } from "./work-insights";
 import {
   EarlierReadings,
   Empty,
@@ -354,7 +355,7 @@ const daytime = [
 ];
 
 function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
-  const [measure, setMeasure] = useState("reaction");
+  const [measure, setMeasure] = useState("slowRate");
   const [factor, setFactor] = useState("sleep");
   const predictors = ["sleep", "hrv", "readiness", "alertness"]
     .map((key) => model.metrics[key])
@@ -397,7 +398,7 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
         <h2>Focus &amp; recovery</h2>
         <div className="focusFilters">
           <Picker label="Focus result" value={measure} change={setMeasure}>
-            {["reaction", "matches", "slowRate"].map((id) => (
+            {["slowRate", "reaction", "matches"].map((id) => (
               <option key={id} value={id}>
                 {model.metrics[id].name}
               </option>
@@ -470,13 +471,15 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
     </section>
   );
 }
-export function Insights({ model, busy, sync }: Controls) {
+const focusOutcomes = [...focusKeys, "workFocus"];
+export function Insights({ model, busy, sync, trend }: Controls) {
   const { today, metrics, exposures } = model;
   // The filter selects activity dates. A check on the very first day
   // needs the preceding night included when the user chooses All.
-  const first = model.data.focus?.[model.first]
-    ? shift(model.first, -1)
-    : model.first;
+  const first =
+    model.data.focus?.[model.first] || model.data.workRatings?.[model.first]
+      ? shift(model.first, -1)
+      : model.first;
   const end = shift(today, -1);
   const [selection, setRange] = useState(() => preset("90", end, first));
   const range =
@@ -485,7 +488,7 @@ export function Insights({ model, busy, sync }: Controls) {
   const [useGoal, setUseGoal] = useState(true);
   const dates = days(range.from, range.to);
   const patterns = trainingPatterns(model, dates);
-  const outcomes = [...morning, ...daytime, ...focusKeys]
+  const outcomes = [...morning, ...daytime, ...focusOutcomes]
     .map((id) => metrics[id])
     .filter((m) => Object.keys(m.values).length);
   const exposure =
@@ -519,10 +522,11 @@ export function Insights({ model, busy, sync }: Controls) {
         sync={sync}
         from={range.period === "all" ? "2013-01-01" : range.from}
       />
+      <WorkInsights model={model} dates={dates} trend={trend} />
       <FocusInsights model={model} dates={dates} />
     </>
   );
-  if (!exposure && Object.keys(model.data.focus ?? {}).length) return header;
+  if (!exposure && outcomes.some((m) => m.group === "Focus")) return header;
   if (!exposure || !outcome)
     return (
       <>
@@ -588,7 +592,7 @@ export function Insights({ model, busy, sync }: Controls) {
           ? "days you met your target and days you fell short"
           : "days with a positive entry and days without one";
   const timing = focus ? "Next day" : lag ? "Next morning" : "Same day";
-  const rows = (focus ? focusKeys : lag ? morning : daytime).filter(
+  const rows = (focus ? focusOutcomes : lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
   );
   return (
@@ -656,7 +660,7 @@ export function Insights({ model, busy, sync }: Controls) {
               value={outcome.id}
               change={(target) => setChoice({ subject: exposure.id, target })}
             >
-              {[morning, daytime, focusKeys as string[]].map((group, i) => (
+              {[morning, daytime, focusOutcomes].map((group, i) => (
                 <optgroup
                   label={
                     ["Following morning", "Same day", "Focus · following day"][
@@ -778,11 +782,13 @@ export function Insights({ model, busy, sync }: Controls) {
             <p>
               {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}{" "}
               covers the activity dates.{" "}
-              {focus
-                ? "Each activity date is matched to the next day’s focus check, regardless of test time or device."
-                : lag
-                  ? "Each date is matched to the next Oura day, including sleep ending that morning."
-                  : "Each date is matched to the same Oura day."}{" "}
+              {outcome.id === "workFocus"
+                ? "Each activity date is matched to the next day’s work rating, even without a timed check."
+                : focus
+                  ? "Each activity date is matched to the next day’s focus check, regardless of test time or device."
+                  : lag
+                    ? "Each date is matched to the next Oura day, including sleep ending that morning."
+                    : "Each date is matched to the same Oura day."}{" "}
               Today’s activities and missing readings are excluded.
             </p>
             <p>

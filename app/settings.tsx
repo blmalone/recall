@@ -37,7 +37,7 @@ import {
 } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
-import { FocusStrip } from "./focus";
+import { FocusStrip } from "./focus-strip";
 
 const desc = {
   oura: "Sleep, recovery, heart health, activity and stress",
@@ -47,10 +47,8 @@ const desc = {
 function intro(source: Provider) {
   return source === "habitkit" ? "Import JSON" : "Connect";
 }
-export function GettingStarted({
-  model,
-  open,
-}: Pick<Controls, "open" | "model">) {
+export function GettingStarted(controls: Controls) {
+  const { model, open } = controls;
   return (
     <div className="start">
       <section className="welcome panel">
@@ -67,7 +65,7 @@ export function GettingStarted({
           </p>
         </div>
       </section>
-      <FocusStrip model={model} date={model.today} open={open} />
+      <FocusStrip {...controls} date={model.today} />
       <section className="sources panel">
         <h2>Data sources</h2>
         {providers.map((p) => (
@@ -96,7 +94,6 @@ export function GettingStarted({
   );
 }
 type Props = Controls & {
-  reload: () => Promise<void>;
   folder?: FolderLink;
   backupCheck?: BackupCheck;
   unlink: () => void;
@@ -399,14 +396,15 @@ export function Settings({
         </span>
         <Pencil />
       </button>
-      {!!Object.keys(model.data.focus ?? {}).length && (
+      {(Object.keys(model.data.focus ?? {}).length > 0 ||
+        Object.keys(model.data.workRatings ?? {}).length > 0) && (
         <button
           type="button"
           className="panel prefs row focusPrefs"
           onClick={() => open({ focus: null })}
         >
           <span>
-            Clear focus history<small>Remove all saved daily checks</small>
+            Clear focus history<small>Remove all checks and work ratings</small>
           </span>
           <Trash2 />
         </button>

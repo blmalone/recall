@@ -17,6 +17,12 @@ export type Metric = {
 export { mint, lilac, sky, peach, pink } from "./signals";
 import { signals, signalKeys, peach, mint, sky, lilac } from "./signals";
 const focusMetrics = {
+  slowRate: [
+    "Slow or missed",
+    "%",
+    peach,
+    "Share of cues answered in 500 ms or more or missed after two seconds. Early taps are excluded. Lower is better.",
+  ],
   reaction: [
     "Reaction time",
     "ms",
@@ -28,12 +34,6 @@ const focusMetrics = {
     "/5",
     lilac,
     "Your rating before the check, from 1 (foggy) to 5 (sharp).",
-  ],
-  slowRate: [
-    "Slow or missed",
-    "%",
-    peach,
-    "Share of cues answered in 500 ms or more or missed after two seconds. Early taps are excluded.",
   ],
   matches: [
     "Symbol matches",
@@ -166,6 +166,19 @@ export function buildModel(
     for (const key of focusKeys)
       metrics[key].values[date] =
         key === "slowRate" ? slowRate(check) : check[key];
+  }
+  metrics.workFocus = {
+    id: "workFocus",
+    name: "Focus at work",
+    unit: "/5",
+    color: lilac,
+    group: "Focus",
+    values: {},
+    note: "Your afternoon rating of how sharp you felt during the day’s most demanding work, from 1 (foggy) to 5 (sharp).",
+  };
+  for (const [date, rating] of Object.entries(data.workRatings ?? {})) {
+    activityDates.add(date);
+    metrics.workFocus.values[date] = rating.score;
   }
   const logged = new Set(data.habits.flatMap((h) => Object.keys(h.values)));
   const totals: Metric = {
@@ -357,7 +370,7 @@ export function compare(
   }
   return groupDifference(withLog, withoutLog, missing, unknown);
 }
-function groupDifference(
+export function groupDifference(
   withLog: number[],
   withoutLog: number[],
   missing: number,

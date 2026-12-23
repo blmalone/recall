@@ -2,9 +2,9 @@
 
 A private, single-user dashboard for focus, recovery and strength training. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
 
-- **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, see recovery and recent training, or tap an exercise for its progress.
+- **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
 - **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. For more than 90 days, the chart starts with weekly averages, or monthly averages beyond 548 days. Use the interval menu to switch back to daily values. Touch, hover or use the arrow keys to see dates, readings and the number of recorded days per metric. Weeks start on Monday. Partial periods include only dates within the selected range. The statistics, table and Insights always use daily data.
-- **Insights** compares focus with sleep, HRV, readiness and how alert you felt. Compare training days or optionally select a habit. See averages, group sizes, spread and missing dates.
+- **Insights** compares focus with sleep, HRV, readiness and how alert you felt. See which measurements helped estimate your later work ratings. Compare training days or optionally select a habit. See averages, group sizes, spread and missing dates.
 - **Settings** manages connections, imports, time zone, weight units and data removal.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
@@ -17,11 +17,27 @@ Choose **Daily focus** on Overview or bookmark `/#focus` to start before seeing 
 2. For three minutes, tap the box or press space when the circle fills. A cue appears after a random 1.5 to 4 seconds. Reaction time is the median of valid responses. Taps before the cue or within 100 ms count as early. Slow or missed is the share of cues with a response of at least 500 ms or no response within two seconds. Early taps are excluded. The step needs at least 20 timed responses, with neither misses nor early taps outnumbering them.
 3. Match each symbol with its number for 90 seconds. The key changes with each run. Correct answers and errors are counted separately. At least five answers are required.
 
-Switching apps during a timed step restarts that step. Closing the check before completion discards it. The first completed check saves automatically for the current day in your dashboard time zone. Individual taps and prompts stay in memory on your device. Averages in the results use checks from the preceding 30 days with the same input method. Trends shows all checks. Select a result to chart it. Open **How to read this** to remove one result, or **Settings → Clear focus history** to remove all checks.
+Switching apps during a timed step restarts that step. Closing an unfinished check discards it. Only the daily summary is saved. Individual taps and prompts stay in memory on your device. The first number on Overview is the percentage of slow or missed cues. Tap the result to see the actual count and comparisons against checks in the preceding 30 days using the same input method. Choose any row to chart it.
+
+To repeat a check, open **Daily focus → Redo** on the same day. The original stays in place until you finish both steps and the replacement saves. A cancelled or interrupted attempt leaves it intact. A stale tab cannot replace a newer check. The most recent completed result counts once for the day, even if your earlier result was better. Previous days can be viewed and deleted but cannot be retaken or backdated.
+
+Open **How to read this** to remove one check. A work rating for that day stays in place. **Settings → Clear focus history** removes all checks and work ratings.
 
 In **Insights → Focus & recovery**, selected dates are the nights before each check. For a Monday night, the check and Oura readings are both from Tuesday. The comparison uses the latest input method in the range (touch, mouse or keyboard), omitting missing pairs. It compares results on days at or above the paired median with days below. Five checks per group are required to display a difference. That is a display threshold, not a test of statistical significance. Use **Measure → Focus · following day** in the training comparison for previous-day workouts.
 
 These informal exercises draw on [research on reaction time](https://pubmed.ncbi.nlm.nih.gov/27325169/) and [mobile symbol matching](https://pubmed.ncbi.nlm.nih.gov/38097924/). Baseline’s implementation has no clinical validation. Device timing, interruptions, time of day and practice can change the results. Use them for personal trends only.
+
+### Focus at work
+
+From noon until the end of the day in your dashboard time zone, rate how sharp you felt during your most demanding work on **Overview**. Tap a number from 1 (foggy) to 5 (sharp). You can skip the question or use it without doing a morning check. Tap the saved score to chart it. Choose **Edit** to correct or remove today's rating, or **Details** on a past day to remove a rating. Nothing about the work itself is collected.
+
+**Insights → Focus at work** compares each afternoon rating against that day's sleep, HRV, readiness and morning check, plus the previous day's workout log. A date selected in Insights represents the preceding activity day. A timed test must finish before local noon and before the rating. A later redo replaces the earlier check, so that day no longer contributes a morning test. The work rating and recovery comparisons still count. The most recent morning input method in the range is used for test comparisons. Missing measurements are excluded.
+
+- Group differences use at least five ratings per side. One side includes readings at or above the paired median, or at or below it for reaction time and the slow or missed rate. Workout comparisons use days with and without a log where tracking coverage is available.
+- To check whether a signal helps estimate the rating, the browser works forward through the selected dates. For each date it uses up to 30 **earlier** paired observations to calculate the split and the average rating in the matching group. Each group needs at least five earlier observations. That day's rating is used only to check the estimate.
+- Signals need ten or more later estimates. The comparison uses at least ten shared test dates and scores all eligible signals on those same dates. It compares the average absolute error in rating points with using the average of up to 30 previous ratings. Smaller errors mean closer estimates. A signal is highlighted only if it improves on the usual rating and leads at the displayed precision.
+
+These are exploratory comparisons of a self-rating. Practice, workload, changes in routine and chance can affect the results. The app makes no clinical or causal claims.
 
 ## Connect your data
 
@@ -103,13 +119,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/003_health.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/004_profile.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/005_updates.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/006_focus.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/007_work_focus.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 006. For Baseline installations already on 005, apply 006 before publishing this version. The old learning tables are not used by the dashboard.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 007. For Baseline installations already on 006, apply 007 before publishing this version. The old learning tables are not used by the dashboard.
 
 ### Verification
 

@@ -18,7 +18,7 @@ import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
 import { TodayPulse } from "./pulse";
-import { FocusStrip } from "./focus";
+import { FocusStrip } from "./focus-strip";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
   const fill = Math.min(100, Math.max(0, score ?? 0));
@@ -215,7 +215,8 @@ function Preview({
     </section>
   );
 }
-export function Overview({ model, open, trend, sync, busy }: Controls) {
+export function Overview(controls: Controls) {
+  const { model, open, trend, sync, busy } = controls;
   const { data, today, first, latest, hasRing } = model;
   const [chosen, setDate] = useState("");
   const connected = data.sources.oura;
@@ -229,7 +230,7 @@ export function Overview({ model, open, trend, sync, busy }: Controls) {
     .sort();
   const latestRing = ringDays.at(-1);
   if (!latest && !data.habits.length && !data.sources.hevy && !connected)
-    return <GettingStarted model={model} open={open} />;
+    return <GettingStarted {...controls} />;
   return (
     <>
       <div className="pageTitle overviewTitle">
@@ -255,7 +256,7 @@ export function Overview({ model, open, trend, sync, busy }: Controls) {
           <DateNav today={today} min={min} value={date} set={setDate} />
         </div>
       </div>
-      <FocusStrip model={model} date={date} open={open} />
+      <FocusStrip {...controls} date={date} />
       <EarlierReadings
         model={model}
         sync={sync}

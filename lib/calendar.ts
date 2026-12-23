@@ -18,6 +18,19 @@ export function dayAt(time: string | Date, zone: string) {
   }
   return cal.format(new Date(time));
 }
+const hours = new Map<string, Intl.DateTimeFormat>();
+export function fromNoon(time: Date | string, zone: string) {
+  let clock = hours.get(zone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat("en", {
+      timeZone: zone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    });
+    hours.set(zone, clock);
+  }
+  return Number(clock.format(new Date(time))) >= 12;
+}
 export function shift(day: string, add: number) {
   return new Date(Date.parse(day) + 86400000 * add).toISOString().slice(0, 10);
 }

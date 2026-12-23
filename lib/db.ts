@@ -4,7 +4,7 @@ import {
   hevyAuthorization,
 } from "./notifications";
 import postgres from "postgres";
-import { dayAt, shift } from "./calendar";
+import { dayAt, fromNoon, shift } from "./calendar";
 import type { FocusResult } from "./focus";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
@@ -69,10 +69,7 @@ async function preferences(sql: Tx): Promise<Settings> {
       }
     : fallback;
 }
-export async function dashboard(
-  owner: string,
-  email: string,
-): Promise<Dashboard> {
+export async function dashboard(owner: string, email: string) {
   return transaction(owner, async (sql) => {
     const result: Dashboard = {
       email,
@@ -114,23 +111,51 @@ export async function dashboard(
         result.sources.oura.archiveAt = row.snapshot.archiveAt;
       }
     }
-    const checks = await sql<(FocusResult & { day: string; recorded: Date })[]>`
-      select day::text,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors
+    type Entry = { day: string; recorded: Date; revision: string };
+    const checks = await sql<(FocusResult & Entry)[]>`
+      select day::text,recorded,revision,input,alertness,reaction,taps,slow,missed,early,matches,errors
       from health.focus_checks order by day`;
-    result.focus = Object.fromEntries(
+    const focus = Object.fromEntries(
       checks.map(({ day, recorded, ...check }) => [
         day,
         { ...check, recorded: recorded.toISOString() },
       ]),
     );
-    return result;
+    const ratings = await sql<(Entry & { score: number })[]>`
+      select day::text,recorded,revision,score from health.work_ratings order by day`;
+    const workRatings = Object.fromEntries(
+      ratings.map(({ day, recorded, ...rating }) => [
+        day,
+        { ...rating, recorded: recorded.toISOString() },
+      ]),
+    );
+    return { ...result, focus, workRatings };
   });
 }
-export function saveFocus(owner: string, day: string, check: FocusResult) {
+const focusConflict = () =>
+  new Problem(
+    "Your result changed in another window. Check the latest result and try again.",
+    409,
+  );
+
+async function deleteCheck(sql: Tx, day: string, revision: string) {
+  const removed = await sql`delete from health.focus_checks
+    where day=${day} and revision=${revision} returning day`;
+  if (!removed.length) throw focusConflict();
+}
+
+export function saveFocus(
+  owner: string,
+  day: string,
+  check: FocusResult,
+  replace?: string,
+) {
   return transaction(owner, async (sql) => {
     const { zone } = await preferences(sql);
     if (dayAt(new Date(), zone) !== day)
       throw new Problem("The dashboard day changed. Start a new check.", 409);
+    // Both operations commit together. A failed redo leaves the old check intact.
+    if (replace) await deleteCheck(sql, day, replace);
     const {
       input,
       alertness,
@@ -150,10 +175,45 @@ export function saveFocus(owner: string, day: string, check: FocusResult) {
       throw new Problem("A check is already saved for today.", 409);
   });
 }
-export function removeFocus(owner: string, day: string | null) {
+export function removeFocus(
+  owner: string,
+  day: string | null,
+  revision?: string,
+) {
   return transaction(owner, async (sql) => {
-    if (day === null) await sql`delete from health.focus_checks`;
-    else await sql`delete from health.focus_checks where day=${day}`;
+    if (day === null) {
+      await sql`delete from health.focus_checks`;
+      await sql`delete from health.work_ratings`;
+    } else if (revision) await deleteCheck(sql, day, revision);
+    else throw focusConflict();
+  });
+}
+export function saveWorkRating(
+  owner: string,
+  day: string,
+  score: number | null,
+  revision?: string,
+) {
+  return transaction(owner, async (sql) => {
+    if (score !== null) {
+      const { zone } = await preferences(sql);
+      const now = new Date();
+      if (dayAt(now, zone) !== day || !fromNoon(now, zone))
+        throw new Problem(
+          "Rate today’s work from noon in your dashboard time zone.",
+          409,
+        );
+    }
+    if (revision) {
+      const removed = await sql`delete from health.work_ratings
+        where day=${day} and revision=${revision} returning day`;
+      if (!removed.length) throw focusConflict();
+    }
+    if (score === null) return;
+    const saved =
+      await sql`insert into health.work_ratings(day,score) values(${day},${score})
+      on conflict (owner,day) do nothing returning day`;
+    if (!saved.length) throw focusConflict();
   });
 }
 export function saveSettings(

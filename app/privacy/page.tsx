@@ -66,9 +66,15 @@ export default function Privacy() {
         Daily focus is optional. The check runs in your browser. At completion
         it saves the date and time, your alertness rating, the input method used
         for reaction time, median response time, tap counts, matches and errors.
-        Individual tap times and symbols stay on your device. Open a result and
-        select How to read this to remove it, or clear all focus history in
-        Settings.
+        Individual tap times and symbols stay on your device. A completed redo
+        replaces the current day’s check. Open a result and select How to read
+        this to remove it.
+      </p>
+      <p>
+        From noon you can separately rate your focus at work. Baseline saves the
+        date, time and rating. Comparisons run in your browser. No work
+        description is collected. Use Edit or Details on Overview to remove a
+        rating. Clear focus history in Settings removes both checks and ratings.
       </p>
 
       <h2>Storage and sharing</h2>

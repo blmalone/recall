@@ -13,7 +13,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { dayAt, prettyDate, shift } from "../lib/calendar";
+import { dayAt, fromNoon, prettyDate, shift } from "../lib/calendar";
 import {
   Problem,
   type Dashboard,
@@ -135,7 +135,7 @@ export default function Home() {
     const request = ++latestRead.current;
     try {
       const result = await api<Dashboard>();
-      if (latestRead.current !== request) return;
+      if (latestRead.current !== request) return false;
       setAccount(result);
       setOura((view) =>
         view?.revision === result.sources.oura?.revision ? view : undefined,
@@ -143,8 +143,9 @@ export default function Home() {
       setError("");
       setUnauthorized(false);
       setNow(Date.now());
+      return true;
     } catch (e) {
-      if (latestRead.current !== request) return;
+      if (latestRead.current !== request) return false;
       if (e instanceof Problem && e.status === 401) {
         setUnauthorized(true);
         setAccount(undefined);
@@ -152,6 +153,7 @@ export default function Home() {
         loadedOura.current = undefined;
         setPanel(undefined);
       } else setError(message(e));
+      return false;
     }
   }, []);
   useEffect(() => {
@@ -531,6 +533,8 @@ export default function Home() {
     );
   const controls: Controls = {
     model,
+    afternoon: fromNoon(new Date(now), data.settings.zone),
+    reload: read,
     busy,
     open: setPanel,
     trend: (id, date) => {
@@ -639,7 +643,6 @@ export default function Home() {
         ) : (
           <Settings
             {...controls}
-            reload={read}
             folder={folder}
             backupCheck={backupCheck}
             unlink={unlink}

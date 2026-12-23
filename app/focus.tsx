@@ -2,8 +2,7 @@ import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
-  ChevronRight,
-  Focus,
+  RotateCcw,
   LoaderCircle,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
@@ -13,57 +12,7 @@ import { Problem } from "../lib/types";
 import { api, message, type Controls } from "./client";
 import { Modal } from "./shared";
 import { MatchingTask, ReactionTask, type Reactions } from "./focus-tasks";
-
-function timestamp(model: Model, check: FocusCheck) {
-  return new Date(check.recorded).toLocaleTimeString("en-US", {
-    timeZone: model.data.settings.zone,
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-export function FocusStrip({
-  model,
-  date,
-  open,
-}: Pick<Controls, "model" | "open"> & { date: string }) {
-  const check = model.data.focus?.[date];
-  if (!check && date !== model.today) return null;
-  return (
-    <button
-      type="button"
-      className="focusStrip panel"
-      onClick={() => open({ focus: date })}
-    >
-      <span className="focusMark">
-        <Focus />
-      </span>
-      <span>
-        <b>Daily focus</b>
-        <small>
-          {check
-            ? timestamp(model, check) + " · " + check.input
-            : "Alertness, reaction time & matching"}
-        </small>
-      </span>
-      {check ? (
-        <>
-          <span className="focusSnapshot">
-            <b>{check.reaction} ms</b>
-            <small>
-              {check.alertness}/5 alertness · {check.matches} correct
-            </small>
-          </span>
-          <ChevronRight />
-        </>
-      ) : (
-        <span className="focusStart">
-          Start · 4½ min <ArrowRight />
-        </span>
-      )}
-    </button>
-  );
-}
+import { RatingScale, timestamp } from "./focus-strip";
 
 function Results({
   model,
@@ -71,6 +20,7 @@ function Results({
   check,
   trend,
   remove,
+  redo,
   close,
 }: {
   model: Model;
@@ -78,6 +28,7 @@ function Results({
   check: FocusCheck;
   trend: Controls["trend"];
   remove: () => void;
+  redo: () => void;
   close: () => void;
 }) {
   const dates = days(shift(day, -30), shift(day, -1)).filter(
@@ -86,20 +37,31 @@ function Results({
   function average(key: string) {
     return mean(dates.map((date) => model.metrics[key].values[date])).avg;
   }
-  const change = Math.round(
-    check.reaction - (average("reaction") ?? check.reaction),
-  );
+  const slow = check.slow + check.missed;
+  const cues = check.taps + check.missed;
+  const metric = model.metrics.slowRate;
+  const rate = format(metric, metric.values[day]);
+  const prior = format(metric, average("slowRate"));
   let note = "Keep checking on this device to build your 30-day average.";
-  if (dates.length >= 5)
+  if (dates.length >= 5) {
     note =
-      change === 0
-        ? "Your reaction time matched your recent average."
-        : `You responded ${Math.abs(change)} ms ${change < 0 ? "faster" : "slower"} than your average over the previous ${dates.length} checks.`;
+      rate === prior
+        ? `Your slow or missed rate matched the average of your previous ${dates.length} checks.`
+        : `Slow or missed cues made up ${rate} of this check, compared with ${prior} over your previous ${dates.length} checks.`;
+  }
   return (
     <>
       <p>
         {prettyDate(day, "long")} · {timestamp(model, check)} · {check.input}
       </p>
+      <div className="lapseSummary">
+        <strong>
+          {slow} <span>of {cues}</span>
+        </strong>
+        <span>
+          Slow or missed cues<small>Lower is better</small>
+        </span>
+      </div>
       <div className="focusRows">
         <div>
           <small>Daily check</small>
@@ -121,7 +83,12 @@ function Results({
                 )}
               </b>
               <small title={dates.length + " previous checks"}>
-                {format(metric, avg, false, true)}
+                {format(
+                  metric,
+                  avg,
+                  false,
+                  key === "errors" || key === "matches",
+                )}
               </small>
               <ArrowUpRight />
             </button>
@@ -146,7 +113,12 @@ function Results({
           Remove this check
         </button>
       </details>
-      <div className="row">
+      <div className="row focusActions">
+        {day === model.today && (
+          <button type="button" className="link secondary" onClick={redo}>
+            <RotateCcw /> Redo
+          </button>
+        )}
         <a className="link" href="#insights">
           View insights <ArrowRight />
         </a>
@@ -158,7 +130,8 @@ function Results({
   );
 }
 
-type Step = "intro" | "tapping" | "ready" | "matching" | "finish" | "remove";
+type Step =
+  "intro" | "tapping" | "ready" | "matching" | "finish" | "refresh" | "remove";
 export function FocusDialog({
   model,
   requested,
@@ -169,11 +142,14 @@ export function FocusDialog({
   model: Model;
   requested: string | null;
   trend: Controls["trend"];
-  reload: () => Promise<void>;
+  reload: Controls["reload"];
   close: () => void;
 }) {
   const [day] = useState(requested === "today" ? model.today : requested);
-  const check = day ? model.data.focus?.[day] : undefined;
+  // Capture the version at the start of a redo. A background refresh must
+  // never silently retarget the replacement to a newer check.
+  const [replace, setReplace] = useState<string>();
+  const check = day && !replace ? model.data.focus?.[day] : undefined;
   const [step, setStep] = useState<Step>(day ? "intro" : "remove");
   const [alertness, setAlertness] = useState(0);
   const [reaction, setReaction] = useState<Reactions>();
@@ -188,16 +164,24 @@ export function FocusDialog({
     setBusy(true);
     setError("");
     try {
-      await api(
-        result
-          ? { op: "focus", day, check: result }
-          : { op: "removeFocus", day },
-      );
-      await reload();
-      if (!result) close();
+      // A confirmed write must never be repeated just to refresh the result.
+      if (result) await api({ op: "focus", day, check: result, replace });
+      else if (removing)
+        await api({ op: "removeFocus", day, revision: check?.revision });
+      const refreshed = await reload();
+      if (removing) close();
+      else if (!refreshed) setStep("refresh");
+      else {
+        setReplace(undefined);
+        setStep("intro");
+      }
     } catch (e) {
       setError(message(e));
-      if (e instanceof Problem && [401, 409].includes(e.status)) await reload();
+      if (e instanceof Problem && [401, 409].includes(e.status)) {
+        await reload();
+        setReplace(undefined);
+        setStep("intro");
+      }
     } finally {
       setBusy(false);
     }
@@ -207,15 +191,30 @@ export function FocusDialog({
     setStep(next);
   }
   const titles = {
-    intro: "Daily focus",
+    intro: replace ? "Redo daily focus" : "Daily focus",
     tapping: "Reaction time",
     ready: "Symbol matching",
     matching: "Symbol matching",
     finish: "Check complete",
+    refresh: "Check saved",
     remove: day ? "Remove this check?" : "Clear focus history?",
   };
   const title = check && !removing ? titles.intro : titles[step];
   function content() {
+    if (step === "refresh")
+      return (
+        <>
+          <p>Your check was saved. Reconnect to see your result.</p>
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => save()}
+          >
+            {busy ? "Refreshing…" : "Refresh result"}
+          </button>
+        </>
+      );
     if (removing)
       return (
         <>
@@ -224,7 +223,7 @@ export function FocusDialog({
               ? "This permanently removes your result for " +
                 prettyDate(day, "long") +
                 "."
-              : "This permanently removes all your daily focus checks."}{" "}
+              : "This permanently removes all your daily checks and work ratings."}{" "}
             Your other health data stays in place.
           </p>
           <div className="row">
@@ -255,6 +254,13 @@ export function FocusDialog({
           day={day}
           trend={trend}
           remove={() => start("remove")}
+          redo={() => {
+            setReplace(check.revision);
+            setAlertness(0);
+            setUnsaved(undefined);
+            setReaction(undefined);
+            start("intro");
+          }}
           close={close}
         />
       );
@@ -264,28 +270,15 @@ export function FocusDialog({
       return (
         <>
           <p>
-            Use the same device around the same time each day, ideally before
-            coffee or training.
+            {replace
+              ? "Finishing both steps replaces today’s check. Cancel to keep your saved result."
+              : "Use the same device around the same time each day, ideally before coffee or training."}
           </p>
-          <fieldset className="focusScale">
-            <legend>How alert do you feel?</legend>
-            <div>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  type="button"
-                  key={n}
-                  aria-pressed={n === alertness}
-                  onClick={() => setAlertness(n)}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-            <small>
-              <span>Foggy</span>
-              <span>Sharp</span>
-            </small>
-          </fieldset>
+          <RatingScale
+            question="How alert do you feel?"
+            value={alertness}
+            choose={setAlertness}
+          />
           <div className="focusInstructions">
             <h3>Reaction time · 3 min</h3>
             <p>
@@ -300,12 +293,30 @@ export function FocusDialog({
             disabled={!alertness}
             onClick={() => start("tapping")}
           >
-            Start check <ArrowRight />
+            {replace ? "Start redo" : "Start check"} <ArrowRight />
           </button>
-          <small>
-            One private result per day. For tracking changes in your own
-            performance only.
-          </small>
+          {replace ? (
+            <>
+              <small>
+                Only checks finished before noon count toward morning
+                comparisons with work.
+              </small>
+              <button
+                type="button"
+                className="link secondary"
+                onClick={() => {
+                  setReplace(undefined);
+                  start("intro");
+                }}
+              >
+                Keep saved result
+              </button>
+            </>
+          ) : (
+            <small>
+              One private result per day. You can redo today’s check.
+            </small>
+          )}
         </>
       );
     if (step === "tapping")
@@ -332,8 +343,10 @@ export function FocusDialog({
           <div className="focusInstructions">
             <h3>Keep a steady pace</h3>
             <p>
-              Both correct matches and errors count. Your check saves
-              automatically at the end.
+              Both correct matches and errors count.{" "}
+              {replace
+                ? "Finishing replaces today’s check."
+                : "Your check saves automatically at the end."}
             </p>
           </div>
           <button

@@ -28,7 +28,9 @@ export const focusSchema = z
   );
 
 export type FocusResult = z.infer<typeof focusSchema>;
-export type FocusCheck = FocusResult & { recorded: string };
+type Entry = { recorded: string; revision: string };
+export type FocusCheck = FocusResult & Entry;
+export type WorkRating = { score: number } & Entry;
 
 export function median(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);

@@ -10,6 +10,8 @@ export type Panel =
   | { focus: string | null };
 export type Controls = {
   model: Model;
+  afternoon: boolean;
+  reload: () => Promise<boolean>;
   busy: string;
   open: (p: Panel) => void;
   trend: (id: string, date: string) => void;

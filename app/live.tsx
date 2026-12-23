@@ -7,7 +7,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { Problem, type Dashboard, type SourceStatus } from "../lib/types";
-import { api, ago, message } from "./client";
+import { api, ago, message, type Controls } from "./client";
 import { Modal } from "./shared";
 
 type WatchProps = {
@@ -19,7 +19,7 @@ type WatchProps = {
     revision: string,
     times: { synced: string } | { notified: string },
   ) => void;
-  read: () => Promise<void>;
+  read: Controls["reload"];
   refresh: (source: "oura" | "habitkit") => Promise<void>;
 };
 type Markers = Partial<
@@ -164,7 +164,7 @@ export function Delivery({
 }: {
   provider: "oura" | "hevy";
   status: SourceStatus;
-  reload: () => Promise<void>;
+  reload: Controls["reload"];
 }) {
   const [loading, setLoading] = useState(false);
   const [setup, setSetup] = useState<{ url: string; authorization: string }>();

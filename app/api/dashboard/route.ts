@@ -59,8 +59,27 @@ const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
   z.object({ op: z.literal("activity") }),
   z.object({ op: z.literal("changes") }),
-  z.strictObject({ op: z.literal("focus"), day, check: focusSchema }),
-  z.strictObject({ op: z.literal("removeFocus"), day: day.nullable() }),
+  z.strictObject({
+    op: z.literal("focus"),
+    day,
+    check: focusSchema,
+    replace: z.uuid().optional(),
+  }),
+  z
+    .strictObject({
+      op: z.literal("removeFocus"),
+      day: day.nullable(),
+      revision: z.uuid().optional(),
+    })
+    .refine((v) => (v.day === null) === (v.revision === undefined)),
+  z
+    .strictObject({
+      op: z.literal("workRating"),
+      day,
+      score: z.int().min(1).max(5).nullable(),
+      revision: z.uuid().optional(),
+    })
+    .refine((v) => v.score !== null || !!v.revision),
   z.strictObject({
     op: z.literal("archive"),
     ring: archiveSchema,
@@ -169,10 +188,13 @@ export async function POST(req: NextRequest) {
       case "activity":
         return json(await db.activity(owner));
       case "focus":
-        await db.saveFocus(owner, a.day, a.check);
+        await db.saveFocus(owner, a.day, a.check, a.replace);
         break;
       case "removeFocus":
-        await db.removeFocus(owner, a.day);
+        await db.removeFocus(owner, a.day, a.revision);
+        break;
+      case "workRating":
+        await db.saveWorkRating(owner, a.day, a.score, a.revision);
         break;
       case "changes": {
         const checked = new Date().toISOString();
