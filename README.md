@@ -3,7 +3,7 @@
 A private, single-user dashboard for recovery, habits and strength training. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
 
 - **Overview** compares a selected day with your preceding 30 days. Browse daily readings, habit quantities and workout sets.
-- **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. Touch, hover or use the arrow keys for exact dates and readings. The daily table gives a text alternative.
+- **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. For more than 90 days, the chart starts with weekly averages, or monthly averages beyond 548 days. Use the interval menu to switch back to daily values. Touch, hover or use the arrow keys to see dates, readings and the number of recorded days per metric. Weeks start on Monday. Partial periods include only dates within the selected range. The statistics, table and Insights always use daily data.
 - **Insights** compares two groups of days. See averages, differences, sample sizes and exclusions for a selected habit or workout.
 - **Settings** manages connections, imports, time zone, weight units and data removal.
 

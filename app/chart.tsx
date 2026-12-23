@@ -7,6 +7,7 @@ import {
   lilac,
   summary,
   type Metric,
+  type TrendPeriods,
 } from "../lib/metrics";
 export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
@@ -20,9 +21,11 @@ function axis(m: Metric, dates: string[], height: number) {
       ? 3
       : unit === "°C" || unit === "m/s"
         ? 0.05
-        : m.group === "HabitKit"
-          ? 0.1
-          : 1,
+        : m.bars && max > 0 && max < 1
+          ? max * 0.1
+          : m.group === "HabitKit"
+            ? 0.1
+            : 1,
   );
   const bottom = m.bars
     ? 0
@@ -70,11 +73,13 @@ export function Chart({
   dates,
   primary,
   secondary,
+  periods,
   small = false,
 }: {
   dates: string[];
   primary: Metric;
   secondary?: Metric;
+  periods?: TrendPeriods;
   small?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -115,9 +120,34 @@ export function Chart({
   const color = (i: number) =>
     secondary && i ? secondColor(primary, secondary) : primary.color;
   const tooltip = focus != null ? dates[focus] : undefined;
+  const monthTicks =
+    dates.length > 370 ||
+    (!!periods &&
+      (dates.length > 52 ||
+        new Set(dates.map((day) => day.slice(0, 7))).size === dates.length));
+  const dateLabel = (day: string) => {
+    const end = periods?.[day].end;
+    if (!end || day === end) return prettyDate(day, "long");
+    const sameYear = day.slice(0, 4) === end.slice(0, 4);
+    return (
+      prettyDate(day, sameYear ? "short" : "long") +
+      " – " +
+      prettyDate(end, "long")
+    );
+  };
+  const count = (day: string, index: number) => {
+    const n = periods?.[day].counts[index];
+    return n === 1 ? "1 day" : n + " days";
+  };
   const at = (index: number) =>
     series
-      .map((m) => m.name + " " + format(m, m.values[dates[index]]))
+      .map(
+        (m, i) =>
+          m.name +
+          " " +
+          format(m, m.values[dates[index]]) +
+          (periods ? " average over " + count(dates[index], i) : ""),
+      )
       .join(", ");
   const show = (clientX: number) => {
     if (!ref.current) return;
@@ -176,10 +206,9 @@ export function Chart({
           const i = Math.round(
             (j * (dates.length - 1)) / Math.max(1, labelCount - 1),
           );
-          const label =
-            dates.length > 370
-              ? dates[i].slice(2, 7).split("-").reverse().join("/")
-              : prettyDate(dates[i]);
+          const label = monthTicks
+            ? prettyDate(dates[i]).slice(0, 3) + " ’" + dates[i].slice(2, 4)
+            : prettyDate(dates[i]);
           return (
             <text
               key={i}
@@ -347,7 +376,7 @@ export function Chart({
         step="1"
         value={focus ?? dates.length - 1}
         aria-valuetext={
-          prettyDate(dates[focus ?? dates.length - 1], "long") +
+          dateLabel(dates[focus ?? dates.length - 1]) +
           ", " +
           at(focus ?? dates.length - 1)
         }
@@ -372,10 +401,13 @@ export function Chart({
             ),
           }}
         >
-          <div>{prettyDate(tooltip, "long")}</div>
+          <div>{dateLabel(tooltip)}</div>
           {series.map((m, i) => (
             <div className="row" key={m.id}>
-              <span style={{ color: color(i) }}>{m.name}</span>
+              <span style={{ color: color(i) }}>
+                {m.name}
+                {periods && <small>{count(tooltip, i)}</small>}
+              </span>
               <b>{format(m, m.values[tooltip])}</b>
             </div>
           ))}

@@ -2,7 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dayAt, days, shift, validDay } from "../lib/calendar";
 import { parseExport, habitChanges } from "../lib/habitkit";
-import { buildModel, baseline, compare, format, mean } from "../lib/metrics";
+import {
+  buildModel,
+  baseline,
+  compare,
+  format,
+  mean,
+  groupTrend,
+} from "../lib/metrics";
 import { seal, unseal } from "../lib/vault";
 import { exampleWorkout, backup, sample } from "./fixtures";
 import type { Dashboard } from "../lib/types";
@@ -17,6 +24,43 @@ test("calendar arithmetic uses local dates through DST and leap days", () => {
   assert.equal(dayAt("2026-03-09T04:00:00Z", "America/New_York"), "2026-03-09");
   assert.equal(days("2024-02-28", "2024-03-01").length, 3);
   assert.equal(validDay("2026-02-29"), false);
+});
+test("grouped overlays use each metric’s actual count, keep zero and leave empty months blank", () => {
+  const { steps, hrv } = buildModel(base()).metrics;
+  steps.values = { "2024-01-29": 0, "2024-01-31": 100, "2024-03-06": 600 };
+  hrv.values = { "2024-01-31": 39, "2024-02-29": 44 };
+  const plot = groupTrend(
+    days("2024-01-29", "2024-03-07"),
+    [steps, hrv],
+    "month",
+  );
+  assert.deepEqual(plot.dates, ["2024-01-29", "2024-02-01", "2024-03-01"]);
+  assert.deepEqual(plot.series[0].values, {
+    "2024-01-29": 50,
+    "2024-03-01": 600,
+  });
+  assert.deepEqual(plot.series[1].values, {
+    "2024-01-29": 39,
+    "2024-02-01": 44,
+  });
+  assert.deepEqual(plot.periods, {
+    "2024-01-29": { end: "2024-01-31", counts: [2, 1] },
+    "2024-02-01": { end: "2024-02-29", counts: [0, 1] },
+    "2024-03-01": { end: "2024-03-07", counts: [1, 0] },
+  });
+  assert.equal(steps.values["2024-01-29"], 0);
+  assert.equal(
+    format(buildModel(base()).metrics.workouts, 1 / 31),
+    "0.03 sessions",
+  );
+});
+test("weeks start on Monday without losing partial weeks or splitting at a year boundary", () => {
+  const { hrv } = buildModel(base()).metrics;
+  hrv.values = { "2025-12-31": 50, "2026-01-01": 80 };
+  const plot = groupTrend(days("2025-12-28", "2026-01-06"), [hrv], "week");
+  assert.deepEqual(plot.dates, ["2025-12-28", "2025-12-29", "2026-01-05"]);
+  assert.deepEqual(plot.series[0].values, { "2025-12-29": 65 });
+  assert.equal(plot.periods["2025-12-29"].end, "2026-01-04");
 });
 test("HabitKit v2 retains local dates, daily quantities and targets and omits private notes", () => {
   const file = backup();

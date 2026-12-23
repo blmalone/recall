@@ -177,6 +177,37 @@ export function summary(metric: Metric, dates: string[]) {
     max: vals.length ? Math.max(...vals) : undefined,
   };
 }
+export type TrendPeriods = Record<string, { end: string; counts: number[] }>;
+// Only the plot uses these averages. Preserve the selected days for statistics,
+// comparisons and the table, including partial first and last calendar periods.
+export function groupTrend(
+  dates: string[],
+  metrics: Metric[],
+  interval: "week" | "month",
+) {
+  const groups: string[][] = [];
+  for (const date of dates) {
+    const start =
+      interval === "week"
+        ? new Date(date).getUTCDay() === 1
+        : date.endsWith("-01");
+    if (!groups.length || start) groups.push([]);
+    groups[groups.length - 1].push(date);
+  }
+  const series: Metric[] = metrics.map((metric) => ({ ...metric, values: {} }));
+  const periods: TrendPeriods = {};
+  const labels = groups.map((group) => {
+    const first = group[0];
+    const counts = metrics.map((metric, index) => {
+      const { avg, n } = mean(group.map((day) => metric.values[day]));
+      if (avg != null) series[index].values[first] = avg;
+      return n;
+    });
+    periods[first] = { end: group[group.length - 1], counts };
+    return first;
+  });
+  return { dates: labels, series, periods };
+}
 export function dailyGoal(habit: Habit, date: string) {
   return (
     habit.targets?.find((t) => date >= t.start && (!t.end || date <= t.end))
@@ -248,7 +279,10 @@ export function format(
     );
   }
   const precise =
-    m.unit === "°C" || m.unit === "m/s" || m.id.startsWith("habit:");
+    m.unit === "°C" ||
+    m.unit === "m/s" ||
+    m.id.startsWith("habit:") ||
+    (m.bars && n < 1);
   const count = precise
     ? n.toLocaleString("en-US", { maximumFractionDigits: 2 })
     : number.format(n);

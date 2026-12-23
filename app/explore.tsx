@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { ArrowLeftRight, ArrowUpRight, Info, Plus, X } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
-import { format, summary, compare, type Metric } from "../lib/metrics";
+import {
+  format,
+  summary,
+  compare,
+  groupTrend,
+  type Metric,
+} from "../lib/metrics";
 import { Chart, secondColor } from "./chart";
 import {
   EarlierReadings,
@@ -99,6 +105,7 @@ export function Trends({
   const { available, first, today } = model;
   const [a, setA] = useState(initial?.id ?? "sleep");
   const [b, setB] = useState("");
+  const [interval, setIntervalChoice] = useState<"day" | "week" | "month">();
   const [showCount, setShowCount] = useState(60);
   const [selection, setRange] = useState(() => {
     const selected = initial?.date ?? today;
@@ -122,13 +129,24 @@ export function Trends({
   const options = available.filter((m) => m.id !== main.id);
   const overlay = options.find((m) => m.id === b);
   const other = overlay && secondColor(main, overlay);
+  const longRange = dates.length > 90;
+  const scale = longRange
+    ? (interval ?? (dates.length > 548 ? "month" : "week"))
+    : "day";
+  const plot =
+    scale === "day"
+      ? undefined
+      : groupTrend(dates, overlay ? [main, overlay] : [main], scale);
   return (
     <>
       <div className="pageTitle">
         <h1>Trends</h1>
         <RangeSelect
           range={range}
-          change={setRange}
+          change={(range) => {
+            setRange(range);
+            setIntervalChoice(undefined);
+          }}
           first={first}
           end={today}
         />
@@ -185,15 +203,29 @@ export function Trends({
             </button>
           ) : null}
         </div>
-        <div className="axisTitle">
+        <div className={longRange ? "axisTitle longRange" : "axisTitle"}>
           <span style={{ color: main.color }}>
             {main.unit === "min" || main.unit === "clock"
               ? "hh:mm"
               : main.unit || "Quantity"}
           </span>
-          <span>
+          <div className="plotDates">
             {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}
-          </span>
+            {longRange && (
+              <Picker
+                label="Chart interval"
+                value={scale}
+                change={(value) => {
+                  if (value === "day" || value === "week" || value === "month")
+                    setIntervalChoice(value);
+                }}
+              >
+                <option value="day">Daily values</option>
+                <option value="week">Weekly averages</option>
+                <option value="month">Monthly averages</option>
+              </Picker>
+            )}
+          </div>
           {overlay ? (
             <span style={{ color: other }}>
               {overlay.unit === "min" || overlay.unit === "clock"
@@ -205,14 +237,17 @@ export function Trends({
           )}
         </div>
         <Chart
-          key={range.from + range.to + main.id + b}
-          primary={main}
-          secondary={overlay}
-          dates={dates}
+          key={range.from + range.to + main.id + b + scale}
+          primary={plot?.series[0] ?? main}
+          secondary={plot?.series[1] ?? overlay}
+          dates={plot?.dates ?? dates}
+          periods={plot?.periods}
         />
         <div className="chartCaption">
-          {overlay ? "Each line or bar uses its own scale. " : ""}Gaps indicate
-          missing data. <span>Touch or hover for daily values.</span>
+          {overlay ? "Each line or bar uses its own scale. " : ""}
+          {plot
+            ? "Averages use recorded days only. Touch or hover for day counts."
+            : "Gaps indicate missing data. Touch or hover for daily values."}
         </div>
       </section>
       <div className="pair">

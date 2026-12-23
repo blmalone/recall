@@ -254,6 +254,18 @@ for (const width of [320, 390, 1280]) {
       await slider.focus();
       await slider.press("ArrowLeft");
       await expect(page.locator(".tip")).toContainText("HRV");
+      await page.getByRole("button", { name: "1Y" }).click();
+      const interval = page.getByLabel("Chart interval");
+      await expect(interval).toHaveValue("week");
+      await interval.selectOption("month");
+      await slider.focus();
+      await expect(slider).toHaveAttribute("aria-valuetext", /average over/);
+      await expect(page.locator(".tip small")).toHaveCount(2);
+      await noOverflow(page);
+      await interval.selectOption("day");
+      await expect(slider).toHaveAttribute("max", "364");
+      await page.getByRole("button", { name: "7D" }).click();
+      await expect(interval).toHaveCount(0);
       await page.getByLabel("Comparison metric").selectOption("workouts");
       await page.getByRole("button", { name: "Custom" }).click();
       await expect(page.getByLabel("From", { exact: true })).toBeVisible();
