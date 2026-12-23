@@ -66,7 +66,9 @@ export default function Privacy() {
         Daily focus is optional. The check runs in your browser. At completion
         it saves the date and time, your alertness rating, the input method used
         for reaction time, median response time, tap counts, matches and errors.
-        Individual tap times and symbols stay on your device. A completed redo
+        For working memory it saves your longest correct digit span and the
+        number of sequences you reversed correctly. Individual tap times,
+        symbols, digits and your answers stay on your device. A completed redo
         replaces the current day’s check. Open a result and select How to read
         this to remove it.
       </p>

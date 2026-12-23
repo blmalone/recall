@@ -1155,6 +1155,54 @@ test("private focus results reject backdating, extra fields, cross-owner access 
   expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
 });
 
+test("memory saves only aggregate results and failed replacements keep the old check", async ({
+  request,
+}) => {
+  const day = dayAt(new Date(), "America/New_York");
+  const memory = { span: 6, correct: 4 };
+  const save = (value: unknown, replace?: string) =>
+    request.post("/api/dashboard", {
+      headers: { origin },
+      data: {
+        op: "focus",
+        day,
+        check: { ...focusResult, memory: value },
+        replace,
+      },
+    });
+  const read = async () =>
+    (await db.dashboard(owner, "demo@example.org")).focus[day];
+  expect((await save(memory)).status()).toBe(200);
+  const saved = await read();
+  expect(saved.memory).toEqual(memory);
+  expect((await db.dashboard("other", "other@example.org")).focus).toEqual({});
+  for (const invalid of [
+    { ...memory, digits: "6320" },
+    { ...memory, answers: ["0236"] },
+    { span: 0, correct: 1 },
+    { span: 2, correct: 8 },
+    { span: 9, correct: 3 },
+    { span: 5 },
+    null,
+  ])
+    expect((await save(invalid, saved.revision)).status()).toBe(400);
+  await expect(
+    db.saveFocus(
+      owner,
+      day,
+      { ...focusResult, memory: { span: 10, correct: 8 } },
+      saved.revision,
+    ),
+  ).rejects.toThrow();
+  expect(await read()).toEqual(saved);
+  const zero = { span: 0, correct: 0 };
+  expect((await save(zero, saved.revision)).status()).toBe(200);
+  expect((await read()).memory).toEqual(zero);
+  expect((await save(memory, saved.revision)).status()).toBe(409);
+  await db.removeFocus(owner, day, (await read()).revision);
+  expect(await read()).toBeUndefined();
+});
+
 // Choose an hour well away from the two boundaries, whatever time CI runs.
 async function setHour(hour: number) {
   const now = new Date();
@@ -1329,6 +1377,78 @@ async function completeTimedSteps(page: Page) {
   await page.clock.runFor(81100);
 }
 
+async function completeMemory(page: Page, perfect = false) {
+  const dialog = page.getByRole("dialog");
+  const round = dialog.locator(".memoryRound");
+  const pad = round.locator(".memoryPad");
+  await expect(dialog).toContainText("Step 3 of 3");
+  await dialog
+    .getByText("Start memory")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  const lengths = perfect ? [4, 5, 6, 7, 8, 9, 9, 9] : [4, 5, 5, 4, 5, 6, 6, 7];
+  for (const [i, length] of lengths.entries()) {
+    await expect(round).toContainText("Round " + (i + 1) + " of 8");
+    await expect(round).toContainText(length + " digits");
+    if (i === 1) {
+      await page.clock.runFor(1200);
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      await expect(dialog.getByRole("alert")).toContainText("Resume round 2");
+      await dialog
+        .getByRole("button", { name: "Resume round" })
+        .evaluate((el: HTMLButtonElement) => el.click());
+      await expect(round).toContainText("Round 2 of 8");
+    }
+    await expect(pad.locator("button:enabled")).toHaveCount(0);
+    await page.keyboard.press("1");
+    let digits = "";
+    for (let j = 0; j < length; j++) {
+      await page.clock.runFor(j === 0 ? 1100 : 1000);
+      const shown = round.locator(".memoryDigit");
+      await expect(shown).toHaveText(/^\d$/);
+      digits += await shown.textContent();
+    }
+    expect(new Set(digits).size).toBe(length);
+    await page.clock.runFor(1000);
+    const slots = round.locator(".memorySlots");
+    await expect(slots).toHaveText("");
+    await expect(round.locator(".memoryDigit")).toHaveCount(0);
+    await expect(pad.locator(".memoryNext")).toBeDisabled();
+    if (!perfect && i === 1) {
+      await round
+        .getByText("Pass this round")
+        .evaluate((el: HTMLButtonElement) => el.click());
+      continue;
+    }
+    const answer =
+      !perfect && (i === 2 || i === 5)
+        ? digits
+        : digits.split("").reverse().join("");
+    if (perfect) {
+      await page.keyboard.press("0");
+      await page.keyboard.press("Backspace");
+      for (const digit of answer) await page.keyboard.press(digit);
+      await expect(slots).toHaveText(answer);
+      await page.keyboard.press("Enter");
+    } else {
+      await pad
+        .getByText("0", { exact: true })
+        .evaluate((el: HTMLButtonElement) => el.click());
+      await expect(slots).toHaveText("0");
+      await pad
+        .getByLabel("Delete last digit")
+        .evaluate((el: HTMLButtonElement) => el.click());
+      for (const digit of answer)
+        await pad
+          .getByText(digit, { exact: true })
+          .evaluate((el: HTMLButtonElement) => el.click());
+      await expect(slots).toHaveText(answer);
+      await pad
+        .getByLabel(i === 7 ? "Finish check" : "Next round")
+        .evaluate((el: HTMLButtonElement) => el.click());
+    }
+  }
+}
+
 test("completing a same-day redo replaces just the selected check", async ({
   page,
 }) => {
@@ -1362,6 +1482,9 @@ test("completing a same-day redo replaces just the selected check", async ({
     .evaluate((el: HTMLButtonElement) => el.click());
   await expect(dialog.locator(".tapZone")).toBeVisible();
   await completeTimedSteps(page);
+  expect(saves).toBe(0);
+  expect((await read()).focus).toEqual(before.focus);
+  await completeMemory(page, true);
   await page.clock.resume();
   await expect(dialog).toContainText("Your check was saved");
   await expect(dialog.locator(".focusRows")).toHaveCount(0);
@@ -1374,11 +1497,14 @@ test("completing a same-day redo replaces just the selected check", async ({
     input: "keyboard",
     matches: 9,
     alertness: 5,
+    memory: { span: 9, correct: 8 },
   });
   expect(Object.keys(after.focus)).toEqual([today]);
   expect(after.workRatings).toEqual(before.workRatings);
   await page.reload();
   await expect(dialog.locator(".focusRows")).toContainText("5/5");
+  await expect(dialog.locator(".focusRows")).toContainText("9 digits");
+  await expect(dialog.locator(".focusRows")).toContainText("100%");
   await dialog.getByText("Done").click();
   await expect(page.locator(".workValue")).toContainText("3/5");
   await noOverflow(page);
@@ -1458,12 +1584,17 @@ test("daily focus restarts interrupted steps, retries a save and links a real re
     .evaluate((el: HTMLButtonElement) => el.click());
   await expect(target).toBeVisible();
   await completeTimedSteps(page);
+  expect(saves).toHaveLength(0);
+  await completeMemory(page);
   await expect(dialog.getByText("Retry save")).toBeVisible();
   await page.clock.resume();
   await dialog.getByText("Retry save").click();
   await expect(dialog.locator(".focusRows")).toBeVisible();
   expect(saves).toHaveLength(2);
   expect(saves[0]).toEqual(saves[1]);
+  expect(saves[0]).toHaveProperty("check.memory", { span: 7, correct: 5 });
+  await expect(dialog.locator(".focusRows")).toContainText("7 digits");
+  await expect(dialog.locator(".focusRows")).toContainText("62.5%");
   expect(saves[0]).toMatchObject({
     op: "focus",
     day: today,
@@ -1525,6 +1656,64 @@ test("all dates includes the first focus check without any connected source", as
   await expect(comparison).toContainText("7 paired checks");
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(comparison).toContainText("20 ms faster");
+});
+
+test("memory charts and work comparisons exclude older checks with no memory score", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  await db.transaction(owner, async (sql) => {
+    await sql`insert into health.focus_checks(day,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
+      select d,(d + time '09:30') at time zone 'America/New_York','touch',5-3*(i%2),300,54,3,0,0,40,1,
+        case when i<20 then 7-3*(i%2) end,case when i<20 then 5-3*(i%2) end
+      from (select ${today}::date - i as d,i from generate_series(0,23) i) history`;
+    await sql`insert into health.work_ratings(day,recorded,score)
+      select d, (d + time '16:30') at time zone 'America/New_York',5-3*(i%2)
+      from (select ${today}::date - i as d,i from generate_series(0,23) i) history`;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#focus");
+  const modal = page.getByRole("dialog");
+  await expect(modal.locator(".focusRows")).toContainText("7 digits");
+  await modal.getByRole("button", { name: /Digit span/ }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("digitSpan");
+  await page.getByText("Overlay metric").click();
+  await page.getByLabel("Comparison metric").selectOption("recallAccuracy");
+  const chart = page.getByLabel("Explore chart by date");
+  await expect(chart).toHaveAttribute(
+    "aria-valuetext",
+    /Digit span 7 digits, Recall accuracy 62\.5%/,
+  );
+  await expect(page.locator(".plot svg g text")).toHaveText([
+    "0",
+    "3",
+    "6",
+    "9",
+    "0",
+    "25",
+    "50",
+    "75",
+    "100",
+  ]);
+  await chart.press("Home");
+  await expect(chart).toHaveAttribute(
+    "aria-valuetext",
+    /Digit span —, Recall accuracy —/,
+  );
+  await page.getByRole("link", { name: "Insights" }).click();
+  await page.getByLabel("Focus result").selectOption("digitSpan");
+  await expect(page.locator(".focusInsights")).toContainText("3 digits longer");
+  await page.getByLabel("Focus result").selectOption("recallAccuracy");
+  await expect(page.locator(".focusInsights")).toContainText("37.5 pp higher");
+  await page.locator(".workInsights summary").click();
+  const memory = page
+    .locator(".workInsights li")
+    .filter({ hasText: "Longer digit span" });
+  await expect(memory).toContainText("5.0/5 on 10 days");
+  await expect(memory).toContainText("2.0/5 on 10 other days");
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(page.locator(".focusInsights")).toContainText("7 paired checks");
+  await noOverflow(page);
 });
 
 test("focus compares paired sleep and next-day workout results and clears independently", async ({

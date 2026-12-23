@@ -3,7 +3,11 @@ import test from "node:test";
 import { days, shift, fromNoon } from "../lib/calendar";
 import {
   focusSchema,
+  initialMemory,
+  memoryDigits,
+  memoryRounds,
   reactionSummary,
+  scoreMemory,
   slowRate,
   type FocusCheck,
   type WorkRating,
@@ -90,6 +94,109 @@ test("reaction time uses the median, counts 500ms and misses, and excludes false
   assert.equal(reactionSummary(times, 21, 0), undefined);
   assert.equal(reactionSummary(times, 0, 21), undefined);
   assert.equal(slowRate(check), 12);
+});
+test("backward recall preserves zeroes, avoids simple runs and only scores exact reversals", () => {
+  for (let length = 2; length <= 9; length++) {
+    const digits = memoryDigits(length);
+    assert.match(digits, /^[0-9]+$/);
+    assert.equal(digits.length, length);
+    assert.equal(new Set(digits).size, length);
+    for (let i = 2; i < length; i++)
+      assert.notEqual(+digits[i] + +digits[i - 2], 2 * +digits[i - 1]);
+  }
+  assert.throws(() => memoryDigits(10));
+  assert.throws(() => memoryDigits(3.1));
+  for (const answer of ["4031", "013", "130", "1304 "]) {
+    const miss = scoreMemory(initialMemory, "4031", answer);
+    assert.equal(miss.correct, 0);
+    assert.equal(miss.span, 0);
+    assert.equal(miss.length, 4);
+  }
+  const first = scoreMemory(initialMemory, "4031", "1304");
+  assert.deepEqual(first, {
+    length: 5,
+    completed: 1,
+    missedLast: false,
+    correct: 1,
+    span: 4,
+  });
+  const second = scoreMemory(first, "46190", "09164");
+  assert.equal(second.length, 6);
+  assert.equal(second.span, 5);
+  const miss = scoreMemory(second, "450316", "");
+  assert.equal(miss.length, 6);
+  assert.equal(scoreMemory(miss, "186340", "").length, 5);
+  const recovered = scoreMemory(miss, "186340", "043681");
+  assert.equal(recovered.missedLast, false);
+  assert.equal(scoreMemory(recovered, "8492370", "").length, 7);
+});
+test("all eight-round paths have bounded summaries and never store answers", () => {
+  assert.equal(memoryRounds, 8);
+  const possible = new Set<string>();
+  for (let path = 0; path < 2 ** memoryRounds; path++) {
+    let run = initialMemory;
+    for (let i = 0; i < memoryRounds; i++) {
+      assert.ok(run.length >= 2 && run.length <= 9);
+      const digits = "516429037".slice(0, run.length);
+      run = scoreMemory(
+        run,
+        digits,
+        path & (1 << i) ? digits.split("").reverse().join("") : "",
+      );
+    }
+    const { span, correct } = run;
+    possible.add([span, correct].join("/"));
+    assert.equal(run.completed, memoryRounds);
+    assert.equal(correct, path.toString(2).split("1").length - 1);
+    assert.equal(
+      focusSchema.safeParse({ ...valid, memory: { span, correct } }).success,
+      true,
+    );
+  }
+  for (let span = 0; span <= 9; span++) {
+    for (let correct = 0; correct <= memoryRounds; correct++) {
+      assert.equal(
+        focusSchema.safeParse({ ...valid, memory: { span, correct } }).success,
+        possible.has([span, correct].join("/")),
+      );
+    }
+  }
+  for (const memory of [
+    { span: 1, correct: 1 },
+    { span: 10, correct: 8 },
+    { span: 0, correct: 1 },
+    { span: 4, correct: 0 },
+    { span: 9, correct: 1 },
+    { span: 5, correct: 3.5 },
+    { span: 6, correct: 9 },
+    { span: 6 },
+    { span: 4, correct: 2, answers: ["321"] },
+    { span: 4, correct: 2, digits: "123" },
+    null,
+  ])
+    assert.equal(focusSchema.safeParse({ ...valid, memory }).success, false);
+});
+test("memory charts preserve zeros and skip old checks in averages and comparisons", () => {
+  const data = dashboard();
+  data.focus[day(0)] = check;
+  data.focus[day(1)] = { ...check, memory: { span: 0, correct: 0 } };
+  data.focus[day(2)] = { ...check, memory: { span: 6, correct: 4 } };
+  data.focus[day(3)] = { ...check, memory: { span: 7, correct: 5 } };
+  data.ring[day(0)] = { sleep: 510 };
+  data.ring[day(1)] = { sleep: 360 };
+  data.ring[day(2)] = { sleep: 480 };
+  const model = buildModel(data, day(3));
+  const { digitSpan, recallAccuracy, sleep } = model.metrics;
+  assert.equal(format(digitSpan, digitSpan.values[day(0)]), "—");
+  assert.equal(Object.hasOwn(recallAccuracy.values, day(0)), false);
+  assert.equal(digitSpan.values[day(1)], 0);
+  assert.equal(format(recallAccuracy, recallAccuracy.values[day(3)]), "62.5%");
+  assert.deepEqual(baseline(recallAccuracy, day(3)), { avg: 25, n: 2 });
+  assert.deepEqual(baseline(digitSpan, day(3)), { avg: 3, n: 2 });
+  const split = focusPattern(model, days(day(-1), day(1)), sleep, digitSpan);
+  assert.equal(split.missing, 1);
+  assert.equal(split.total, 2);
+  assert.equal(split.difference, 6);
 });
 test("focus trends preserve skipped days and exclude today from the prior 30 days", () => {
   const data = dashboard();
@@ -226,6 +333,26 @@ test("rating estimates use earlier answers only and require ten later observatio
   assert.equal(changed.rows[0].errors.has(day(9)), false);
   data.workRatings[day(19)].score = 4;
   assert.equal(run(20).rows[0].errors.get(day(10)), 4);
+});
+test("work estimates use only completed morning spans and leave out adaptive accuracy", () => {
+  const data = workHistory(24);
+  for (let i = 0; i < 22; i++)
+    data.focus[day(i)].memory =
+      i % 2 ? { span: 4, correct: 2 } : { span: 7, correct: 4 };
+  data.focus[day(20)].recorded = day(20) + "T20:00:00Z";
+  data.focus[day(21)].input = "keyboard";
+  const result = workPatterns(
+    buildModel(data, day(23)),
+    days(day(-1), day(22)),
+  );
+  const row = result.rows.find((r) => r.id === "digitSpan");
+  assert.equal(row?.total, 20);
+  assert.equal(row?.difference, 4);
+  assert.equal(row?.errors.size, 10);
+  assert.equal(
+    result.rows.some((r) => r.metric.id === "recallAccuracy"),
+    false,
+  );
 });
 
 test("error comparisons share the same dates, ignore missing days and allow a flat result", () => {

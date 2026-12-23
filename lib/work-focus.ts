@@ -9,6 +9,7 @@ const factors = [
   ["reaction", "Faster reactions"],
   ["alertness", "Higher felt alertness"],
   ["matches", "More correct matches"],
+  ["digitSpan", "Longer digit span"],
   ["sleep", "Longer sleep"],
   ["hrv", "Higher HRV"],
   ["readiness", "Higher readiness"],

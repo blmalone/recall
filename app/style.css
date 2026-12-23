@@ -3027,6 +3027,131 @@ dialog:has(.focusFlow)::backdrop {
   min-height: 56px;
   font-size: 20px;
 }
+.memoryExample {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 15px 0;
+  background: #101417;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: center;
+  color: var(--muted);
+}
+.memoryExample b {
+  display: block;
+  color: var(--text);
+  margin-top: 4px;
+  font: 19px var(--mono);
+  white-space: pre;
+}
+.memoryExample div:last-child b {
+  color: var(--green);
+}
+.memoryRound {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.memoryRound > .row {
+  color: var(--sub);
+  font-size: 13px;
+}
+.memorySteps {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.memorySteps span {
+  flex: 1;
+  height: 4px;
+  background: var(--track);
+  border-radius: 4px;
+}
+.memorySteps [data-done="true"] {
+  background: #468374;
+}
+.memorySteps [data-current="true"] {
+  background: var(--green);
+}
+.memoryStage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  height: clamp(100px, 18dvh, 152px);
+  font-size: 16px;
+}
+.memoryDigit {
+  font-size: clamp(56px, 10dvh, 76px);
+  line-height: 1;
+  color: var(--green);
+}
+.memorySlots {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  gap: clamp(4px, 1.5vw, 8px);
+  font: 23px var(--mono);
+}
+.memorySlots span {
+  flex: 1;
+  max-width: 30px;
+  border-bottom: 2px solid var(--edge);
+  text-align: center;
+  height: 1.55em;
+}
+.memorySlots [data-next="true"] {
+  border-color: var(--green);
+}
+.memoryPad {
+  transition: opacity 0.15s;
+}
+.memoryPad[data-active="false"] {
+  opacity: 0.25;
+}
+.memoryPad button {
+  display: grid;
+  place-items: center;
+  min-height: clamp(44px, 7.5dvh, 58px);
+}
+.memoryPad button:disabled {
+  color: var(--muted);
+}
+.memoryPad .memoryNext:enabled {
+  background: var(--green);
+  border-color: var(--green);
+  color: #092a20;
+}
+.memoryPad .lucide {
+  width: 22px;
+  height: 22px;
+}
+.memoryRound .memoryPass {
+  display: flex;
+  margin: 8px auto -6px;
+  min-height: 44px;
+}
+.memoryPass:disabled {
+  visibility: hidden;
+}
+@media (max-height: 490px) and (min-width: 560px) {
+  dialog:has(.memoryRound) {
+    width: min(650px, calc(100vw - 28px));
+  }
+  .memoryRound {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 22px;
+    align-items: center;
+  }
+  .memoryPad {
+    grid-column: 2;
+    grid-row: 1 / 5;
+    gap: 5px;
+  }
+}
 .lapseSummary {
   display: flex;
   gap: 14px;

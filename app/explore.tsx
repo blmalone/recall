@@ -357,12 +357,20 @@ const daytime = [
 function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
   const [measure, setMeasure] = useState("slowRate");
   const [factor, setFactor] = useState("sleep");
+  const measures = [
+    "slowRate",
+    "reaction",
+    "matches",
+    "digitSpan",
+    "recallAccuracy",
+  ].filter((id) => Object.keys(model.metrics[id].values).length);
   const predictors = ["sleep", "hrv", "readiness", "alertness"]
     .map((key) => model.metrics[key])
     .filter((m) => Object.keys(m.values).length);
   const predictor = predictors.find((m) => m.id === factor) ?? predictors[0];
   if (!predictor || !Object.keys(model.data.focus ?? {}).length) return null;
-  const outcome = model.metrics[measure];
+  const outcome =
+    model.metrics[measures.includes(measure) ? measure : measures[0]];
   const {
     yes,
     no,
@@ -386,10 +394,12 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
   function differenceText(diff: number) {
     if (Math.abs(diff) < 1e-8) return "No difference";
     const amount = format(outcome, Math.abs(diff), false, true);
-    if (measure === "reaction")
+    if (outcome.id === "reaction")
       return `${amount} ms ${diff < 0 ? "faster" : "slower"}`;
-    if (measure === "matches")
+    if (outcome.id === "matches")
       return `${amount} ${diff < 0 ? "fewer" : "more"} correct`;
+    if (outcome.id === "digitSpan")
+      return `${amount} ${amount === "1" ? "digit" : "digits"} ${diff < 0 ? "shorter" : "longer"}`;
     return `${amount} pp ${diff < 0 ? "lower" : "higher"}`;
   }
   return (
@@ -397,8 +407,8 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
       <div className="focusHeading">
         <h2>Focus &amp; recovery</h2>
         <div className="focusFilters">
-          <Picker label="Focus result" value={measure} change={setMeasure}>
-            {["slowRate", "reaction", "matches"].map((id) => (
+          <Picker label="Focus result" value={outcome.id} change={setMeasure}>
+            {measures.map((id) => (
               <option key={id} value={id}>
                 {model.metrics[id].name}
               </option>
@@ -424,8 +434,10 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
             {format(outcome, yes.avg)} across {yes.n} days at or above your
             median of {format(predictor, threshold)}, versus{" "}
             {format(outcome, no.avg)} across {no.n} days below it.
-            {measure === "slowRate" &&
+            {outcome.unit === "%" &&
               " The difference is in percentage points (pp)."}
+            {outcome.id === "recallAccuracy" &&
+              " Check digit span too. The sequences adapt to your answers."}
           </p>
           {sensitive && (
             <small className="sensitivity">

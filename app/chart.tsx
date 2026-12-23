@@ -13,12 +13,22 @@ export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
 }
 function axis(m: Metric, dates: string[], height: number) {
-  if (m.id === "workoutDays") {
-    const grouped = m.unit === "%";
-    const y = (v: number) => 14 + height * (1 - v / (grouped ? 100 : 1));
-    const labels = (grouped ? [0, 25, 50, 75, 100] : [0, 1]).map((v) => ({
+  if (
+    m.id === "workoutDays" ||
+    m.id === "digitSpan" ||
+    m.id === "recallAccuracy"
+  ) {
+    const ticks =
+      m.id === "digitSpan"
+        ? [0, 3, 6, 9]
+        : m.unit === "%"
+          ? [0, 25, 50, 75, 100]
+          : [0, 1];
+    const top = ticks[ticks.length - 1];
+    const y = (v: number) => 14 + height * (1 - v / top);
+    const labels = ticks.map((v) => ({
       y: y(v),
-      label: grouped ? String(v) : v ? "Yes" : "No",
+      label: top === 1 ? (v ? "Yes" : "No") : String(v),
     }));
     return { y, labels };
   }

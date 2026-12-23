@@ -4,6 +4,24 @@ export const reactionMs = 180_000;
 export const matchingMs = 90_000;
 export const timeoutMs = 2_000;
 export const earlyMs = 100;
+export const memoryRounds = 8;
+const firstLength = 4;
+const maxLength = 9;
+
+const memorySchema = z
+  .strictObject({
+    span: z.int().min(0).max(maxLength),
+    correct: z.int().min(0).max(memoryRounds),
+  })
+  .refine(({ span, correct }) => {
+    if (!correct) return span === 0;
+    // Each hit raises the next length by one, and a drop costs two misses.
+    const upper = firstLength + correct - 1;
+    const drops = Math.floor((memoryRounds - correct) / 2);
+    const lower = Math.max(2, Math.min(maxLength, upper - drops));
+    return span >= lower && span <= upper;
+  });
+export type MemoryResult = z.infer<typeof memorySchema>;
 
 // Only these summaries leave the browser. No stimulus sequence or raw tap log.
 export const focusSchema = z
@@ -17,6 +35,8 @@ export const focusSchema = z
     early: z.int().nonnegative(),
     matches: z.int().nonnegative(),
     errors: z.int().nonnegative(),
+    // Earlier checks have no memory step. Missing scores are never zeroes.
+    memory: memorySchema.optional(),
   })
   .refine(
     (s) =>
@@ -58,4 +78,47 @@ export function reactionSummary(
 
 export function slowRate(s: FocusCheck) {
   return (100 * (s.slow + s.missed)) / (s.taps + s.missed);
+}
+
+export const initialMemory = {
+  length: firstLength,
+  completed: 0,
+  missedLast: false,
+  span: 0,
+  correct: 0,
+};
+
+// Keep zeroes as digits. Draw without replacement and avoid obvious runs
+// such as 123, 864 or 357. At most one candidate is excluded each time.
+export function memoryDigits(length: number) {
+  if (!Number.isInteger(length) || length < 2 || length > maxLength)
+    throw new RangeError("Invalid digit count");
+  const digits: number[] = [];
+  while (digits.length < length) {
+    const i = digits.length;
+    const skip = i < 2 ? -1 : 2 * digits[i - 1] - digits[i - 2];
+    const choices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter(
+      (d) => d !== skip && !digits.includes(d),
+    );
+    digits.push(choices[Math.floor(Math.random() * choices.length)]);
+  }
+  return digits.join("");
+}
+
+// One exact reversal moves up. Two consecutive misses move down once.
+export function scoreMemory(
+  run: typeof initialMemory,
+  digits: string,
+  answer: string,
+) {
+  const hit = digits.split("").reverse().join("") === answer;
+  return {
+    completed: run.completed + 1,
+    length: hit
+      ? Math.min(maxLength, run.length + 1)
+      : Math.max(2, run.length - Number(run.missedLast)),
+    missedLast: !hit && !run.missedLast,
+    span: hit ? Math.max(run.span, run.length) : run.span,
+    correct: run.correct + Number(hit),
+  };
 }

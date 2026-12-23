@@ -204,7 +204,7 @@ export function FocusStrip(props: Props) {
             <small>
               {check
                 ? timestamp(model, check) + " · " + check.input
-                : "Alertness, reaction time & matching"}
+                : "Reaction, matching & memory"}
             </small>
           </span>
           {check ? (
@@ -226,7 +226,7 @@ export function FocusStrip(props: Props) {
             </>
           ) : (
             <span className="focusStart">
-              Start · 4½ min <ArrowRight />
+              Start · ~6 min <ArrowRight />
             </span>
           )}
         </button>

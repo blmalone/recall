@@ -6,12 +6,13 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
-import type { FocusCheck, FocusResult } from "../lib/focus";
+import { memoryRounds, type FocusCheck, type FocusResult } from "../lib/focus";
 import { mean, focusKeys, format, type Model } from "../lib/metrics";
 import { Problem } from "../lib/types";
 import { api, message, type Controls } from "./client";
 import { Modal } from "./shared";
 import { MatchingTask, ReactionTask, type Reactions } from "./focus-tasks";
+import { MemoryTask } from "./memory-task";
 import { RatingScale, timestamp } from "./focus-strip";
 
 function Results({
@@ -34,14 +35,14 @@ function Results({
   const dates = days(shift(day, -30), shift(day, -1)).filter(
     (date) => model.data.focus?.[date]?.input === check.input,
   );
-  function average(key: string) {
-    return mean(dates.map((date) => model.metrics[key].values[date])).avg;
+  function previous(key: string) {
+    return mean(dates.map((date) => model.metrics[key].values[date]));
   }
   const slow = check.slow + check.missed;
   const cues = check.taps + check.missed;
   const metric = model.metrics.slowRate;
   const rate = format(metric, metric.values[day]);
-  const prior = format(metric, average("slowRate"));
+  const prior = format(metric, previous("slowRate").avg);
   let note = "Keep checking on this device to build your 30-day average.";
   if (dates.length >= 5) {
     note =
@@ -70,7 +71,8 @@ function Results({
         </div>
         {focusKeys.map((key) => {
           const metric = model.metrics[key];
-          const avg = average(key);
+          if (metric.values[day] == null) return null;
+          const { avg, n } = previous(key);
           return (
             <button type="button" key={key} onClick={() => trend(key, day)}>
               <span>{metric.name}</span>
@@ -82,7 +84,7 @@ function Results({
                   key === "matches" || key === "errors",
                 )}
               </b>
-              <small title={dates.length + " previous checks"}>
+              <small title={n + " previous checks"}>
                 {format(
                   metric,
                   avg,
@@ -109,6 +111,14 @@ function Results({
           the same input method over the previous 30 calendar days. Practice and
           device timing can affect results.
         </p>
+        {check.memory && (
+          <p>
+            You reversed {check.memory.correct} of {memoryRounds} sequences
+            exactly. Digit span is the longest one you got right. A pass counts
+            as a miss. Longer sequences are harder, so read accuracy alongside
+            span.
+          </p>
+        )}
         <button type="button" onClick={remove} className="link">
           Remove this check
         </button>
@@ -131,7 +141,15 @@ function Results({
 }
 
 type Step =
-  "intro" | "tapping" | "ready" | "matching" | "finish" | "refresh" | "remove";
+  | "intro"
+  | "tapping"
+  | "ready"
+  | "matching"
+  | "memoryReady"
+  | "memory"
+  | "finish"
+  | "refresh"
+  | "remove";
 export function FocusDialog({
   model,
   requested,
@@ -156,7 +174,7 @@ export function FocusDialog({
   const [unsaved, setUnsaved] = useState<FocusResult>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const active = step === "tapping" || step === "matching";
+  const active = step === "tapping" || step === "matching" || step === "memory";
   const removing = step === "remove";
 
   async function save(result?: FocusResult) {
@@ -195,6 +213,8 @@ export function FocusDialog({
     tapping: "Reaction time",
     ready: "Symbol matching",
     matching: "Symbol matching",
+    memoryReady: "Working memory",
+    memory: "Working memory",
     finish: "Check complete",
     refresh: "Check saved",
     remove: day ? "Remove this check?" : "Clear focus history?",
@@ -271,7 +291,7 @@ export function FocusDialog({
         <>
           <p>
             {replace
-              ? "Finishing both steps replaces today’s check. Cancel to keep your saved result."
+              ? "Finishing all three steps replaces today’s check. Cancel to keep your saved result."
               : "Use the same device around the same time each day, ideally before coffee or training."}
           </p>
           <RatingScale
@@ -285,7 +305,10 @@ export function FocusDialog({
               Tap once as soon as the circle fills. On a keyboard, press space.
               Keep going until time runs out.
             </p>
-            <small>Then match symbols to numbers for 90 seconds.</small>
+            <small>
+              Next, match symbols for 90 seconds and recall digits in reverse
+              for about 90 seconds.
+            </small>
           </div>
           <button
             type="button"
@@ -335,7 +358,7 @@ export function FocusDialog({
     if (step === "ready")
       return (
         <>
-          <small className="eyebrow">Step 2 of 2 · 90 seconds</small>
+          <small className="eyebrow">Step 2 of 3 · 90 seconds</small>
           <p>
             Find the symbol in the key at the top. Choose its number using the
             buttons or number keys. The symbol changes after every answer.
@@ -343,10 +366,7 @@ export function FocusDialog({
           <div className="focusInstructions">
             <h3>Keep a steady pace</h3>
             <p>
-              Both correct matches and errors count.{" "}
-              {replace
-                ? "Finishing replaces today’s check."
-                : "Your check saves automatically at the end."}
+              Both correct matches and errors count. Working memory comes next.
             </p>
           </div>
           <button
@@ -363,14 +383,60 @@ export function FocusDialog({
         <MatchingTask
           input={reaction.input}
           done={(result) => {
-            const summary = { ...reaction, ...result, alertness };
-            setUnsaved(summary);
-            start("finish");
-            void save(summary);
+            setUnsaved({ ...reaction, ...result, alertness });
+            start("memoryReady");
           }}
           retry={(why) => {
             setError(why);
             setStep("ready");
+          }}
+        />
+      );
+    if (step === "memoryReady")
+      return (
+        <>
+          <small className="eyebrow">Step 3 of 3 · About 90 seconds</small>
+          <p>
+            Watch one digit at a time. When the keypad lights up, enter the
+            digits in reverse order.
+          </p>
+          <div className="memoryExample">
+            <div>
+              <small>You see</small>
+              <b>7 2 9 4</b>
+            </div>
+            <ArrowRight />
+            <div>
+              <small>You enter</small>
+              <b>4 9 2 7</b>
+            </div>
+          </div>
+          <p>
+            {memoryRounds} rounds. The length adapts to your answers. Take your
+            time entering them. Passing counts as a miss.
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => start("memory")}
+          >
+            Start memory <ArrowRight />
+          </button>
+          <small>
+            {replace
+              ? "Finishing replaces today’s saved check."
+              : "Your check saves automatically after the last round."}
+          </small>
+        </>
+      );
+    if (step === "memory" && unsaved)
+      return (
+        <MemoryTask
+          done={(memory) => {
+            const summary = { ...unsaved, memory };
+            setUnsaved(summary);
+            start("finish");
+            void save(summary);
           }}
         />
       );

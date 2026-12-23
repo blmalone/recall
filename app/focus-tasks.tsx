@@ -11,7 +11,10 @@ import {
 } from "../lib/focus";
 
 type Input = FocusResult["input"];
-export type Reactions = Omit<FocusResult, "matches" | "errors" | "alertness">;
+export type Reactions = Omit<
+  FocusResult,
+  "matches" | "errors" | "alertness" | "memory"
+>;
 export type Matching = Pick<FocusResult, "matches" | "errors">;
 
 // Use elapsed time, never the number of timer callbacks. Switching apps,

@@ -112,13 +112,24 @@ export async function dashboard(owner: string, email: string) {
       }
     }
     type Entry = { day: string; recorded: Date; revision: string };
-    const checks = await sql<(FocusResult & Entry)[]>`
-      select day::text,recorded,revision,input,alertness,reaction,taps,slow,missed,early,matches,errors
+    type MemoryColumns = {
+      digit_span: number | null;
+      recall_correct: number | null;
+    };
+    const checks = await sql<(FocusResult & Entry & MemoryColumns)[]>`
+      select day::text,recorded,revision,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct
       from health.focus_checks order by day`;
     const focus = Object.fromEntries(
-      checks.map(({ day, recorded, ...check }) => [
+      checks.map(({ day, recorded, digit_span, recall_correct, ...check }) => [
         day,
-        { ...check, recorded: recorded.toISOString() },
+        {
+          ...check,
+          recorded: recorded.toISOString(),
+          ...(digit_span != null &&
+            recall_correct != null && {
+              memory: { span: digit_span, correct: recall_correct },
+            }),
+        },
       ]),
     );
     const ratings = await sql<(Entry & { score: number })[]>`
@@ -166,10 +177,11 @@ export function saveFocus(
       early,
       matches,
       errors,
+      memory,
     } = check;
     const saved = await sql`
-      insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
-      values(${day},${input},${alertness},${reaction},${taps},${slow},${missed},${early},${matches},${errors})
+      insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
+      values(${day},${input},${alertness},${reaction},${taps},${slow},${missed},${early},${matches},${errors},${memory?.span ?? null},${memory?.correct ?? null})
       on conflict (owner,day) do nothing returning day`;
     if (!saved.length)
       throw new Problem("A check is already saved for today.", 409);

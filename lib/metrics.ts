@@ -1,5 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
-import { median, slowRate } from "./focus";
+import { median, memoryRounds, slowRate } from "./focus";
 import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
@@ -46,6 +46,18 @@ const focusMetrics = {
     "errors",
     peach,
     "Incorrect symbol matches in 90 seconds.",
+  ],
+  digitSpan: [
+    "Digit span",
+    "digits",
+    lilac,
+    "Longest sequence recalled exactly in reverse. Zero means no sequence was correct. Practice can improve scores.",
+  ],
+  recallAccuracy: [
+    "Recall accuracy",
+    "%",
+    sky,
+    `Share of ${memoryRounds} sequences reversed exactly. Passes count as misses. Difficulty adapts, so compare with digit span.`,
   ],
 } as const;
 export const focusKeys = Object.keys(
@@ -163,9 +175,18 @@ export function buildModel(
   }
   for (const [date, check] of Object.entries(data.focus ?? {})) {
     activityDates.add(date);
-    for (const key of focusKeys)
-      metrics[key].values[date] =
-        key === "slowRate" ? slowRate(check) : check[key];
+    for (const key of focusKeys) {
+      if (key === "digitSpan" || key === "recallAccuracy") {
+        if (check.memory)
+          metrics[key].values[date] =
+            key === "digitSpan"
+              ? check.memory.span
+              : (100 * check.memory.correct) / memoryRounds;
+      } else {
+        metrics[key].values[date] =
+          key === "slowRate" ? slowRate(check) : check[key];
+      }
+    }
   }
   metrics.workFocus = {
     id: "workFocus",
