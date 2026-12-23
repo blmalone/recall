@@ -93,11 +93,17 @@ test("logout expires the host-only session and pending authorizations with the r
         headers: { host: "example.org", origin },
       }),
     );
-  const rejected = await logout("https://other.example.org");
-  assert.equal(rejected.status, 403);
-  assert.equal(rejected.headers.has("set-cookie"), false);
+  for (const origin of ["https://other.example.org", "null", ""]) {
+    const rejected = await logout(origin);
+    assert.equal(rejected.status, 403);
+    assert.equal(rejected.headers.has("set-cookie"), false);
+    assert.match(rejected.headers.get("cache-control") ?? "", /no-store/);
+    assert.deepEqual(await rejected.json(), { signedOut: false });
+  }
   const result = await logout("https://example.org");
-  assert.equal(result.status, 303);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.has("location"), false);
+  assert.deepEqual(await result.json(), { signedOut: true });
   assert.match(result.headers.get("cache-control") ?? "", /no-store/);
   const cookies = result.headers.getSetCookie();
   assert.equal(cookies.length, 3);

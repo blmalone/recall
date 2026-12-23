@@ -97,6 +97,7 @@ type Props = Controls & {
   folder?: FolderLink;
   backupCheck?: BackupCheck;
   unlink: () => void;
+  signedOut: () => void;
 };
 function RingCoverage({ model, trend }: Pick<Controls, "model" | "trend">) {
   const [expanded, setExpanded] = useState(false);
@@ -189,8 +190,32 @@ export function Settings({
   folder,
   backupCheck,
   unlink,
+  signedOut,
 }: Props) {
   const { sources, habits, workouts, ring, settings, email } = model.data;
+  const [logout, setLogout] = useState<"idle" | "busy" | "failed">("idle");
+  async function signOut() {
+    if (logout === "busy") return;
+    setLogout("busy");
+    try {
+      // A form navigation can send Origin: null with our no-referrer policy.
+      // Use the same kind of request as our other authenticated writes.
+      const response = await fetch("/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { Accept: "application/json" },
+      });
+      if (response.ok && (await response.json()).signedOut === true) {
+        signedOut();
+        return;
+      }
+    } catch {
+      // Keep this page available for a retry until the server confirms.
+    }
+    setLogout("failed");
+  }
   const lastHabit = habits
     .flatMap((h) => Object.keys(h.values))
     .sort()
@@ -415,13 +440,21 @@ export function Settings({
           {email}
           <small>Private Google account</small>
         </span>
-        <form method="post" action="/auth/logout">
-          <button className="button subtle" type="submit">
-            <LogOut />
-            Sign out
-          </button>
-        </form>
+        <button
+          className="button subtle"
+          type="button"
+          onClick={signOut}
+          disabled={logout === "busy"}
+        >
+          <LogOut />
+          {logout === "busy" ? "Signing out…" : "Sign out"}
+        </button>
       </section>
+      {logout === "failed" && (
+        <p role="alert" className="hint">
+          Couldn’t confirm sign-out. Check your connection and try again.
+        </p>
+      )}
       <p className="hint">
         <LockKeyhole />
         Credentials are encrypted.{" "}

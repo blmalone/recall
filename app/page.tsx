@@ -131,6 +131,30 @@ export default function Home() {
   const mounted = useRef(false);
   const pending = useRef(false);
   const afterAuth = useRef(false);
+  const clearSession = useCallback(() => {
+    ++latestRead.current;
+    setUnauthorized(true);
+    setAccount(undefined);
+    setOura(undefined);
+    loadedOura.current = undefined;
+    setPanel(undefined);
+    setNotice(undefined);
+    setFolder(undefined);
+    setBackupCheck(undefined);
+  }, []);
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    if (!("BroadcastChannel" in window)) return;
+    const channel = new BroadcastChannel("baseline-session");
+    sessionChannel.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (data === "signed-out") clearSession();
+    };
+    return () => {
+      channel.close();
+      sessionChannel.current = null;
+    };
+  }, [clearSession]);
   const read = useCallback(async () => {
     const request = ++latestRead.current;
     try {
@@ -146,16 +170,11 @@ export default function Home() {
       return true;
     } catch (e) {
       if (latestRead.current !== request) return false;
-      if (e instanceof Problem && e.status === 401) {
-        setUnauthorized(true);
-        setAccount(undefined);
-        setOura(undefined);
-        loadedOura.current = undefined;
-        setPanel(undefined);
-      } else setError(message(e));
+      if (e instanceof Problem && e.status === 401) clearSession();
+      else setError(message(e));
       return false;
     }
-  }, []);
+  }, [clearSession]);
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;
@@ -643,6 +662,11 @@ export default function Home() {
         ) : (
           <Settings
             {...controls}
+            signedOut={() => {
+              clearSession();
+              history.replaceState(null, "", "/");
+              sessionChannel.current?.postMessage("signed-out");
+            }}
             folder={folder}
             backupCheck={backupCheck}
             unlink={unlink}

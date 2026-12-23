@@ -89,12 +89,16 @@ export async function GET(
 }
 export async function POST(req: NextRequest) {
   const origin = trustedOrigin(req);
-  if (!origin || req.headers.get("origin") !== origin)
-    return new Response(null, { status: 403 });
-  const response = NextResponse.redirect(origin, {
-    status: 303,
-    headers: noStore,
-  });
+  if (
+    req.nextUrl.pathname !== "/auth/logout" ||
+    !origin ||
+    req.headers.get("origin") !== origin
+  )
+    return NextResponse.json(
+      { signedOut: false },
+      { status: 403, headers: noStore },
+    );
+  const response = NextResponse.json({ signedOut: true }, { headers: noStore });
   for (const name of [cookie, stateName, "__Host-oura-state"])
     response.cookies.set(name, "", expired);
   return response;

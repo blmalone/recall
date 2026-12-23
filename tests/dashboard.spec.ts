@@ -399,6 +399,44 @@ test("Oura follows the requested date range and lives only in the current page",
   expect(await db.revision(owner, "oura")).toBeNull();
 });
 
+test("mobile sign-out confirms a private request, retries offline and clears open tabs without a download", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const other = await context.newPage();
+  await other.goto("/#focus");
+  await expect(other.getByRole("dialog")).toBeVisible();
+  await page.goto("/#settings");
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  const button = page.getByRole("button", { name: "Sign out" });
+  await page.route("**/auth/logout", (route) => route.abort(), { times: 1 });
+  await button.click();
+  await expect(page.locator(".settings").getByRole("alert")).toContainText(
+    "Couldn’t confirm sign-out",
+  );
+  await expect(button).toBeEnabled();
+  await expect(other.getByRole("dialog")).toBeVisible();
+
+  const response = page.waitForResponse("**/auth/logout");
+  await button.click();
+  const result = await response;
+  expect(result.request().method()).toBe("POST");
+  expect(result.request().isNavigationRequest()).toBe(false);
+  expect((await result.request().allHeaders()).origin).toBe(origin);
+  expect(result.status()).toBe(200);
+  expect(result.headers()["cache-control"]).toContain("no-store");
+  for (const tab of [page, other]) {
+    await expect(
+      tab.getByRole("link", { name: "Continue with Google" }),
+    ).toBeVisible();
+    await expect(tab.locator(".settings,.focusPanel,dialog")).toHaveCount(0);
+  }
+  expect(downloads).toBe(0);
+  await other.close();
+});
+
 test("public policy pages explain private use and do not load a dashboard", async ({
   page,
 }) => {
