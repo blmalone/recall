@@ -14,14 +14,25 @@ import {
   X,
 } from "lucide-react";
 import { dayAt, prettyDate } from "../lib/calendar";
-import { Problem, type Dashboard, type Provider } from "../lib/types";
+import {
+  Problem,
+  type Dashboard,
+  type OuraView,
+  type Provider,
+} from "../lib/types";
 import { buildModel } from "../lib/metrics";
 import { api, ago, message, names, type Panel, type Controls } from "./client";
 import { Brand, Orbit } from "./shared";
 import { Overview } from "./overview";
 import { Settings, Setup, type Submit } from "./settings";
 import { Insights, Trends } from "./explore";
-import { newest, storedFolder, type FolderLink } from "./folder";
+import {
+  FolderAccess,
+  newest,
+  storedFolder,
+  type BackupCheck,
+  type FolderLink,
+} from "./folder";
 import { habitChanges } from "../lib/habitkit";
 
 const pages = [
@@ -51,32 +62,57 @@ function Login() {
           Private access
         </small>
       )}
+      <div className="policyLinks">
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
     </main>
   );
 }
 
 export default function Home() {
-  const [data, setData] = useState<Dashboard>();
+  const [account, setAccount] = useState<Dashboard>();
+  const [oura, setOura] = useState<OuraView>();
+  const data = useMemo(() => {
+    const status = account?.sources.oura;
+    if (!account || !status || !oura || status.revision !== oura.revision)
+      return account;
+    const { ring, ...live } = oura;
+    return {
+      ...account,
+      ring,
+      sources: { ...account.sources, oura: { ...status, ...live } },
+    };
+  }, [account, oura]);
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [page, setPage] = useState<Page>("overview");
   const [panel, setPanel] = useState<Panel>();
   const [folder, setFolder] = useState<FolderLink>();
+  const [backupCheck, setBackupCheck] = useState<BackupCheck>();
   const checkedOnOpen = useRef(false);
+  const loadedOura = useRef<string | undefined>(undefined);
   const latestRead = useRef(0);
   const [selected, setSelected] = useState<{ id: string; date: string }>();
   const [now, setNow] = useState(() => Date.now());
-  const [notice, setNotice] = useState<{ text: string; issue: boolean }>();
+  const [notice, setNotice] = useState<{
+    text: string;
+    issue: boolean;
+    access?: boolean;
+  }>();
   const mounted = useRef(false);
   const pending = useRef(false);
-  const [afterAuth, setAfterAuth] = useState(false);
+  const afterAuth = useRef(false);
   const read = useCallback(async () => {
     const request = ++latestRead.current;
     try {
       const result = await api<Dashboard>();
       if (latestRead.current !== request) return;
-      setData(result);
+      setAccount(result);
+      setOura((view) =>
+        view?.revision === result.sources.oura?.revision ? view : undefined,
+      );
       setError("");
       setUnauthorized(false);
       setNow(Date.now());
@@ -84,7 +120,9 @@ export default function Home() {
       if (latestRead.current !== request) return;
       if (e instanceof Problem && e.status === 401) {
         setUnauthorized(true);
-        setData(undefined);
+        setAccount(undefined);
+        setOura(undefined);
+        loadedOura.current = undefined;
         setPanel(undefined);
       } else setError(message(e));
     }
@@ -93,7 +131,7 @@ export default function Home() {
     if (mounted.current) return;
     mounted.current = true;
     if (location.hash === "#oura-ready" || location.hash === "#oura-error") {
-      if (location.hash === "#oura-ready") setAfterAuth(true);
+      if (location.hash === "#oura-ready") afterAuth.current = true;
       else
         setNotice({
           text: "Oura did not connect. Check your app details and permissions, then try again.",
@@ -125,14 +163,21 @@ export default function Home() {
     function restore(event: PageTransitionEvent) {
       if (event.persisted) void read();
     }
+    function leave() {
+      loadedOura.current = undefined;
+      setOura(undefined);
+      setAccount(undefined);
+    }
     const focus = () => {
       if (document.visibilityState === "visible" && !pending.current)
         void read();
     };
     window.addEventListener("pageshow", restore);
+    window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", focus);
     return () => {
       window.removeEventListener("pageshow", restore);
+      window.removeEventListener("pagehide", leave);
       clearInterval(interval);
       window.removeEventListener("hashchange", navigate);
       document.removeEventListener("visibilitychange", focus);
@@ -141,6 +186,7 @@ export default function Home() {
   useEffect(() => {
     if (!data?.email || !window.showDirectoryPicker || !data.sources.habitkit) {
       setFolder(undefined);
+      setBackupCheck(undefined);
       return;
     }
     let active = true;
@@ -172,6 +218,7 @@ export default function Home() {
       if (!data) return;
       await storedFolder(data.email, null);
       setFolder(undefined);
+      setBackupCheck(undefined);
       notify("Folder unlinked on this device");
     } catch {
       notify(
@@ -200,6 +247,7 @@ export default function Home() {
           await storedFolder(data.email, link);
           checkedOnOpen.current = true;
           setFolder(link);
+          setBackupCheck({ at: new Date().toISOString() });
         } catch {
           notify(
             (payload ? "Imported. " : "") +
@@ -238,46 +286,68 @@ export default function Home() {
       setNotice(undefined);
       const issues: string[] = [];
       let changed = false;
+      let needsAccess = false;
+      let reload = false;
       for (const p of actions) {
         setBusy(p);
         try {
           if (p === "habitkit" && folder) {
             if (!data.sources.habitkit) continue;
-            // Never prompt for folder permission without a user gesture.
-            if (
-              opening &&
-              (await folder.handle.queryPermission()) !== "granted"
-            ) {
-              issues.push(
-                "HabitKit · Click Refresh to allow access to your backup folder.",
-              );
-              continue;
-            }
-            const habits = await newest(folder.handle);
+            const habits = await newest(folder.handle, !opening);
             const delta = habitChanges(data.habits, habits);
             if (delta.lost || delta.removed) {
+              setBackupCheck("review");
               if (!opening || delta.newEntries || delta.changed)
                 issues.push(
                   "HabitKit · This backup would reduce your history. Review it in Settings.",
                 );
               continue;
             }
+            setBackupCheck({ at: new Date().toISOString() });
             if (!(delta.newEntries || delta.added || delta.changed)) continue;
             await api({
               op: p,
               habits,
               revision: data.sources.habitkit.revision,
             });
-          } else await api({ op: p, full });
+            reload = true;
+          } else if (p === "oura") {
+            const current = data.sources.oura;
+            if (!current) continue;
+            const view = await api<OuraView>({
+              op: p,
+              full: full || !!current.full,
+            });
+            if (view.revision !== current.revision) {
+              reload = true;
+              continue;
+            }
+            setOura(view);
+            if (!view.stressAvailable)
+              issues.push(
+                "Oura · Daily readings loaded. Reconnect with Stress enabled to see stress and recovery.",
+              );
+          } else if (p === "hevy") {
+            await api({ op: p });
+            reload = true;
+          } else continue;
           changed = true;
         } catch (e) {
+          if (p === "habitkit") {
+            needsAccess = e instanceof FolderAccess;
+            setBackupCheck(needsAccess ? "permission" : "error");
+          }
+          if (e instanceof Problem && [401, 403, 409].includes(e.status)) {
+            reload = true;
+            if (p === "oura") setOura(undefined);
+          }
           issues.push(names[p] + " · " + message(e));
         }
       }
-      if (!opening || changed) await read();
+      if (reload) await read();
       pending.current = false;
       setBusy("");
-      if (opening && !changed && !issues.length) return;
+      if (opening && (!changed || source === "oura") && !issues.length) return;
       setNotice({
         text:
           issues.join(" ") ||
@@ -287,29 +357,25 @@ export default function Home() {
               ? names[actions[0]] + " updated"
               : "Sources updated"),
         issue: !!issues.length,
+        access: needsAccess,
       });
     },
     [data, folder, read],
   );
   useEffect(() => {
-    if (afterAuth && data) {
-      setAfterAuth(false);
-      void sync("oura", true);
+    if (!data || busy || pending.current || panel) return;
+    const connection = data.sources.oura;
+    if (connection?.connected && loadedOura.current !== connection.revision) {
+      loadedOura.current = connection.revision;
+      void sync("oura", afterAuth.current, true);
+      afterAuth.current = false;
+      return;
     }
-  }, [afterAuth, data, sync]);
-  useEffect(() => {
-    if (
-      !folder?.onOpen ||
-      checkedOnOpen.current ||
-      afterAuth ||
-      busy ||
-      panel ||
-      !data?.sources.habitkit
-    )
+    if (!folder?.onOpen || checkedOnOpen.current || !data.sources.habitkit)
       return;
     checkedOnOpen.current = true;
     void sync("habitkit", false, true);
-  }, [folder, afterAuth, busy, panel, data, sync]);
+  }, [folder, busy, panel, data, sync]);
   if (unauthorized) return <Login />;
   if (!model || !data)
     return (
@@ -409,11 +475,16 @@ export default function Home() {
         {page === "overview" ? (
           <Overview {...controls} />
         ) : page === "trends" ? (
-          <Trends model={model} initial={selected} />
+          <Trends {...controls} initial={selected} />
         ) : page === "insights" ? (
-          <Insights model={model} />
+          <Insights {...controls} />
         ) : (
-          <Settings {...controls} folder={folder} unlink={unlink} />
+          <Settings
+            {...controls}
+            folder={folder}
+            backupCheck={backupCheck}
+            unlink={unlink}
+          />
         )}
       </main>
       {notice && (
@@ -423,6 +494,16 @@ export default function Home() {
         >
           {notice.issue ? <CircleAlert /> : <Check />}
           {notice.text}
+          {notice.access && folder && (
+            <button
+              type="button"
+              className="link"
+              disabled={!!busy}
+              onClick={() => sync("habitkit")}
+            >
+              Allow access
+            </button>
+          )}
           <button
             type="button"
             className="icon"

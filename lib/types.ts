@@ -29,6 +29,15 @@ export type Daily = Partial<
   >
 >;
 export type Ring = Record<string, Daily>;
+// Oura readings belong to the open page only, never to a stored snapshot.
+export type OuraView = {
+  revision: string;
+  ring: Ring;
+  synced: string;
+  from: string;
+  full: boolean;
+  stressAvailable: boolean;
+};
 export type SetLog = {
   type: string;
   kg?: number;
@@ -64,6 +73,9 @@ export type SourceStatus = {
   revision: string;
   synced: string | null;
   connected: boolean;
+  from?: string;
+  full?: boolean;
+  stressAvailable?: boolean;
 };
 export type Dashboard = {
   email: string;

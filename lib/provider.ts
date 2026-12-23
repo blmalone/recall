@@ -29,7 +29,7 @@ export async function provider(
       throw new Problem(
         name === "Hevy"
           ? "Hevy rejected the request. Check your personal API key and Pro access."
-          : "Oura rejected the request. Reconnect and grant access to daily data.",
+          : "Oura rejected the request. Check your membership and reconnect with Daily and Stress enabled.",
         403,
       );
     if (!response.ok)

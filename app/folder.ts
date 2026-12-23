@@ -18,6 +18,12 @@ declare global {
   }
 }
 export type FolderLink = { handle: BackupFolder; onOpen: boolean };
+export class FolderAccess extends Problem {
+  constructor() {
+    super("Allow read access to the HabitKit folder or upload a file.");
+  }
+}
+export type BackupCheck = "permission" | "review" | "error" | { at: string };
 export async function storedFolder(
   email: string,
   value?: FolderLink | null,
@@ -66,15 +72,13 @@ export async function readFile(file: File): Promise<Habit[]> {
     );
   }
 }
-export async function newest(folder: BackupFolder) {
+export async function newest(folder: BackupFolder, prompt = true) {
   try {
     if (
       (await folder.queryPermission()) !== "granted" &&
-      (await folder.requestPermission()) !== "granted"
+      (!prompt || (await folder.requestPermission()) !== "granted")
     )
-      throw new Problem(
-        "Allow read access to the HabitKit folder or upload a file.",
-      );
+      throw new FolderAccess();
     let file: undefined | { getFile: () => Promise<File> };
     let timestamp = 0;
     for await (const entry of folder.values()) {
@@ -91,6 +95,8 @@ export async function newest(folder: BackupFolder) {
     return await readFile(await file.getFile());
   } catch (e) {
     if (e instanceof Problem) throw e;
+    if (e instanceof DOMException && e.name === "NotAllowedError")
+      throw new FolderAccess();
     throw new Problem(
       "Can’t open the backup. Re-link the HabitKit folder in Settings.",
     );

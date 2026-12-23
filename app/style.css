@@ -1392,6 +1392,49 @@ input[type="checkbox"] {
   vertical-align: -2px;
   margin-right: 6px;
 }
+.policyLinks {
+  display: flex;
+  gap: 18px;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.policyLinks a:hover {
+  color: var(--text);
+}
+.policy {
+  width: min(100% - 44px, 650px);
+  margin: 0 auto;
+  padding: clamp(34px, 6vw, 80px) 0 96px;
+}
+.policy h1 {
+  margin: 40px 0 6px;
+}
+.policy h2 {
+  margin-top: 32px;
+}
+.policy p {
+  margin: 14px 0;
+  color: var(--sub);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.policy a,
+.setup small a {
+  color: var(--green);
+}
+.policy > a:last-child {
+  display: inline-block;
+  margin-top: 28px;
+}
+.sourceWarning {
+  display: block;
+  color: #ffb78b;
+  margin-top: 8px;
+}
+.toast .link {
+  flex-shrink: 0;
+}
 .prefs {
   padding: 20px var(--pad);
   width: 100%;

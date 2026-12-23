@@ -29,7 +29,7 @@ export function authorize(
     client_id: client.clientId,
     redirect_uri: redirect,
     response_type: "code",
-    scope: "daily",
+    scope: "daily stress",
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -78,7 +78,7 @@ async function exchange(
     (parsed.data.scope && !parsed.data.scope.split(/[ ,]+/).includes("daily"))
   )
     throw new Problem(
-      "Oura needs permission to read daily data. Please reconnect.",
+      "Oura needs permission to read daily data. Reconnect and allow Daily.",
       403,
     );
   const {
@@ -227,6 +227,7 @@ export function collect(ring: Ring, endpoint: Endpoint, r: Row) {
 
 export async function history(token: string, start: string, today: string) {
   const values: Ring = {};
+  let stressAvailable = true;
   const controller = new AbortController();
   const stop = AbortSignal.any([
     controller.signal,
@@ -265,9 +266,29 @@ export async function history(token: string, start: string, today: string) {
     }
   }
   try {
-    await Promise.all((Object.keys(endpoints) as Endpoint[]).map(read));
+    await Promise.all(
+      (Object.keys(endpoints) as Endpoint[]).map(async (endpoint) => {
+        try {
+          await read(endpoint);
+        } catch (e) {
+          // A user can grant access to Daily while declining Stress.
+          if (
+            endpoint !== "daily_stress" ||
+            !(e instanceof Problem) ||
+            e.status !== 403
+          )
+            throw e;
+          stressAvailable = false;
+          for (const [day, row] of Object.entries(values)) {
+            delete row.stress;
+            delete row.restored;
+            if (!Object.keys(row).length) delete values[day];
+          }
+        }
+      }),
+    );
   } finally {
     controller.abort();
   }
-  return values;
+  return { ring: values, stressAvailable };
 }

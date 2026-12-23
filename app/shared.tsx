@@ -12,6 +12,46 @@ import {
 import { prettyDate, shift } from "../lib/calendar";
 import type { Provider } from "../lib/types";
 import type { Metric } from "../lib/metrics";
+import type { Controls } from "./client";
+
+// Fetch older history only when an open view needs it. A failed request can
+// be retried explicitly without triggering a chain of automatic requests.
+export function EarlierReadings({
+  model,
+  busy,
+  sync,
+  from,
+}: Pick<Controls, "model" | "busy" | "sync"> & { from: string }) {
+  const source = model.data.sources.oura;
+  const needed = !!(source?.from && !source.full && from < source.from);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!needed) started.current = false;
+    else if (!started.current && !busy) {
+      started.current = true;
+      sync("oura", true);
+    }
+  }, [needed, busy, sync]);
+  if (!needed) return null;
+  return (
+    <div className="missingDay" role="status">
+      {busy ? (
+        "Loading earlier Oura readings…"
+      ) : (
+        <>
+          Earlier readings are missing.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => sync("oura", true)}
+          >
+            Retry
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function Brand() {
   return (

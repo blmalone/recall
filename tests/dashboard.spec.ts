@@ -44,9 +44,44 @@ async function populate() {
     new Date(),
   );
   await db.saveHabits(owner, data.habits);
-  await db.transaction(owner, async (sql) => {
-    await sql`insert into health.sources(provider,vault,synced_at,snapshot) values ('oura',${seal(owner, "oura", { access: "fake-token" })},now(),${JSON.stringify(data.ring)}::text::jsonb)`;
+  await db.connectOura(
+    owner,
+    {
+      clientId: "test",
+      clientSecret: "fixture",
+      access: "fake-token",
+      refresh: "fixture",
+      expires: Date.now() + 3600000,
+    },
+    null,
+  );
+}
+async function mockRing(page: Page) {
+  const revision = await db.revision(owner, "oura");
+  const reads: boolean[] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || req.postDataJSON().op !== "oura")
+      return route.continue();
+    const full = req.postDataJSON().full;
+    reads.push(full);
+    const { ring } = sample();
+    const from = full
+      ? "2013-01-01"
+      : shift(dayAt(new Date(), "America/New_York"), -90);
+    for (const d of Object.keys(ring)) if (d < from) delete ring[d];
+    await route.fulfill({
+      json: {
+        revision,
+        ring,
+        from,
+        full,
+        stressAvailable: true,
+        synced: new Date().toISOString(),
+      },
+    });
   });
+  return reads;
 }
 async function noOverflow(page: Page) {
   expect(
@@ -188,6 +223,7 @@ for (const width of [320, 390, 1280]) {
       "px",
     async ({ page }) => {
       await populate();
+      await mockRing(page);
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/");
       await expect(
@@ -237,6 +273,50 @@ for (const width of [320, 390, 1280]) {
     },
   );
 }
+test("Oura follows the requested date range and lives only in the current page", async ({
+  page,
+}) => {
+  await populate();
+  const reads = await mockRing(page);
+  await page.goto("/#trends");
+  await expect(page.getByLabel("Primary metric")).toHaveValue("sleep");
+  expect(reads).toEqual([false]);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.getByText("119 of 120 days")).toBeVisible();
+  expect(reads).toEqual([false, true]);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText(/119 days · Latest/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/90 days · Latest/)).toBeVisible();
+  expect(reads).toEqual([false, true, false]);
+  await page.getByLabel("Remove Oura Ring").click();
+  await page.getByRole("button", { name: "Remove data" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText(/90 days · Latest/)).toHaveCount(0);
+  await page.getByRole("link", { name: "Overview" }).click();
+  await expect(page.getByText("Connect Oura")).toBeVisible();
+  expect(await db.revision(owner, "oura")).toBeNull();
+});
+
+test("public policy pages explain private use and do not load a dashboard", async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/")) calls.push(req.url());
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const [slug, title] of [
+    ["privacy", "Privacy policy"],
+    ["terms", "Terms of service"],
+  ]) {
+    await page.goto("/" + slug);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.locator("body")).not.toContainText("demo@example.org");
+    await noOverflow(page);
+  }
+  expect(calls).toEqual([]);
+});
 
 test("two concurrent syncs cannot bring back removed sources or partially replace sessions", async () => {
   const entry = exampleWorkout(dayAt(new Date(), "America/New_York"));
@@ -330,7 +410,7 @@ test("a linked folder can start behind, update once on open and refuse a rollbac
   await expect(page.getByText("Checks on open")).toHaveCount(0);
 });
 
-test("Oura sync refreshes once, keeps older history, and preserves data after provider errors", async () => {
+test("Oura rotates its token once and never stores readings, even across a retry", async () => {
   const now = new Date("2026-03-30T15:00:00Z");
   const initial = {
     clientId: "client",
@@ -376,19 +456,29 @@ test("Oura sync refreshes once, keeps older history, and preserves data after pr
     return Response.json({ data, next_token: null });
   };
   try {
-    await db.syncOura(owner, true, now);
+    const first = await db.syncOura(owner, true, now);
+    expect(first.ring).toEqual({
+      "2024-02-01": { sleepScore: 63 },
+      "2026-03-30": { sleepScore: 75 },
+    });
     expect(exchanges).toBe(1);
     expect([...starts]).toEqual(["2013-01-01"]);
     const tomorrow = new Date("2026-03-31T15:00:00Z");
-    await db.syncOura(owner, false, tomorrow);
-    expect(starts.has("2026-03-16")).toBeTruthy();
+    const recent = await db.syncOura(owner, false, tomorrow);
+    expect(starts.has(shift("2026-03-31", -90))).toBeTruthy();
     expect(exchanges).toBe(1);
     const result = await db.dashboard(owner, "test@example.org");
-    expect(result.ring).toEqual({
-      "2024-02-01": { sleepScore: 63 },
+    expect(recent.ring).toEqual({
       "2026-03-30": { sleepScore: 79 },
       "2026-03-31": { sleepScore: 81 },
     });
+    expect(result.ring).toEqual({});
+    const [stored] = await db.transaction(
+      owner,
+      (sql) => sql`select snapshot from health.sources where provider='oura'`,
+    );
+    expect(stored.snapshot).toEqual({});
+    expect(JSON.stringify(recent)).not.toMatch(/replacement|synthetic|current/);
     expect(JSON.stringify(result)).not.toMatch(/replacement|synthetic/);
     fail = true;
     await expect(db.syncOura(owner, true, tomorrow)).rejects.toThrow();

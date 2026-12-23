@@ -7,10 +7,10 @@ import type { Problem } from "../lib/types";
 
 const client = { clientId: "synthetic", clientSecret: "test-value" };
 const origin = "https://example.test";
-test("Oura requests only daily scope, binds PKCE/state/redirect and rotates refresh tokens", async (t) => {
+test("Oura requests only Daily and Stress, binds PKCE/state/redirect and rotates refresh tokens", async (t) => {
   const { url, pending } = authorize(client, origin, null);
   const params = new URL(url).searchParams;
-  assert.equal(params.get("scope"), "daily");
+  assert.equal(params.get("scope"), "daily stress");
   assert.equal(
     params.get("code_challenge"),
     createHash("sha256").update(pending.verifier).digest("base64url"),
@@ -109,7 +109,8 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
   );
   const result = await history("fixture", "2026-06-01", day);
   assert.equal(mock.mock.callCount(), 6);
-  assert.deepEqual(result, {
+  assert.equal(result.stressAvailable, true);
+  assert.deepEqual(result.ring, {
     [day]: {
       activity: 79,
       steps: 0,
@@ -125,6 +126,27 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
       rem: 100,
     },
   });
+});
+test("declining Stress leaves daily data usable, but denial of Daily stops the request", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.pathname.endsWith("/daily_stress"))
+      return new Response(null, { status: 403 });
+    const data = url.pathname.endsWith("/daily_readiness")
+      ? [{ day: "2026-04-02", score: 89 }]
+      : [];
+    return Response.json({ data });
+  });
+  assert.deepEqual(await history("fixture", "2026-04-01", "2026-04-02"), {
+    ring: { "2026-04-02": { readiness: 89 } },
+    stressAvailable: false,
+  });
+  request.mock.mockImplementation(
+    async () => new Response(null, { status: 403 }),
+  );
+  await assert.rejects(
+    history("fixture", "2026-04-01", "2026-04-02"),
+    /rejected/,
+  );
 });
 test("a broken Oura cursor aborts instead of silently truncating", async (t) => {
   t.mock.method(globalThis, "fetch", async () =>

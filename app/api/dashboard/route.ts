@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
       case "workout":
         return json({ exercises: await db.details(owner, a.id) });
       case "oura":
-        return json({ days: await db.syncOura(owner, !!a.full) });
+        return json(await db.syncOura(owner, !!a.full));
       case "hevy":
         return json({ workouts: await db.syncHevy(owner, a.apiKey) });
       case "habitkit":

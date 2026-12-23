@@ -1,0 +1,80 @@
+import Link from "next/link";
+
+export const metadata = { title: "Privacy · Baseline" };
+
+export default function Privacy() {
+  return (
+    <main className="policy">
+      <Link href="/">← Baseline</Link>
+      <h1>Privacy policy</h1>
+      <small>December 23, 2026</small>
+      <p>
+        Baseline is a private dashboard for one person. Only its owner can sign
+        in and connect accounts. These public pages contain no dashboard data.
+      </p>
+
+      <h2>What the dashboard uses</h2>
+      <p>
+        Google verifies the owner’s email and account identifier. A signed
+        cookie keeps this browser signed in for up to 14 days. Short-lived
+        cookies protect the sign-in and connection steps.
+      </p>
+      <p>
+        With permission, Baseline reads daily sleep, overnight measurements,
+        readiness, activity and stress from Oura. The server passes selected
+        readings to the open dashboard for charts and comparisons with the
+        owner’s habits and workouts. The readings and comparisons are not saved
+        to the database, browser storage or a server cache. The encrypted
+        connection is saved so the dashboard can request fresh readings.
+      </p>
+      <p>
+        HabitKit files are read on the device. Only habit names, identifiers,
+        dates, tracking flags, units, goals and amounts are imported. Notes and
+        reminders stay on the device. A linked backup folder is optional. The
+        browser saves a read-only reference for that device. If enabled, checks
+        run when the dashboard opens.
+      </p>
+      <p>
+        Hevy supplies workout titles and identifiers, session times, exercises,
+        sets, weights, repetitions, distances and durations. Private workout
+        notes, photos and descriptions are omitted.
+      </p>
+
+      <h2>Storage and sharing</h2>
+      <p>
+        Vercel runs the application and Supabase hosts its private database.
+        They process requests or store records to provide those services.
+        Connection secrets are encrypted before storage. Access controls
+        restrict the dashboard to the owner. Hosting providers may retain
+        operational logs and backups according to their retention settings.
+      </p>
+      <p>
+        Baseline uses no advertising, third-party tracking or AI services. It
+        does not sell health data, publish it, or send one source’s readings to
+        another. The connected services apply their own privacy policies to
+        their accounts.
+      </p>
+
+      <h2>Control and deletion</h2>
+      <p>
+        Open <Link href="/#settings">Settings</Link> to inspect connections,
+        unlink a local folder or remove a source. Imported HabitKit and Hevy
+        history and connection details are kept while that source is in use.
+        Removal deletes the source’s records and credentials from the active
+        database. Close any other open tabs to clear their current view. The
+        originals stay with the provider or on the device.
+      </p>
+      <p>
+        To stop Oura access, remove Oura in Settings and revoke the app in{" "}
+        <a href="https://cloud.ouraring.com/" rel="noreferrer">
+          Oura Cloud
+        </a>
+        . A Hevy key can be revoked in Hevy. Clear site data in the browser to
+        remove local settings and folder references. Preferences remain in the
+        owner’s database until changed or deleted by the owner, who administers
+        this private installation.
+      </p>
+      <Link href="/terms">Terms of service →</Link>
+    </main>
+  );
+}

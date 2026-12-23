@@ -22,7 +22,13 @@ import {
   type Workout,
 } from "../lib/types";
 import { api, message, type Controls } from "./client";
-import { DateNav, Picker, Modal, MetricOptions } from "./shared";
+import {
+  DateNav,
+  EarlierReadings,
+  Picker,
+  Modal,
+  MetricOptions,
+} from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
 
@@ -554,15 +560,18 @@ function Training({
     </section>
   );
 }
-export function Overview({ model, open, trend }: Controls) {
+export function Overview({ model, open, trend, sync, busy }: Controls) {
   const { data, today, first, latest, hasRing } = model;
   const [chosen, setDate] = useState("");
-  const date = chosen && chosen <= today && chosen >= first ? chosen : today;
+  const connected = data.sources.oura;
+  const min =
+    connected && !connected.full && first > "2013-01-01" ? "2013-01-01" : first;
+  const date = chosen && chosen <= today && chosen >= min ? chosen : today;
   const ringDays = Object.keys(data.ring)
     .filter((d) => d <= date)
     .sort();
   const latestRing = ringDays.at(-1);
-  if (!latest && !data.habits.length && !data.sources.hevy)
+  if (!latest && !data.habits.length && !data.sources.hevy && !connected)
     return <GettingStarted model={model} open={open} />;
   return (
     <>
@@ -586,9 +595,34 @@ export function Overview({ model, open, trend }: Controls) {
               Today
             </button>
           )}
-          <DateNav today={today} min={first} value={date} set={setDate} />
+          <DateNav today={today} min={min} value={date} set={setDate} />
         </div>
       </div>
+      <EarlierReadings
+        model={model}
+        sync={sync}
+        busy={busy}
+        from={shift(date, -30)}
+      />
+      {connected && !hasRing && (
+        <div className="missingDay" role="status">
+          {busy === "oura" ? (
+            "Loading Oura readings…"
+          ) : (
+            <>
+              No Oura readings loaded.{" "}
+              <button
+                disabled={!!busy}
+                type="button"
+                className="link"
+                onClick={() => sync("oura", true)}
+              >
+                Load full history
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {hasRing && (
         <>
           {!data.ring[date] && (
@@ -627,7 +661,7 @@ export function Overview({ model, open, trend }: Controls) {
         )}
         <Training model={model} date={date} trend={trend} />
       </div>
-      {!hasRing && (
+      {!hasRing && !connected && (
         <section className="panel nudge">
           <ZoomIn />
           <div>

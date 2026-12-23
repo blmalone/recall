@@ -191,6 +191,21 @@ test("folder refresh reads only the newest named daily backup and fails with no 
   const result = await newest(directory);
   assert.equal(result.length, 2);
   assert.deepEqual(calls, ["habitkit_backup_abc_1788529000000.json"]);
+  let prompted = false;
+  await assert.rejects(
+    newest(
+      {
+        ...directory,
+        requestPermission: async () => {
+          prompted = true;
+          return "granted";
+        },
+      },
+      false,
+    ),
+    /Allow read access/,
+  );
+  assert.equal(prompted, false);
   await assert.rejects(
     newest({ ...directory, requestPermission: async () => "denied" }),
     /Allow read access/,

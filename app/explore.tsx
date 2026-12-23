@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { ArrowLeftRight, ArrowUpRight, Info, Plus, X } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
-import {
-  format,
-  summary,
-  compare,
-  type Metric,
-  type Model,
-} from "../lib/metrics";
+import { format, summary, compare, type Metric } from "../lib/metrics";
 import { Chart, secondColor } from "./chart";
-import { Empty, RangeSelect, Picker, MetricOptions, preset } from "./shared";
+import {
+  EarlierReadings,
+  Empty,
+  RangeSelect,
+  Picker,
+  MetricOptions,
+  preset,
+} from "./shared";
+import type { Controls } from "./client";
 
 function MetricControl({
   m,
@@ -88,20 +90,23 @@ function Stats({
 }
 export function Trends({
   model,
+  busy,
+  sync,
   initial,
-}: {
-  model: Model;
+}: Controls & {
   initial?: { id: string; date: string };
 }) {
   const { available, first, today } = model;
   const [a, setA] = useState(initial?.id ?? "sleep");
   const [b, setB] = useState("");
   const [showCount, setShowCount] = useState(60);
-  const [range, setRange] = useState(() => {
+  const [selection, setRange] = useState(() => {
     const selected = initial?.date ?? today;
     const range = preset("30", selected, first);
     return selected === today ? range : { ...range, period: "custom" };
   });
+  const range =
+    selection.period === "all" ? preset("all", today, first) : selection;
   const dates = days(range.from, range.to);
   const main = available.find((m) => m.id === a) ?? available[0];
   if (!main)
@@ -128,6 +133,12 @@ export function Trends({
           end={today}
         />
       </div>
+      <EarlierReadings
+        model={model}
+        busy={busy}
+        sync={sync}
+        from={range.period === "all" ? "2013-01-01" : range.from}
+      />
       <section className="panel wideChart">
         <div className="metricControls">
           <MetricControl
@@ -266,10 +277,12 @@ const daytime = [
   "sedentary",
   "activeCalories",
 ];
-export function Insights({ model }: { model: Model }) {
+export function Insights({ model, busy, sync }: Controls) {
   const { first, today, metrics } = model;
   const end = shift(today, -1);
-  const [range, setRange] = useState(() => preset("90", end, first));
+  const [selection, setRange] = useState(() => preset("90", end, first));
+  const range =
+    selection.period === "all" ? preset("all", end, first) : selection;
   const [subject, setSubject] = useState("workouts");
   const [useGoal, setUseGoal] = useState(true);
   const [target, setTarget] = useState("sleep");
@@ -288,12 +301,14 @@ export function Insights({ model }: { model: Model }) {
         <Empty
           title="Compare what you do with how you recover"
           description={
-            !outcome
-              ? exposure
-                ? "Connect Oura to compare sleep and HRV with your existing " +
-                  (exposure.group === "Hevy" ? "workouts." : "habit log.")
-                : "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
-              : "Add a HabitKit backup or connect Hevy to compare habits and training with your Oura readings."
+            !outcome && model.data.sources.oura
+              ? "No Oura outcomes to compare yet. Sync the ring in Oura, then refresh or load full history in Settings."
+              : !outcome
+                ? exposure
+                  ? "Connect Oura to compare sleep and HRV with your existing " +
+                    (exposure.group === "Hevy" ? "workouts." : "habit log.")
+                  : "Connect Oura for sleep, HRV and other daily readings. Add HabitKit or Hevy to compare days."
+                : "Add a HabitKit backup or connect Hevy to compare habits and training with your Oura readings."
           }
         />
       </>
@@ -336,6 +351,12 @@ export function Insights({ model }: { model: Model }) {
         <h1>Insights</h1>
         <RangeSelect range={range} change={setRange} first={first} end={end} />
       </div>
+      <EarlierReadings
+        model={model}
+        busy={busy}
+        sync={sync}
+        from={range.period === "all" ? "2013-01-01" : range.from}
+      />
       <section className="panel compare">
         <div className="compareFilters">
           <div>

@@ -26,7 +26,13 @@ import {
   type Controls,
   type Panel,
 } from "./client";
-import { type BackupFolder, type FolderLink, newest, readFile } from "./folder";
+import {
+  type BackupCheck,
+  type BackupFolder,
+  type FolderLink,
+  newest,
+  readFile,
+} from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 
 const desc = {
@@ -84,8 +90,20 @@ export function GettingStarted({
     </div>
   );
 }
-type Props = Controls & { folder?: FolderLink; unlink: () => void };
-export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
+type Props = Controls & {
+  folder?: FolderLink;
+  backupCheck?: BackupCheck;
+  unlink: () => void;
+};
+export function Settings({
+  model,
+  open,
+  busy,
+  sync,
+  folder,
+  backupCheck,
+  unlink,
+}: Props) {
   const { sources, habits, workouts, ring, settings, email } = model.data;
   const lastHabit = habits
     .flatMap((h) => Object.keys(h.values))
@@ -144,9 +162,20 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
                           : ""
                       }
                     >
-                      {status.synced
-                        ? "Updated " + ago(status.synced)
-                        : "Awaiting first refresh"}
+                      {linked && backupCheck
+                        ? backupCheck === "permission"
+                          ? "Folder access needed. Choose Refresh."
+                          : backupCheck === "review"
+                            ? "Backup differs. Check it in Update import."
+                            : backupCheck === "error"
+                              ? "Last backup check failed. Try Refresh."
+                              : "Backup checked " + ago(backupCheck.at)
+                        : status.synced
+                          ? (p === "oura" ? "Loaded " : "Updated ") +
+                            ago(status.synced)
+                          : p === "oura" && busy === "oura"
+                            ? "Loading readings…"
+                            : "Awaiting first refresh"}
                     </small>
                   )}
                 </div>
@@ -188,14 +217,24 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
                 </div>
               </div>
               {p === "oura" && status && (
-                <button
-                  className="link secondary"
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => sync(p, true)}
-                >
-                  Reimport full history <RefreshCw />
-                </button>
+                <>
+                  {status.stressAvailable === false && (
+                    <small className="sourceWarning">
+                      Reconnect with Stress enabled to include stress and
+                      recovery.
+                    </small>
+                  )}
+                  {!status.full && (
+                    <button
+                      className="link secondary"
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => sync(p, true)}
+                    >
+                      Load full history <RefreshCw />
+                    </button>
+                  )}
+                </>
               )}
               {linked && (
                 <button
@@ -212,9 +251,10 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
         })}
       </section>
       <p className="hint">
-        Refresh checks connected sources on demand. Sync your ring in Oura
-        first. For HabitKit, use a fresh export or link its iCloud Drive folder
-        in desktop Chrome.
+        Sync your ring in Oura before refreshing.{" "}
+        {folder
+          ? "For HabitKit changes since the daily backup, choose Settings → Backup & Restore → Back up now on your iPhone. Refresh here once iCloud has synced."
+          : "For HabitKit, use a fresh export or link its iCloud Drive folder in desktop Chrome."}
       </p>
       <h2>Preferences</h2>
       <button
@@ -245,9 +285,13 @@ export function Settings({ model, open, busy, sync, folder, unlink }: Props) {
       </section>
       <p className="hint">
         <LockKeyhole />
-        Credentials are encrypted on the server. No health data is shared with
-        AI services.
+        Credentials are encrypted. Oura readings stay in the open view. No
+        health data goes to AI services.
       </p>
+      <div className="policyLinks">
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
     </div>
   );
 }
@@ -446,13 +490,13 @@ export function Setup({
             <p>
               Register a personal app in{" "}
               <a
-                href="https://cloud.ouraring.com/oauth/applications"
+                href="https://developer.ouraring.com/applications"
                 target="_blank"
                 rel="noreferrer"
               >
-                Oura Cloud <ExternalLink />
+                Oura Developer Portal <ExternalLink />
               </a>{" "}
-              using this redirect URL. Allow daily data on the next screen.
+              with Daily and Stress access. Use this redirect URL.
             </p>
             <button
               type="button"
@@ -491,6 +535,18 @@ export function Setup({
                 maxLength={512}
               />
             </label>
+            <small>
+              Baseline reads sleep, readiness, activity and stress to compare
+              with your habits and workouts. Only the encrypted connection is
+              saved. Remove Oura in Settings to disconnect.{" "}
+              <a href="/privacy" target="_blank" rel="noreferrer">
+                Privacy
+              </a>
+              {" · "}
+              <a href="/terms" target="_blank" rel="noreferrer">
+                Terms
+              </a>
+            </small>
           </>
         ) : panel === "hevy" ? (
           <>
@@ -520,9 +576,9 @@ export function Setup({
         ) : (
           <>
             <p>
-              Choose the latest JSON file from iCloud Drive → HabitKit. For
-              changes since the daily backup, open HabitKit → Settings → Backup
-              &amp; Restore → Export a copy.
+              Choose a JSON file from iCloud Drive → HabitKit. For a fresh copy,
+              open HabitKit → Settings → Backup &amp; Restore and choose Back up
+              now or Export a copy.
             </p>
             <input
               hidden

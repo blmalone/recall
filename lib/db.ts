@@ -10,7 +10,7 @@ import {
   type Provider,
   type Settings,
   type Habit,
-  type Ring,
+  type OuraView,
   type WorkoutDetail,
 } from "./types";
 
@@ -73,7 +73,6 @@ export async function dashboard(
         synced: row.synced_at?.toISOString() ?? null,
         connected: row.connected || name === "habitkit",
       };
-      if (name === "oura") result.ring = row.snapshot;
       if (name === "habitkit") result.habits = row.snapshot;
       if (name === "hevy") result.workouts = row.snapshot;
     }
@@ -159,18 +158,21 @@ export async function connectOura(
   const vault = seal(owner, "oura", grant);
   return transaction(owner, async (sql) => {
     if (!rev) return snapshot(sql, "oura", null, {}, vault, null);
-    // Retain the last good snapshot until a full re-sync succeeds.
     verifyWrite(
-      await sql`update health.sources set vault=${vault},synced_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
+      await sql`update health.sources set vault=${vault},snapshot='{}'::jsonb,synced_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
     );
   });
 }
-export async function syncOura(owner: string, full: boolean, now = new Date()) {
+export async function syncOura(
+  owner: string,
+  full: boolean,
+  now = new Date(),
+): Promise<OuraView> {
   const source = await transaction(owner, async (sql) => {
     const { zone } = await preferences(sql);
     // Oura refresh tokens are single-use. Only exchange an expiring token while locked.
     const [row] =
-      await sql`select revision,vault,synced_at from health.sources where provider='oura' for update`;
+      await sql`select revision,vault from health.sources where provider='oura' for update`;
     if (!row?.vault) throw new Problem("Connect Oura first.");
     let grant = unseal<Grant>(owner, "oura", row.vault);
     if (grant.expires < Date.now() + 180000) {
@@ -181,41 +183,20 @@ export async function syncOura(owner: string, full: boolean, now = new Date()) {
       access: grant.access,
       rev: row.revision,
       zone,
-      synced: row.synced_at,
     };
   });
   const today = dayAt(now, source.zone);
-  const start =
-    full || !source.synced
-      ? "2013-01-01"
-      : shift(dayAt(source.synced, source.zone), -14);
-  const values = await history(source.access, start, today);
-  const count = Object.keys(values).length;
-  await transaction(owner, async (sql) => {
-    const [row] =
-      await sql`select snapshot,vault from health.sources where provider='oura' and revision=${source.rev} for update`;
-    if (!row)
-      throw new Problem("Oura changed while syncing. Please refresh.", 409);
-    const previous: Ring = row.snapshot;
-    const recent = Object.keys(previous).filter(
-      (d) => d >= start && d <= today,
-    );
-    if (!count && recent.length)
-      throw new Problem(
-        "Oura returned no readings for this period. Previous readings are safe.",
-        502,
-      );
-    for (const key of recent) delete previous[key];
-    await snapshot(
-      sql,
-      "oura",
-      source.rev,
-      { ...previous, ...values },
-      row.vault,
-      now,
-    );
-  });
-  return count;
+  const from = full ? "2013-01-01" : shift(today, -90);
+  const readings = await history(source.access, from, today);
+  if ((await revision(owner, "oura")) !== source.rev)
+    throw new Problem("Oura changed while syncing. Please refresh.", 409);
+  return {
+    ...readings,
+    revision: source.rev,
+    synced: now.toISOString(),
+    from,
+    full,
+  };
 }
 export async function saveWorkouts(
   owner: string,
