@@ -14,7 +14,11 @@ type WatchProps = {
   data: Dashboard;
   paused: boolean;
   folder: boolean;
-  checkedHevy: (revision: string, at: string) => void;
+  updateTimes: (
+    provider: "hevy" | "oura",
+    revision: string,
+    times: { synced: string } | { notified: string },
+  ) => void;
   read: () => Promise<void>;
   refresh: (source: "oura" | "habitkit") => Promise<void>;
 };
@@ -31,7 +35,7 @@ export function LiveChecks({
   data,
   paused,
   folder,
-  checkedHevy,
+  updateTimes,
   read,
   refresh,
 }: WatchProps) {
@@ -54,13 +58,22 @@ export function LiveChecks({
     try {
       const marks = await api<Markers>({ op: "activity" });
       if (
-        marks.hevy?.notified !== hevy?.notified ||
         (["oura", "hevy", "habitkit"] as const).some(
           (p) => marks[p]?.revision !== data.sources[p]?.revision,
         )
       ) {
         await read();
         return;
+      }
+      // A notification can arrive before the workout import finishes.
+      // Only a new revision needs the full dashboard to be downloaded.
+      for (const provider of ["oura", "hevy"] as const) {
+        const mark = marks[provider];
+        if (
+          mark?.notified &&
+          mark.notified > (data.sources[provider]?.notified ?? "")
+        )
+          updateTimes(provider, mark.revision, { notified: mark.notified });
       }
       const since = (status: SourceStatus) =>
         status.synced ? Date.parse(status.synced) : 0;
@@ -76,7 +89,8 @@ export function LiveChecks({
             op: "changes",
           });
           if (result.changed) await read();
-          else if (result.checked) checkedHevy(hevy.revision, result.checked);
+          else if (result.checked)
+            updateTimes("hevy", hevy.revision, { synced: result.checked });
         } catch (error) {
           if (error instanceof Problem && error.status === 401) throw error;
           failures.push("Hevy");

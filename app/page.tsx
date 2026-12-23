@@ -552,14 +552,15 @@ export default function Home() {
         paused={!!(busy || panel)}
         read={read}
         folder={!!folder?.onOpen}
-        checkedHevy={(revision, synced) =>
+        updateTimes={(provider, revision, times) =>
           setAccount((current) => {
-            if (current?.sources.hevy?.revision !== revision) return current;
+            const source = current?.sources[provider];
+            if (!current || source?.revision !== revision) return current;
             return {
               ...current,
               sources: {
                 ...current.sources,
-                hevy: { ...current.sources.hevy, synced },
+                [provider]: { ...source, ...times },
               },
             };
           })

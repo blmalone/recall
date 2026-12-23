@@ -644,6 +644,42 @@ test("Hevy update events add, correct and delete workouts without duplicate hist
   }
 });
 
+test("a Hevy save can arrive before the change feed, and repeated delivery keeps one workout", async () => {
+  await populate();
+  const previous = globalThis.fetch;
+  const id = "90ea4264-0fce-41f3-8c95-c87c05f60823";
+  const calls: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    calls.push(path);
+    expect(new Headers(init?.headers).get("api-key")).toBe("sample-api-key");
+    if (path === "/v1/workouts/events")
+      return Response.json({ page: 1, page_count: 0, events: [] });
+    expect(path).toBe("/v1/workouts/" + id);
+    return Response.json({
+      id,
+      title: "Test session",
+      start_time: "2026-03-03T18:00:00Z",
+      end_time: "2026-03-03T19:00:00Z",
+      exercises: [
+        { title: "Row", sets: [{ type: "normal", reps: 5, weight_kg: 12 }] },
+      ],
+    });
+  };
+  try {
+    expect(await db.updateHevy(owner, id)).toBe(true);
+    expect(await db.updateHevy(owner, id)).toBe(false);
+    expect(calls).toHaveLength(4);
+    const data = await db.dashboard(owner, "demo@example.org");
+    expect(data.workouts.filter((w) => w.id === id)).toMatchObject([
+      { sets: 1, reps: 5, volume: 60 },
+    ]);
+    expect((await db.details(owner, id))[0].name).toBe("Row");
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 test("extended Oura pulse history is requested in consecutive batches, newest first", async ({
   page,
 }) => {
@@ -707,7 +743,8 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
   });
   let older = false,
     fresh = false,
-    hevy = 0;
+    hevy = 0,
+    dashboardReads = 0;
   let release!: () => void;
   const blocker = new Promise<void>((resolve) => {
     release = resolve;
@@ -715,10 +752,12 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
   await page.clock.install({ time: now });
   await page.route("**/api/dashboard", async (route) => {
     const request = route.request();
-    if (request.method() === "GET")
+    if (request.method() === "GET") {
+      dashboardReads++;
       return route.fulfill({
         json: {
           ...f,
+          delivery: true,
           ring: {},
           habits: [],
           workouts: [],
@@ -728,12 +767,13 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
           },
         },
       });
+    }
     const { op, from, recent } = request.postDataJSON();
     if (op === "activity")
       return route.fulfill({
         json: {
           oura: { ...status, notified: new Date(now + 5000).toISOString() },
-          hevy: status,
+          hevy: { ...status, notified: new Date(now + 6000).toISOString() },
         },
       });
     if (op === "changes") {
@@ -796,6 +836,8 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByText(/2 days · Latest/)).toBeVisible();
     await expect(page.getByText(/Loading heart rate/)).toHaveCount(0);
+    await expect(page.getByText("Last notification 1m ago")).toHaveCount(2);
+    expect(dashboardReads).toBe(1);
   } finally {
     release();
   }
