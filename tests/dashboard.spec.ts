@@ -23,6 +23,7 @@ async function clear() {
   await db.transaction(owner, async (sql) => {
     await sql`delete from health.sources`;
     await sql`delete from health.preferences`;
+    await sql`delete from health.focus_checks`;
   });
 }
 test.beforeEach(clear);
@@ -1097,4 +1098,196 @@ test("Oura export and approved API storage stay separate, preserve credentials a
     delete process.env.OURA_API_STORAGE_APPROVED;
     globalThis.fetch = original;
   }
+});
+
+const focusResult = {
+  input: "touch" as const,
+  alertness: 4,
+  reaction: 310,
+  taps: 53,
+  slow: 1,
+  missed: 0,
+  early: 2,
+  matches: 46,
+  errors: 1,
+};
+test("private focus results reject backdating, extra fields, cross-owner access and duplicate writes", async ({
+  request,
+}) => {
+  const day = dayAt(new Date(), "America/New_York");
+  const write = (data: unknown) =>
+    request.post("/api/dashboard", { headers: { origin }, data });
+  const save = { op: "focus", day, check: focusResult };
+  expect((await write({ ...save, day: shift(day, -1) })).status()).toBe(409);
+  expect(
+    (await write({ ...save, check: { ...focusResult, raw: [300] } })).status(),
+  ).toBe(400);
+  expect((await write({ ...save, owner: "other" })).status()).toBe(400);
+  expect((await write({ op: "removeFocus" })).status()).toBe(400);
+  const results = await Promise.all([write(save), write(save)]);
+  expect(results.map((r) => r.status()).sort()).toEqual([200, 409]);
+  expect(
+    (
+      await write({ ...save, check: { ...focusResult, alertness: 1 } })
+    ).status(),
+  ).toBe(409);
+  expect((await db.dashboard("other", "other@example.org")).focus).toEqual({});
+  await db.removeFocus("other", null);
+  await expect(
+    db.transaction(
+      "other",
+      async (sql) => sql`update health.focus_checks set alertness=1`,
+    ),
+  ).rejects.toThrow();
+  const data = await (await request.get("/api/dashboard")).json();
+  expect(Object.keys(data.focus)).toEqual([day]);
+  expect(data.focus[day]).toEqual({
+    ...focusResult,
+    recorded: expect.any(String),
+  });
+  expect((await write({ op: "removeFocus", day })).status()).toBe(200);
+  expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
+});
+
+test("daily focus restarts interrupted steps, retries a save and links a real result to Trends", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const today = dayAt(new Date(), "America/New_York");
+  const start = new Date(today + "T15:30:00Z");
+  const saves: unknown[] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    const r = route.request();
+    if (r.method() === "POST" && r.postDataJSON().op === "focus") {
+      saves.push(r.postDataJSON());
+      if (saves.length === 1) return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto("/#focus");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Start check")).toBeDisabled();
+  await dialog.getByRole("button", { name: "4", exact: true }).click();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(+start + 1000));
+  await dialog
+    .getByText("Start check")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  const target = dialog.locator(".tapZone");
+  await expect(target).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(target).toHaveText("Too soon");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(dialog.getByRole("alert")).toContainText("interrupted");
+  expect(saves).toHaveLength(0);
+  await dialog
+    .getByText("Start check")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  await expect(target).toBeVisible();
+  // Exercise the full durations with browser time. No test-only app modes.
+  for (let i = 0; i < 360; i++) {
+    await page.clock.runFor(500);
+    if (
+      await page.evaluate(
+        () =>
+          document.querySelector(".tapZone")?.getAttribute("data-ready") ===
+          "true",
+      )
+    ) {
+      await page.clock.runFor(200);
+      await page.keyboard.press("Space");
+      await page.clock.runFor(300);
+      i++;
+    }
+  }
+  await page.clock.runFor(50);
+  await dialog
+    .getByText("Start matching")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  await expect(dialog.locator(".matchPad")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(dialog.getByRole("alert")).toContainText("interrupted");
+  await dialog
+    .getByText("Start matching")
+    .evaluate((el: HTMLButtonElement) => el.click());
+  await expect(dialog.locator(".matchPad")).toBeVisible();
+  for (let i = 0; i < 10; i++) {
+    const prompt = await dialog
+      .locator(".matchTarget svg")
+      .getAttribute("aria-label");
+    const answer = await dialog
+      .locator('.matchKey [aria-label^="' + prompt + ' is"]')
+      .getAttribute("aria-label");
+    const key = Number(answer?.slice(-1));
+    await page.keyboard.press(String(i === 0 ? (key % 6) + 1 : key));
+    await page.clock.runFor(900);
+  }
+  await page.clock.runFor(81100);
+  await expect(dialog.getByText("Retry save")).toBeVisible();
+  await page.clock.resume();
+  await dialog.getByText("Retry save").click();
+  await expect(dialog.locator(".focusRows")).toBeVisible();
+  expect(saves).toHaveLength(2);
+  expect(saves[0]).toEqual(saves[1]);
+  expect(saves[0]).toMatchObject({
+    op: "focus",
+    day: today,
+    check: {
+      alertness: 4,
+      input: "keyboard",
+      matches: 9,
+      errors: 1,
+      missed: 0,
+      early: 0,
+    },
+  });
+  await noOverflow(page);
+  await dialog.getByRole("button", { name: /^Reaction time/ }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
+  await page.goto("/#overview");
+  await page.reload();
+  await page.locator(".focusSnapshot").click();
+  await dialog.getByText("View insights").click();
+  await expect(page.locator(".focusInsights")).toContainText("1 paired check");
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.locator(".focusSnapshot").click();
+  await dialog.getByText("How to read this").click();
+  await dialog.getByText("Remove this check").click();
+  await dialog.getByRole("button", { name: "Remove check" }).click();
+  await expect(page.locator(".focusStrip")).toContainText("Start");
+  expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
+});
+
+test("focus compares paired sleep and next-day workout results and clears independently", async ({
+  page,
+}) => {
+  await populate();
+  await mockRing(page);
+  const today = dayAt(new Date(), "America/New_York");
+  await db.transaction(owner, async (sql) => {
+    await sql`insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
+    select ${today}::date - i, case when i=30 then 'mouse' else 'touch' end, 1+i%5, 255+i, 53, 2, 1, 0, 40+i, 1 from generate_series(0,30) i`;
+  });
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.goto("/#focus");
+  await expect(page.getByRole("dialog")).toContainText(
+    "15 ms faster than your average over the previous 29 checks",
+  );
+  await page.getByText("View insights").click();
+  await expect(page.locator(".focusDifference")).toContainText("longer sleep");
+  await page.getByLabel("Focus result").selectOption("matches");
+  await page.getByLabel("Focus factor").selectOption("hrv");
+  await expect(page.locator(".focusDifference")).toContainText("HRV");
+  await page.getByLabel("Health outcome").selectOption("reaction");
+  await expect(page.locator(".compare")).toContainText("Next day");
+  // One of the 31 checks follows a day with no workout coverage.
+  await expect(page.locator(".compare")).toContainText("30 paired days");
+  await noOverflow(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByText("Clear focus history").click();
+  await page.getByRole("button", { name: "Clear all checks" }).click();
+  await expect(page.getByText("Clear focus history")).toHaveCount(0);
+  const data = await db.dashboard(owner, "demo@example.org");
+  expect(data.focus).toEqual({});
+  expect(data.workouts.length).toBeGreaterThan(0);
 });

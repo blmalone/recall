@@ -1,4 +1,5 @@
 import type { Signal } from "./signals";
+import type { FocusCheck } from "./focus";
 export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
 export type Settings = {
@@ -91,6 +92,7 @@ export type Dashboard = {
   ring: Ring;
   workouts: Workout[];
   habits: Habit[];
+  focus?: Record<string, FocusCheck>;
 };
 export class Problem extends Error {
   constructor(

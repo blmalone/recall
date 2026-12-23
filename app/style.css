@@ -2719,3 +2719,436 @@ dialog::backdrop {
     opacity: 0.78;
   }
 }
+
+/* Daily focus */
+.focusStrip,
+.focusStart,
+.focusMark,
+.focusFilters,
+.focusDifference,
+.focusClock {
+  display: flex;
+  align-items: center;
+}
+.focusStrip {
+  width: 100%;
+  gap: 14px;
+  margin: 0 0 var(--gap);
+  padding: 15px var(--pad);
+  background: linear-gradient(100deg, #182220, var(--panel) 65%);
+  border-color: #2b3a37;
+}
+.focusStrip b {
+  font-weight: 540;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.focusStrip small {
+  display: block;
+  margin-top: 2px;
+}
+.focusMark {
+  color: var(--green);
+  background: #203731;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  justify-content: center;
+  flex: none;
+}
+.focusMark .lucide {
+  width: 21px;
+  height: 21px;
+}
+.focusStart {
+  color: var(--green);
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.focusSnapshot {
+  text-align: right;
+  margin-left: auto;
+}
+.focusSnapshot b {
+  color: var(--green);
+}
+.focusStrip > svg {
+  color: var(--muted);
+}
+.focusPrefs {
+  margin-top: 10px;
+}
+dialog:has(.focusFlow)::backdrop {
+  background: #0b0e11f7;
+  backdrop-filter: blur(15px);
+}
+.focusFlow {
+  display: grid;
+  gap: 18px;
+}
+.focusFlow > p,
+.focusInstructions p,
+.focusInsights p {
+  color: var(--sub);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.focusFlow > p[role="alert"] {
+  color: var(--red);
+}
+.focusFlow > .button {
+  min-height: 47px;
+}
+.focusScale {
+  border: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+.focusScale legend {
+  margin: 0 0 11px;
+  padding: 0;
+  font-weight: 540;
+  font-size: 15px;
+}
+.focusScale > div,
+.matchPad,
+.matchKey {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.focusScale button,
+.matchPad button {
+  background: var(--raised);
+  border: 1px solid #363d45;
+  border-radius: 11px;
+  font-weight: 510;
+  font-size: 17px;
+  text-align: center;
+  min-height: 49px;
+}
+.focusScale button[aria-pressed="true"],
+.matchPad button:active {
+  color: var(--green);
+  background: var(--weak);
+  border-color: var(--green);
+}
+.focusScale small {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.focusInstructions {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.focusInstructions p {
+  margin-top: 6px;
+}
+.focusInstructions small {
+  margin-top: 7px;
+  display: block;
+}
+.focusClock {
+  gap: 16px;
+  color: var(--sub);
+  font: 13px var(--mono);
+}
+.focusClock progress {
+  appearance: none;
+  height: 4px;
+  border: 0;
+  flex: 1;
+  min-width: 0;
+  background: var(--track);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.focusClock progress::-webkit-progress-bar {
+  background: var(--track);
+}
+.focusClock progress::-webkit-progress-value {
+  background: var(--green);
+}
+.focusClock progress::-moz-progress-bar {
+  background: var(--green);
+}
+.tapZone,
+.matchPad,
+.matchKey,
+.matchTarget {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.tapZone {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  min-height: 152px;
+  height: min(36dvh, 300px);
+  background: #101417;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 18px;
+}
+.tapZone span {
+  display: grid;
+  place-items: center;
+  width: clamp(114px, 20dvh, 150px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #39424b;
+}
+.tapZone[data-ready="true"] span {
+  background: var(--green);
+  border-color: var(--green);
+  color: #092a20;
+}
+.tapZone:active:not(:disabled),
+.matchPad button:active:not(:disabled) {
+  transform: none;
+}
+.tapZone,
+.matchPad button {
+  transition: none;
+}
+.focusFlow .taskHelp {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.matchKey {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.matchKey span {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  color: var(--muted);
+  padding: 10px 0 7px;
+  background: #111418;
+  border-radius: 9px;
+}
+.matchKey svg {
+  width: 22px;
+  height: 22px;
+  color: var(--text);
+}
+.matchTarget {
+  display: grid;
+  place-items: center;
+  min-height: min(14dvh, 118px);
+}
+.matchTarget svg {
+  height: 54px;
+  width: 54px;
+  color: var(--green);
+}
+.matchPad {
+  grid-template-columns: repeat(3, 1fr);
+}
+.matchPad button {
+  min-height: 56px;
+  font-size: 20px;
+}
+.focusRows {
+  font-size: 13px;
+}
+.focusRows > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px 70px 14px;
+  width: 100%;
+  align-items: center;
+  text-align: right;
+  gap: 8px;
+}
+.focusRows > button {
+  border-bottom: 1px solid var(--line);
+  min-height: 46px;
+}
+.focusRows > div {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.focusRows > * > :first-child {
+  text-align: left;
+}
+.focusRows small {
+  font-size: 12px;
+}
+.focusRows .lucide {
+  height: 14px;
+  width: 14px;
+  color: var(--muted);
+}
+.focusMore {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.focusMore summary {
+  color: var(--sub);
+  width: fit-content;
+  padding: 4px 0;
+}
+.focusMore p {
+  margin-top: 7px;
+}
+.focusMore .link {
+  color: var(--red);
+  margin-top: 10px;
+}
+.focusInsights {
+  padding: 22px var(--pad);
+  margin-bottom: var(--gap);
+}
+.focusHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 14px;
+}
+.focusHeading .focusFilters {
+  margin: 0;
+}
+.focusFilters {
+  margin: 16px 0;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.focusFilters .picker {
+  max-width: 205px;
+  min-width: 0;
+  color: var(--text);
+}
+.focusDifference {
+  gap: 14px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.focusDifference strong {
+  font-size: 29px;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  color: var(--green);
+}
+.focusInsights .focusMore {
+  margin-top: 10px;
+}
+.focusInsights > small {
+  display: block;
+  margin-top: 6px;
+}
+@media (hover: hover) {
+  .focusStrip:hover,
+  .focusScale button:hover,
+  .matchPad button:hover {
+    border-color: var(--green);
+  }
+  .focusRows > button:hover {
+    color: var(--green);
+  }
+}
+@media (max-width: 600px) {
+  .focusStrip {
+    gap: 10px;
+    padding: 14px;
+  }
+  .focusMark {
+    width: 32px;
+    height: 32px;
+  }
+  .focusStrip b {
+    font-size: 14px;
+  }
+  .focusStrip small {
+    font-size: 11px;
+  }
+  .focusStrip > svg {
+    display: none;
+  }
+  .focusStart {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .focusStart svg {
+    width: 15px;
+  }
+  .focusFilters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 7px;
+  }
+  .focusFilters .picker {
+    max-width: none;
+  }
+  .focusFilters .picker select {
+    font-size: 12px;
+    padding-left: 9px;
+    padding-right: 22px;
+  }
+  .focusFilters .picker svg {
+    right: 6px;
+    width: 13px;
+  }
+  .focusDifference {
+    gap: 8px;
+  }
+}
+@media (max-width: 375px) {
+  .focusMark {
+    display: none;
+  }
+  .focusStrip small {
+    font-size: 10.5px;
+  }
+  .focusRows > * {
+    grid-template-columns: minmax(0, 1fr) 55px 63px 14px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .focusRows small {
+    font-size: 11px;
+  }
+  .focusFilters {
+    grid-template-columns: 1fr;
+  }
+  .focusFilters > span {
+    display: none;
+  }
+}
+@media (max-height: 540px) {
+  .focusFlow {
+    gap: 10px;
+  }
+  .matchTarget {
+    min-height: 44px;
+  }
+  .matchTarget svg {
+    height: 40px;
+    width: 40px;
+  }
+  .matchPad button {
+    min-height: 42px;
+  }
+  .focusFlow .taskHelp {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .focusHeading {
+    display: block;
+  }
+  .focusHeading .focusFilters {
+    margin-top: 14px;
+  }
+}

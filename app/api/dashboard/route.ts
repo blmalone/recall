@@ -4,6 +4,7 @@ import { z } from "zod";
 import { identity, local, cookieOptions } from "../../../lib/auth";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
+import { focusSchema } from "../../../lib/focus";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
@@ -58,6 +59,8 @@ const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
   z.object({ op: z.literal("activity") }),
   z.object({ op: z.literal("changes") }),
+  z.strictObject({ op: z.literal("focus"), day, check: focusSchema }),
+  z.strictObject({ op: z.literal("removeFocus"), day: day.nullable() }),
   z.strictObject({
     op: z.literal("archive"),
     ring: archiveSchema,
@@ -165,6 +168,12 @@ export async function POST(req: NextRequest) {
         return json(await db.enableDelivery(owner, a.provider, origin));
       case "activity":
         return json(await db.activity(owner));
+      case "focus":
+        await db.saveFocus(owner, a.day, a.check);
+        break;
+      case "removeFocus":
+        await db.removeFocus(owner, a.day);
+        break;
       case "changes": {
         const checked = new Date().toISOString();
         return json({ changed: await db.updateHevy(owner), checked });

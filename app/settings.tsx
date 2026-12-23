@@ -37,6 +37,7 @@ import {
 } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
+import { FocusStrip } from "./focus";
 
 const desc = {
   oura: "Sleep, recovery, heart health, activity and stress",
@@ -66,6 +67,7 @@ export function GettingStarted({
           </p>
         </div>
       </section>
+      <FocusStrip model={model} date={model.today} open={open} />
       <section className="sources panel">
         <h2>Data sources</h2>
         {providers.map((p) => (
@@ -397,6 +399,18 @@ export function Settings({
         </span>
         <Pencil />
       </button>
+      {!!Object.keys(model.data.focus ?? {}).length && (
+        <button
+          type="button"
+          className="panel prefs row focusPrefs"
+          onClick={() => open({ focus: null })}
+        >
+          <span>
+            Clear focus history<small>Remove all saved daily checks</small>
+          </span>
+          <Trash2 />
+        </button>
+      )}
       <h2>Account</h2>
       <section className="panel prefs row">
         <span>
@@ -439,7 +453,7 @@ export function Setup({
   submit,
 }: {
   model: Controls["model"];
-  panel: Panel;
+  panel: Exclude<Panel, { focus: string | null }>;
   close: () => void;
   busy: string;
   submit: Submit;

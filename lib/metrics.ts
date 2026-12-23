@@ -1,4 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
+import { median, slowRate } from "./focus";
 import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
@@ -7,14 +8,49 @@ export type Metric = {
   name: string;
   unit: string;
   color: string;
-  group: "Oura" | "Hevy" | "HabitKit" | "Training";
+  group: "Oura" | "Hevy" | "HabitKit" | "Training" | "Focus";
   values: Record<string, number>;
   bars?: boolean;
   note?: string;
   section?: string;
 };
 export { mint, lilac, sky, peach, pink } from "./signals";
-import { signals, signalKeys, peach, mint, sky } from "./signals";
+import { signals, signalKeys, peach, mint, sky, lilac } from "./signals";
+const focusMetrics = {
+  reaction: [
+    "Reaction time",
+    "ms",
+    mint,
+    "Typical tap time over three minutes (median). Lower is faster. Device and input choice affect timing.",
+  ],
+  alertness: [
+    "Felt alertness",
+    "/5",
+    lilac,
+    "Your rating before the check, from 1 (foggy) to 5 (sharp).",
+  ],
+  slowRate: [
+    "Slow or missed",
+    "%",
+    peach,
+    "Share of cues answered in 500 ms or more or missed after two seconds. Early taps are excluded.",
+  ],
+  matches: [
+    "Symbol matches",
+    "correct",
+    sky,
+    "Correct matches in 90 seconds. Practice can improve your results.",
+  ],
+  errors: [
+    "Matching errors",
+    "errors",
+    peach,
+    "Incorrect symbol matches in 90 seconds.",
+  ],
+} as const;
+export const focusKeys = Object.keys(
+  focusMetrics,
+) as (keyof typeof focusMetrics)[];
 export type Model = ReturnType<typeof buildModel>;
 export function buildModel(
   data: Dashboard,
@@ -121,6 +157,16 @@ export function buildModel(
     color: peach,
   };
   if (Object.values(trained).includes(1)) metrics.workoutDays = workoutDays;
+  for (const id of focusKeys) {
+    const [name, unit, color, note] = focusMetrics[id];
+    metrics[id] = { id, name, unit, color, note, group: "Focus", values: {} };
+  }
+  for (const [date, check] of Object.entries(data.focus ?? {})) {
+    activityDates.add(date);
+    for (const key of focusKeys)
+      metrics[key].values[date] =
+        key === "slowRate" ? slowRate(check) : check[key];
+  }
   const logged = new Set(data.habits.flatMap((h) => Object.keys(h.values)));
   const totals: Metric = {
     id: "logged",
@@ -309,6 +355,14 @@ export function compare(
     const positive = goal ? log >= dailyGoal(goal, d) : log > 0;
     (positive ? withLog : withoutLog).push(value);
   }
+  return groupDifference(withLog, withoutLog, missing, unknown);
+}
+function groupDifference(
+  withLog: number[],
+  withoutLog: number[],
+  missing: number,
+  unknown: number,
+) {
   const yes = comparisonGroup(withLog),
     no = comparisonGroup(withoutLog);
   const difference =
@@ -328,6 +382,46 @@ export function compare(
     unknown,
     total: yes.n + no.n,
     ...(sensitive && { sensitive }),
+  };
+}
+
+// Insights selects the previous activity dates. Both the check and the
+// overnight measurement belong to the day after each activity date.
+export function focusPattern(
+  model: Model,
+  dates: string[],
+  predictor: Metric,
+  outcome: Metric,
+) {
+  const checks = model.data.focus ?? {};
+  const checked = dates
+    .map((d) => shift(d, 1))
+    .filter((d) => checks[d] && d <= model.today);
+  const last = checked.at(-1);
+  const input = last && checks[last].input;
+  const sameInput = checked.filter((day) => checks[day].input === input);
+  const paired = sameInput.filter(
+    (day) => predictor.values[day] != null && outcome.values[day] != null,
+  );
+  const threshold = paired.length
+    ? median(paired.map((day) => predictor.values[day]))
+    : undefined;
+  const high: number[] = [],
+    low: number[] = [];
+  if (threshold != null)
+    for (const day of paired)
+      (predictor.values[day] >= threshold ? high : low).push(
+        outcome.values[day],
+      );
+  return {
+    ...groupDifference(
+      high,
+      low,
+      sameInput.length - paired.length,
+      checked.length - sameInput.length,
+    ),
+    input,
+    threshold,
   };
 }
 
@@ -416,7 +510,11 @@ export function format(
         ? delta
           ? " pp"
           : "%"
-        : " " + m.unit;
+        : m.unit === "/5"
+          ? delta
+            ? " pts"
+            : "/5"
+          : " " + m.unit;
   return (
     (n > 0 && count === "0"
       ? sign + (precise ? "<0.01" : "<0.1")

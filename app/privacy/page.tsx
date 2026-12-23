@@ -62,6 +62,14 @@ export default function Privacy() {
         sets, weights, repetitions, distances and durations. Private workout
         notes, photos and descriptions are omitted.
       </p>
+      <p>
+        Daily focus is optional. The check runs in your browser. At completion
+        it saves the date and time, your alertness rating, the input method used
+        for reaction time, median response time, tap counts, matches and errors.
+        Individual tap times and symbols stay on your device. Open a result and
+        select How to read this to remove it, or clear all focus history in
+        Settings.
+      </p>
 
       <h2>Storage and sharing</h2>
       <p>

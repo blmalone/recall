@@ -18,6 +18,7 @@ import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
 import { TodayPulse } from "./pulse";
+import { FocusStrip } from "./focus";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
   const fill = Math.min(100, Math.max(0, score ?? 0));
@@ -254,6 +255,7 @@ export function Overview({ model, open, trend, sync, busy }: Controls) {
           <DateNav today={today} min={min} value={date} set={setDate} />
         </div>
       </div>
+      <FocusStrip model={model} date={date} open={open} />
       <EarlierReadings
         model={model}
         sync={sync}

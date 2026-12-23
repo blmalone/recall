@@ -134,10 +134,12 @@ export function Modal({
   title,
   close,
   children,
+  backdropClose = true,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  backdropClose?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
@@ -155,7 +157,7 @@ export function Modal({
         close();
       }}
       onPointerDown={(e) => {
-        if (e.target === ref.current) close();
+        if (backdropClose && e.target === ref.current) close();
       }}
     >
       <div className="modal">

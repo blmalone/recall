@@ -26,6 +26,7 @@ import { ArchiveImport } from "./archive";
 import { api, ago, message, names, type Panel, type Controls } from "./client";
 import { Brand, Orbit } from "./shared";
 import { Overview } from "./overview";
+import { FocusDialog } from "./focus";
 import { Settings, Setup, type Submit } from "./settings";
 import { Insights, Trends } from "./explore";
 import {
@@ -180,7 +181,7 @@ export default function Home() {
       const current =
         pages.find(([id]) => location.hash === "#" + id)?.[0] ?? "overview";
       setPage(current);
-      setPanel(undefined);
+      setPanel(location.hash === "#focus" ? { focus: "today" } : undefined);
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
       document.title =
@@ -672,7 +673,19 @@ export default function Home() {
           </button>
         </div>
       )}
-      {panel === "archive" ? (
+      {typeof panel === "object" && "focus" in panel ? (
+        <FocusDialog
+          model={model}
+          requested={panel.focus}
+          reload={read}
+          trend={controls.trend}
+          close={() => {
+            if (location.hash === "#focus")
+              history.replaceState(null, "", "/#overview");
+            setPanel(undefined);
+          }}
+        />
+      ) : panel === "archive" ? (
         <ArchiveImport
           data={data}
           busy={!!busy}

@@ -5,6 +5,7 @@ import {
 } from "./notifications";
 import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
+import type { FocusResult } from "./focus";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { workingSets } from "./training";
@@ -113,7 +114,46 @@ export async function dashboard(
         result.sources.oura.archiveAt = row.snapshot.archiveAt;
       }
     }
+    const checks = await sql<(FocusResult & { day: string; recorded: Date })[]>`
+      select day::text,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors
+      from health.focus_checks order by day`;
+    result.focus = Object.fromEntries(
+      checks.map(({ day, recorded, ...check }) => [
+        day,
+        { ...check, recorded: recorded.toISOString() },
+      ]),
+    );
     return result;
+  });
+}
+export function saveFocus(owner: string, day: string, check: FocusResult) {
+  return transaction(owner, async (sql) => {
+    const { zone } = await preferences(sql);
+    if (dayAt(new Date(), zone) !== day)
+      throw new Problem("The dashboard day changed. Start a new check.", 409);
+    const {
+      input,
+      alertness,
+      reaction,
+      taps,
+      slow,
+      missed,
+      early,
+      matches,
+      errors,
+    } = check;
+    const saved = await sql`
+      insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
+      values(${day},${input},${alertness},${reaction},${taps},${slow},${missed},${early},${matches},${errors})
+      on conflict (owner,day) do nothing returning day`;
+    if (!saved.length)
+      throw new Problem("A check is already saved for today.", 409);
+  });
+}
+export function removeFocus(owner: string, day: string | null) {
+  return transaction(owner, async (sql) => {
+    if (day === null) await sql`delete from health.focus_checks`;
+    else await sql`delete from health.focus_checks where day=${day}`;
   });
 }
 export function saveSettings(

@@ -16,6 +16,9 @@ import {
   trainingPatterns,
   groupTrend,
   type Metric,
+  focusKeys,
+  focusPattern,
+  type Model,
 } from "../lib/metrics";
 import { Chart, secondColor } from "./chart";
 import {
@@ -349,6 +352,124 @@ const daytime = [
   "highMinutes",
   "mediumMinutes",
 ];
+
+function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
+  const [measure, setMeasure] = useState("reaction");
+  const [factor, setFactor] = useState("sleep");
+  const predictors = ["sleep", "hrv", "readiness", "alertness"]
+    .map((key) => model.metrics[key])
+    .filter((m) => Object.keys(m.values).length);
+  const predictor = predictors.find((m) => m.id === factor) ?? predictors[0];
+  if (!predictor || !Object.keys(model.data.focus ?? {}).length) return null;
+  const outcome = model.metrics[measure];
+  const {
+    yes,
+    no,
+    total,
+    threshold,
+    input,
+    missing,
+    unknown,
+    difference,
+    sensitive,
+  } = focusPattern(model, dates, predictor, outcome);
+  const enough = Math.min(yes.n, no.n) >= 5 && difference != null;
+  const label =
+    predictor.id === "sleep"
+      ? "after longer sleep"
+      : predictor.id === "alertness"
+        ? "when you felt more alert"
+        : predictor.id === "hrv"
+          ? "on higher HRV days"
+          : "on higher readiness days";
+  function differenceText(diff: number) {
+    if (Math.abs(diff) < 1e-8) return "No difference";
+    const amount = format(outcome, Math.abs(diff), false, true);
+    if (measure === "reaction")
+      return `${amount} ms ${diff < 0 ? "faster" : "slower"}`;
+    if (measure === "matches")
+      return `${amount} ${diff < 0 ? "fewer" : "more"} correct`;
+    return `${amount} pp ${diff < 0 ? "lower" : "higher"}`;
+  }
+  return (
+    <section className="panel focusInsights">
+      <div className="focusHeading">
+        <h2>Focus &amp; recovery</h2>
+        <div className="focusFilters">
+          <Picker label="Focus result" value={measure} change={setMeasure}>
+            {["reaction", "matches", "slowRate"].map((id) => (
+              <option key={id} value={id}>
+                {model.metrics[id].name}
+              </option>
+            ))}
+          </Picker>
+          <span>by</span>
+          <Picker label="Focus factor" value={predictor.id} change={setFactor}>
+            {predictors.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Picker>
+        </div>
+      </div>
+      {enough ? (
+        <>
+          <div className="focusDifference">
+            <strong>{differenceText(difference)}</strong>
+            <span>{label}</span>
+          </div>
+          <p>
+            {format(outcome, yes.avg)} across {yes.n} days at or above your
+            median of {format(predictor, threshold)}, versus{" "}
+            {format(outcome, no.avg)} across {no.n} days below it.
+            {measure === "slowRate" &&
+              " The difference is in percentage points (pp)."}
+          </p>
+          {sensitive && (
+            <small className="sensitivity">
+              One day can erase or reverse this difference.
+            </small>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            <b>
+              {total} paired {total === 1 ? "check" : "checks"}.
+            </b>{" "}
+            {total < 10
+              ? "Keep checking around the same time each day."
+              : "Try another factor or a wider date range."}{" "}
+            Comparisons need five days on each side of your usual level.
+          </p>
+          {total > 0 && (
+            <small>
+              At or above your median · {yes.n} {yes.n === 1 ? "day" : "days"}{" "}
+              &nbsp; Below · {no.n} {no.n === 1 ? "day" : "days"}
+            </small>
+          )}
+        </>
+      )}
+      <details className="focusMore">
+        <summary>How focus is compared</summary>
+        <p>
+          For each selected date, we use the next day’s check and the Oura
+          readings for that same morning. Felt alertness is your rating before
+          the test.
+        </p>
+        <p>
+          Only checks using the latest input method
+          {input ? " (" + input + ")" : ""} in this range count. {unknown}{" "}
+          excluded for another input and {missing} missing a reading. The median
+          is the middle value across paired checks. Practice, device and time of
+          day can affect results. These differences cannot show what caused a
+          change.
+        </p>
+      </details>
+    </section>
+  );
+}
 export function Insights({ model, busy, sync }: Controls) {
   const { first, today, metrics, exposures } = model;
   const end = shift(today, -1);
@@ -359,7 +480,7 @@ export function Insights({ model, busy, sync }: Controls) {
   const [useGoal, setUseGoal] = useState(true);
   const dates = days(range.from, range.to);
   const patterns = trainingPatterns(model, dates);
-  const outcomes = [...morning, ...daytime]
+  const outcomes = [...morning, ...daytime, ...focusKeys]
     .map((id) => metrics[id])
     .filter((m) => Object.keys(m.values).length);
   const exposure =
@@ -370,6 +491,33 @@ export function Insights({ model, busy, sync }: Controls) {
     outcomes.find((m) => m.id === choice?.target) ??
     patterns[0]?.outcome ??
     outcomes[0];
+  const header = (
+    <>
+      <div className="pageTitle">
+        <h1>Insights</h1>
+        <RangeSelect
+          range={range}
+          change={(next) => {
+            // Keep the selected comparison stable even when a smaller date
+            // range no longer has enough data for its highlight.
+            if (exposure && outcome)
+              setChoice({ subject: exposure.id, target: outcome.id });
+            setRange(next);
+          }}
+          first={first}
+          end={end}
+        />
+      </div>
+      <EarlierReadings
+        model={model}
+        busy={busy}
+        sync={sync}
+        from={range.period === "all" ? "2013-01-01" : range.from}
+      />
+      <FocusInsights model={model} dates={dates} />
+    </>
+  );
+  if (!exposure && Object.keys(model.data.focus ?? {}).length) return header;
   if (!exposure || !outcome)
     return (
       <>
@@ -401,7 +549,8 @@ export function Insights({ model, busy, sync }: Controls) {
     selectedHabit?.targets?.some((g) => g.amount !== 1) &&
     !selectedHabit.inverse;
   const goal = hasGoal && useGoal ? selectedHabit : undefined;
-  const lag = morning.includes(outcome.id) ? 1 : 0;
+  const focus = outcome.group === "Focus";
+  const lag = morning.includes(outcome.id) || focus ? 1 : 0;
   const { yes, no, difference, total, unknown, missing, sensitive } = compare(
     exposure,
     outcome,
@@ -433,32 +582,13 @@ export function Insights({ model, busy, sync }: Controls) {
         : goal
           ? "days you met your target and days you fell short"
           : "days with a positive entry and days without one";
-  const timing = lag ? "Next morning" : "Same day";
-  const rows = (lag ? morning : daytime).filter(
+  const timing = focus ? "Next day" : lag ? "Next morning" : "Same day";
+  const rows = (focus ? focusKeys : lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
   );
   return (
     <>
-      <div className="pageTitle">
-        <h1>Insights</h1>
-        <RangeSelect
-          range={range}
-          change={(next) => {
-            // Keep the selected comparison stable even when a smaller date
-            // range no longer has enough data for its highlight.
-            setChoice({ subject: exposure.id, target: outcome.id });
-            setRange(next);
-          }}
-          first={first}
-          end={end}
-        />
-      </div>
-      <EarlierReadings
-        model={model}
-        busy={busy}
-        sync={sync}
-        from={range.period === "all" ? "2013-01-01" : range.from}
-      />
+      {header}
       {!!patterns.length && (
         <section className="patterns" aria-label="Next-morning patterns">
           {patterns.map((p) => {
@@ -521,8 +651,15 @@ export function Insights({ model, busy, sync }: Controls) {
               value={outcome.id}
               change={(target) => setChoice({ subject: exposure.id, target })}
             >
-              {[morning, daytime].map((group, i) => (
-                <optgroup label={i ? "Same day" : "Following morning"} key={i}>
+              {[morning, daytime, focusKeys as string[]].map((group, i) => (
+                <optgroup
+                  label={
+                    ["Following morning", "Same day", "Focus · following day"][
+                      i
+                    ]
+                  }
+                  key={i}
+                >
                   {outcomes
                     .filter((m) => group.includes(m.id))
                     .map((m) => (
@@ -554,6 +691,7 @@ export function Insights({ model, busy, sync }: Controls) {
               <>
                 <div className="diff">{format(outcome, difference, true)}</div>
                 <p>Average difference between {comparison}.</p>
+                {focus && <small>{outcome.note}</small>}
                 {sensitive && (
                   <small className="sensitivity">
                     Leaving out one day can erase or reverse this difference.
@@ -635,9 +773,11 @@ export function Insights({ model, busy, sync }: Controls) {
             <p>
               {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}{" "}
               covers the activity dates.{" "}
-              {lag
-                ? "Each date is matched to the next Oura day, including sleep ending that morning."
-                : "Each date is matched to the same Oura day."}{" "}
+              {focus
+                ? "Each activity date is matched to the next day’s focus check, regardless of test time or device."
+                : lag
+                  ? "Each date is matched to the next Oura day, including sleep ending that morning."
+                  : "Each date is matched to the same Oura day."}{" "}
               Today’s activities and missing readings are excluded.
             </p>
             <p>
@@ -673,7 +813,10 @@ export function Insights({ model, busy, sync }: Controls) {
       </div>
       {!!rows.length && (
         <section className="panel breakdown">
-          <h2>Other {lag ? "next-morning" : "same-day"} outcomes</h2>
+          <h2>
+            Other {focus ? "next-day focus" : lag ? "next-morning" : "same-day"}{" "}
+            outcomes
+          </h2>
           <div className="scrollTable">
             <table>
               <thead>
