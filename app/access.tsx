@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   Check,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
 import {
   startAuthentication,
   startRegistration,
+  WebAuthnAbortService,
 } from "@simplewebauthn/browser";
 import { Problem } from "../lib/types";
 import { api, message } from "./client";
@@ -270,6 +272,10 @@ export function OwnerPasskey({ tag }: { tag: string }) {
   }, [tag, version]);
 
   const active = status?.key;
+  const creating = busy && !active;
+  useEffect(() => {
+    if (creating) return () => WebAuthnAbortService.cancelCeremony();
+  }, [creating]);
   const title = active ? "Passkey" : "Add a passkey";
   function close() {
     if (location.hash === "#settings/passkey") {
@@ -281,18 +287,24 @@ export function OwnerPasskey({ tag }: { tag: string }) {
   }
   async function change() {
     if (busy || !status?.recent) return;
-    setBusy(true);
     setError("");
     setNotice("");
     try {
       if (active) {
+        setBusy(true);
         await exchange({ op: "remove", id: active.id }, tag);
         setNotice("Passkey removed. Google sign-in still works.");
       } else {
         if (!window.PublicKeyCredential)
           throw new Problem("This browser doesn’t support passkeys.");
+        // A modal dialog blocks extension UI injected into the page. Remove
+        // it before handing control to the browser or password manager.
+        flushSync(() => setBusy(true));
+        row.current?.scrollIntoView({ block: "center" });
         const optionsJSON = await exchange({ op: "add" }, tag);
+        if (!row.current) return;
         const response = await startRegistration({ optionsJSON });
+        if (!row.current) return;
         await exchange({ op: "finish", response }, tag);
         setNotice("Passkey added.");
       }
@@ -328,6 +340,7 @@ export function OwnerPasskey({ tag }: { tag: string }) {
         type="button"
         className="ownerKey row"
         aria-haspopup="dialog"
+        disabled={busy}
         onClick={() => {
           setNotice("");
           setShow(true);
@@ -335,26 +348,28 @@ export function OwnerPasskey({ tag }: { tag: string }) {
       >
         <Fingerprint />
         <span>
-          {status ? title : "Passkey"}
+          {creating ? "Waiting for passkey…" : status ? title : "Passkey"}
           <small>
-            {active
-              ? "Added " +
-                new Date(active.createdAt).toLocaleDateString(undefined, {
-                  dateStyle: "medium",
-                })
-              : "Face ID, Touch ID or screen lock"}
+            {creating
+              ? "Check your device or password manager."
+              : active
+                ? "Added " +
+                  new Date(active.createdAt).toLocaleDateString(undefined, {
+                    dateStyle: "medium",
+                  })
+                : "Face ID, Touch ID or screen lock"}
           </small>
         </span>
-        {!status && !error ? (
+        {creating || (!status && !error) ? (
           <LoaderCircle className="spin" />
         ) : (
           <ChevronRight />
         )}
       </button>
       <span className="srOnly" role="status">
-        {notice}
+        {creating ? "Check your device or password manager." : notice}
       </span>
-      {show && (
+      {show && !creating && (
         <Modal
           title={active ? "Remove passkey?" : status ? title : "Passkey"}
           close={() => {

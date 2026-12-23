@@ -2303,3 +2303,77 @@ test("mobile invitations keep the private link out of the address bar and open p
     page.getByRole("link", { name: "Continue with Google" }),
   ).toBeVisible();
 });
+
+test("owner passkey setup leaves the password manager visible and clickable", async ({
+  page,
+}) => {
+  const view = await db.dashboard(owner, "owner@example.org");
+  await page.route("**/api/dashboard", (route) =>
+    route.fulfill({
+      json: { ...view, secureSetup: true, passkey: true, viewTag: "owner" },
+    }),
+  );
+  await page.route("**/api/passkey", (route) => {
+    const { op } = route.request().postDataJSON();
+    if (op === "status")
+      return route.fulfill({ json: { recent: true, key: null } });
+    if (op === "add")
+      return route.fulfill({
+        json: {
+          rp: { name: "Baseline" },
+          user: {
+            id: "ZGVtbw",
+            name: "owner@example.org",
+            displayName: "Owner",
+          },
+          challenge: "c3ludGhldGlj",
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        },
+      });
+    return route.abort();
+  });
+  // An extension injects its controls into the page. A modal dialog makes
+  // them inert even at the highest z-index. Check at the instant of handoff.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.credentials, "create", {
+      value: () =>
+        new Promise((_, reject) => {
+          const prompt = document.createElement("button");
+          prompt.textContent = "Cancel in password manager";
+          prompt.style.cssText =
+            "position:fixed;top:12px;right:12px;z-index:2147483647;padding:15px;background:white;color:black";
+          prompt.onclick = () => {
+            prompt.remove();
+            reject(new DOMException("Cancelled", "NotAllowedError"));
+          };
+          document.body.append(prompt);
+          const { x, y } = prompt.getBoundingClientRect();
+          prompt.dataset.blocked = String(
+            document.elementFromPoint(x + 8, y + 8) !== prompt,
+          );
+        }),
+    });
+  });
+  await page.goto("/#settings/passkey");
+  const create = page.getByRole("button", {
+    name: "Create passkey",
+    exact: true,
+  });
+  const manager = page.getByText("Cancel in password manager");
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await create.click();
+    await expect(manager).toBeVisible();
+    expect(await manager.getAttribute("data-blocked")).toBe("false");
+    await expect(page.locator("dialog:modal")).toHaveCount(0);
+    const waiting = page.getByRole("button", { name: /Waiting for passkey/ });
+    await expect(waiting).toBeDisabled();
+    await expect(waiting).toBeInViewport();
+    await noOverflow(page);
+    await manager.click({ timeout: 2000 });
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+      "Setup cancelled.",
+    );
+    await expect(create).toBeEnabled();
+  }
+});
