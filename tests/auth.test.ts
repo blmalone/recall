@@ -54,6 +54,36 @@ test("production rejects local mode, missing sessions, unverified and non-owner 
   );
 });
 
+test("provider notifications share the login host allowlist and require authentication on both configured domains", async () => {
+  const { POST } = await import("../app/api/hooks/[provider]/route");
+  process.env.HEALTH_WEBHOOK_OWNER = "student";
+  try {
+    for (const provider of ["hevy", "oura"]) {
+      for (const host of [
+        "example.org",
+        "learn.example.org",
+        "untrusted.example.org",
+      ]) {
+        const response = await POST(
+          new NextRequest("https://" + host + "/api/hooks/" + provider, {
+            method: "POST",
+            headers: { host },
+            body: "{}",
+          }),
+          { params: Promise.resolve({ provider }) },
+        );
+        assert.equal(
+          response.status,
+          host === "untrusted.example.org" ? 404 : 401,
+        );
+        assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      }
+    }
+  } finally {
+    delete process.env.HEALTH_WEBHOOK_OWNER;
+  }
+});
+
 test("logout expires the host-only session and pending authorizations with the required secure attributes", async () => {
   const { POST } = await import("../app/auth/[step]/route");
   const logout = (origin: string) =>

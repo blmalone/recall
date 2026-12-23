@@ -410,11 +410,11 @@ export async function enableDelivery(
 ) {
   if (
     owner !== deliveryOwner() ||
-    origin !== process.env.APP_URL ||
+    ![process.env.APP_URL, process.env.ALTERNATE_APP_URL].includes(origin) ||
     !origin.startsWith("https://")
   )
     throw new Problem(
-      "Configure the delivery owner and production origin first.",
+      "Configure the delivery owner and a trusted HTTPS address first.",
     );
   const source = await deliverySource(owner, provider);
   if (!source) throw new Problem("Connect the source first.");

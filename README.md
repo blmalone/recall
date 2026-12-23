@@ -114,7 +114,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | ALLOWED_EMAIL | Single verified Google account |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth credentials |
 | GOOGLE_SUB | Optional Google subject restriction |
-| HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires the primary HTTPS origin. |
+| HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 

@@ -1,4 +1,5 @@
 import { after, type NextRequest } from "next/server";
+import { trustedOrigin } from "../../../../lib/auth";
 import { deliverySource, notifySource, updateHevy } from "../../../../lib/db";
 import { unseal } from "../../../../lib/vault";
 import type { Grant } from "../../../../lib/oura";
@@ -16,8 +17,7 @@ type Context = { params: Promise<{ provider: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const empty = (status: number) => new Response(null, { status, headers });
 function target(req: NextRequest) {
-  const origin = process.env.APP_URL;
-  return origin && new URL(origin).host === req.headers.get("host")
+  return trustedOrigin(req)?.startsWith("https://")
     ? deliveryOwner()
     : undefined;
 }
