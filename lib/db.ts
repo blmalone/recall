@@ -2,7 +2,7 @@ import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
 import { habitChanges } from "./habitkit";
 import { workouts } from "./hevy";
-import { history, renew, type Grant } from "./oura";
+import { history, heartRates, renew, type Grant } from "./oura";
 import { keyReady, seal, unseal } from "./vault";
 import {
   Problem,
@@ -191,12 +191,8 @@ export function ouraClient(owner: string) {
     };
   });
 }
-export async function syncOura(
-  owner: string,
-  full: boolean,
-  now = new Date(),
-): Promise<OuraView> {
-  const source = await transaction(owner, async (sql) => {
+function ouraAccess(owner: string) {
+  return transaction(owner, async (sql) => {
     const { zone } = await preferences(sql);
     // Oura refresh tokens are single-use. Only exchange an expiring token while locked.
     const [row] =
@@ -209,22 +205,47 @@ export async function syncOura(
     }
     return {
       access: grant.access,
+      scopes: grant.scopes,
       rev: row.revision,
       zone,
     };
   });
+}
+export async function syncOura(
+  owner: string,
+  full: boolean,
+  now = new Date(),
+  start?: string,
+): Promise<OuraView> {
+  const source = await ouraAccess(owner);
   const today = dayAt(now, source.zone);
-  const from = full ? "2013-01-01" : shift(today, -90);
-  const readings = await history(source.access, from, today);
+  const from = full
+    ? "2013-01-01"
+    : [start, shift(today, -90)].filter((d): d is string => !!d).sort()[0];
+  const readings = await history(source.access, from, today, source.scopes);
   if ((await revision(owner, "oura")) !== source.rev)
     throw new Problem("Oura changed while syncing. Please refresh.", 409);
   return {
     ...readings,
+    pulse: source.scopes?.includes("heartrate") ? "loading" : undefined,
     revision: source.rev,
     synced: now.toISOString(),
     from,
     full,
   };
+}
+export async function syncPulse(owner: string, rev: string, start: string) {
+  const source = await ouraAccess(owner);
+  if (source.rev !== rev)
+    throw new Problem("Oura changed. Please refresh.", 409);
+  if (!source.scopes?.includes("heartrate"))
+    throw new Problem("Heart rate access is required.", 403);
+  const today = dayAt(new Date(), source.zone);
+  if (start > today) throw new Problem("Choose a past date.");
+  const ring = await heartRates(source.access, start, today, source.zone);
+  if ((await revision(owner, "oura")) !== rev)
+    throw new Problem("Oura changed. Please refresh.", 409);
+  return { ring };
 }
 export async function saveWorkouts(
   owner: string,

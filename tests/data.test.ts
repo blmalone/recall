@@ -212,3 +212,20 @@ test("folder refresh reads only the newest named daily backup and fails with no 
   );
   assert.equal(calls.length, 1);
 });
+
+test("Oura workout comparisons require evidence of wear on a completed day without a log", () => {
+  const data = sample();
+  data.ring = {
+    "2026-02-01": { steps: 14, nonWear: 0 },
+    "2026-02-02": { ringWorkouts: 2 },
+    "2026-02-03": { steps: 54, nonWear: 80 },
+    "2026-02-04": { steps: 12, nonWear: 780 },
+    "2026-02-05": { steps: 63 },
+    "2026-02-06": { steps: 35, nonWear: 0 },
+  };
+  const m = buildModel(data, "2026-02-06").metrics;
+  assert.deepEqual(m.ringWorkouts.values, { "2026-02-02": 2, "2026-02-03": 0 });
+  assert.equal(format(m.bedtime, -5), "23:55");
+  assert.equal(format(m.bedtime, 5), "00:05");
+  assert.equal(format(m.bedtime, -10, true), "−10m");
+});

@@ -21,6 +21,7 @@ import {
   type Provider,
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
+import { mergeRing } from "../lib/ring";
 import { api, ago, message, names, type Panel, type Controls } from "./client";
 import { Brand, Orbit } from "./shared";
 import { Overview } from "./overview";
@@ -113,6 +114,7 @@ export default function Home() {
   const [backupCheck, setBackupCheck] = useState<BackupCheck>();
   const checkedOnOpen = useRef(false);
   const loadedOura = useRef<string | undefined>(undefined);
+  const lastAttempt = useRef(0);
   const latestRead = useRef(0);
   const [selected, setSelected] = useState<{ id: string; date: string }>();
   const [now, setNow] = useState(() => Date.now());
@@ -291,7 +293,7 @@ export default function Home() {
     }
   };
   const sync = useCallback(
-    async (source?: Provider, full = false, opening = false) => {
+    async (source?: Provider, full = false, from?: string, opening = false) => {
       if (!data || pending.current) return;
       const actions: Provider[] = source
         ? [source]
@@ -336,20 +338,18 @@ export default function Home() {
             reload = true;
           } else if (p === "oura") {
             const current = data.sources.oura;
-            if (!current) continue;
+            if (!current?.connected) continue;
+            lastAttempt.current = Date.now();
             const view = await api<OuraView>({
               op: p,
               full: full || !!current.full,
+              from: from ?? current.from,
             });
             if (view.revision !== current.revision) {
               reload = true;
               continue;
             }
             setOura(view);
-            if (!view.stressAvailable)
-              issues.push(
-                "Oura · Daily readings loaded. Reconnect with Stress enabled to see stress and recovery.",
-              );
           } else if (p === "hevy") {
             await api({ op: p });
             reload = true;
@@ -392,17 +392,55 @@ export default function Home() {
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
     const connection = data.sources.oura;
-    if (connection?.connected && loadedOura.current !== connection.revision) {
+    const stale =
+      now - lastAttempt.current > 15 * 60000 &&
+      document.visibilityState === "visible";
+    if (
+      connection?.connected &&
+      (loadedOura.current !== connection.revision || stale)
+    ) {
       loadedOura.current = connection.revision;
-      void sync("oura", afterAuth.current, true);
+      void sync("oura", afterAuth.current, undefined, true);
       afterAuth.current = false;
       return;
     }
     if (!folder?.onOpen || checkedOnOpen.current || !data.sources.habitkit)
       return;
     checkedOnOpen.current = true;
-    void sync("habitkit", false, true);
-  }, [folder, busy, panel, data, sync]);
+    void sync("habitkit", false, undefined, true);
+  }, [folder, busy, panel, data, sync, now]);
+  // Heart-rate samples can take longer than the rest of the daily data.
+  // Load them in parallel with use of the dashboard and ignore obsolete reads.
+  useEffect(() => {
+    if (oura?.pulse !== "loading") return;
+    const from = Object.keys(oura.ring).sort()[0] ?? oura.from;
+    const controller = new AbortController();
+    void api<Pick<OuraView, "ring">>(
+      { op: "pulse", revision: oura.revision, from },
+      controller.signal,
+    )
+      .then(({ ring }) => {
+        if (!controller.signal.aborted)
+          setOura((current) =>
+            current === oura
+              ? {
+                  ...current,
+                  ring: mergeRing(current.ring, ring),
+                  pulse: "ready",
+                }
+              : current,
+          );
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof Problem && [401, 409].includes(error.status))
+          void read();
+        setOura((current) =>
+          current === oura ? { ...current, pulse: "failed" } : current,
+        );
+      });
+    return () => controller.abort();
+  }, [oura, read]);
   if (unauthorized) return <Login />;
   if (!model || !data)
     return (

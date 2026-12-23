@@ -7,7 +7,7 @@ export type Controls = {
   busy: string;
   open: (p: Panel) => void;
   trend: (id: string, date: string) => void;
-  sync: (p: Provider, full?: boolean) => void;
+  sync: (p: Provider, full?: boolean, from?: string) => void;
 };
 export async function api<T>(
   payload?: unknown,

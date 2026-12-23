@@ -1,11 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
-import {
-  convertKg,
-  type Daily,
-  type Dashboard,
-  type Workout,
-  type Habit,
-} from "./types";
+import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
 export type Metric = {
   id: string;
@@ -16,70 +10,41 @@ export type Metric = {
   values: Record<string, number>;
   bars?: boolean;
   note?: string;
+  section?: string;
 };
-export const mint = "#81e3c1",
-  lilac = "#b6adff",
-  peach = "#ffb78b",
-  sky = "#84caff",
-  pink = "#f39fba";
-const labels: Record<keyof Daily, [string, string, string, string?]> = {
-  readiness: ["Readiness", "pts", mint],
-  sleepScore: ["Sleep score", "pts", lilac],
-  activity: ["Activity", "pts", peach],
-  sleep: [
-    "Sleep duration",
-    "min",
-    lilac,
-    "Time asleep during the longest main sleep, excluding naps.",
-  ],
-  hrv: ["HRV", "ms", mint, "Average heart rate variability during main sleep."],
-  rhr: [
-    "Resting heart rate",
-    "bpm",
-    pink,
-    "Lowest overnight heart rate reported by Oura. The app’s five-minute minimum can differ.",
-  ],
-  steps: ["Steps", "steps", sky],
-  stress: ["Stress", "min", peach, "Time in Oura’s high stress zone."],
-  restored: ["Restored time", "min", mint],
-  deep: ["Deep sleep", "min", lilac],
-  light: ["Light sleep", "min", sky],
-  rem: ["REM sleep", "min", pink],
-  awake: ["Time awake", "min", peach],
-  efficiency: ["Sleep efficiency", "%", lilac],
-  latency: ["Sleep latency", "min", sky],
-  respiration: ["Respiratory rate", "br/min", mint],
-  meanHeart: ["Average sleeping HR", "bpm", pink],
-  temperature: ["Temperature deviation", "°C", peach],
-  activeCalories: ["Active energy", "kcal", peach],
-  totalCalories: ["Total energy", "kcal", mint],
-  activeMinutes: ["Active time", "min", sky, "Medium and high activity time."],
-  sedentary: ["Sedentary time", "min", lilac],
-};
+export { mint, lilac, sky, peach, pink } from "./signals";
+import { signals, signalKeys, peach, mint, sky } from "./signals";
 export type Model = ReturnType<typeof buildModel>;
 export function buildModel(
   data: Dashboard,
   today = dayAt(new Date(), data.settings.zone),
 ) {
   const metrics: Record<string, Metric> = {};
-  const ringKeys = Object.keys(labels) as (keyof Daily)[];
   const activityDates = new Set<string>();
-  for (const key of ringKeys) {
-    const [name, unit, color, note] = labels[key];
-    metrics[key] = {
-      id: key,
-      name,
-      unit,
-      color,
-      note,
+  for (const signal of signals) {
+    metrics[signal.id] = {
+      ...signal,
       group: "Oura",
       values: {},
+      bars: signal.unit === "sessions",
     };
   }
   for (const [day, row] of Object.entries(data.ring)) {
     activityDates.add(day);
-    for (const k of ringKeys)
+    for (const k of signalKeys)
       if (row[k] != null) metrics[k].values[day] = row[k];
+  }
+  // A gap in ring wear is not a no-workout day. Only compare completed,
+  // observed days from the first log in each independent collection.
+  for (const key of ["ringWorkouts", "sessions"] as const) {
+    const logs = metrics[key].values;
+    const first = Object.keys(logs).sort()[0];
+    if (!first) continue;
+    for (const [day, row] of Object.entries(data.ring)) {
+      if (day < first || day >= today || logs[day] != null) continue;
+      if ((row.steps ?? 0) > 0 && row.nonWear != null && row.nonWear < 720)
+        logs[day] = 0;
+    }
   }
   const sessions: Record<string, Workout[]> = {};
   const weight = data.settings.weight;
@@ -252,6 +217,14 @@ export function compare(
   return { yes, no, difference, missing, unknown, total: yes.n + no.n };
 }
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+export function clockLabel(value: number) {
+  const minutes = ((Math.round(value) % 1440) + 1440) % 1440;
+  return (
+    String(Math.floor(minutes / 60)).padStart(2, "0") +
+    ":" +
+    String(minutes % 60).padStart(2, "0")
+  );
+}
 export function format(
   m: Metric,
   value?: number,
@@ -262,7 +235,8 @@ export function format(
   if (Math.abs(value) < 1e-8) value = 0;
   const sign = delta && value > 0 ? "+" : value < 0 ? "−" : "";
   const n = Math.abs(value);
-  if (m.unit === "min") {
+  if (m.unit === "clock" && !delta) return clockLabel(value);
+  if (m.unit === "min" || m.unit === "clock") {
     const minutes = Math.round(n);
     if (minutes === 0) return n > 0 ? sign + "<1m" : "0m";
     if (minutes < 60) return sign + minutes + "m";
@@ -273,7 +247,8 @@ export function format(
       (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") + "m" : "")
     );
   }
-  const precise = m.id === "temperature" || m.id.startsWith("habit:");
+  const precise =
+    m.unit === "°C" || m.unit === "m/s" || m.id.startsWith("habit:");
   const count = precise
     ? n.toLocaleString("en-US", { maximumFractionDigits: 2 })
     : number.format(n);

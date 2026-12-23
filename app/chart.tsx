@@ -1,6 +1,13 @@
 import { useLayoutEffect, useRef, useState, useId } from "react";
 import { prettyDate } from "../lib/calendar";
-import { format, mint, lilac, summary, type Metric } from "../lib/metrics";
+import {
+  clockLabel,
+  format,
+  mint,
+  lilac,
+  summary,
+  type Metric,
+} from "../lib/metrics";
 export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
 }
@@ -9,9 +16,9 @@ function axis(m: Metric, dates: string[], height: number) {
   const unit = m.unit;
   const padding = Math.max(
     (max - min) * 0.12,
-    unit === "min"
+    unit === "min" || unit === "clock"
       ? 3
-      : m.id === "temperature"
+      : unit === "°C" || unit === "m/s"
         ? 0.05
         : m.group === "HabitKit"
           ? 0.1
@@ -19,7 +26,7 @@ function axis(m: Metric, dates: string[], height: number) {
   );
   const bottom = m.bars
     ? 0
-    : unit === "°C"
+    : unit === "°C" || unit === "clock"
       ? min - padding
       : Math.max(0, min - padding);
   const span = (max + padding - bottom) / 4;
@@ -35,7 +42,7 @@ function axis(m: Metric, dates: string[], height: number) {
     max >= 1
   )
     step = Math.ceil(step);
-  if (unit === "min")
+  if (unit === "min" || unit === "clock")
     step = step >= 10 ? Math.ceil(step / 15) * 15 : Math.ceil(step);
   const lower = Math.floor(bottom / step) * step;
   const count = Math.max(2, Math.ceil((max + padding - lower) / step - 1e-8));
@@ -46,13 +53,15 @@ function axis(m: Metric, dates: string[], height: number) {
     return {
       y: y(value),
       label:
-        unit === "min" && Number.isInteger(value)
-          ? Math.floor(value / 60) +
-            ":" +
-            String(Math.round(value % 60)).padStart(2, "0")
-          : value >= 10000
-            ? +(value / 1000).toFixed(1) + "k"
-            : String(value),
+        unit === "clock"
+          ? clockLabel(value)
+          : unit === "min" && Number.isInteger(value)
+            ? Math.floor(value / 60) +
+              ":" +
+              String(Math.round(value % 60)).padStart(2, "0")
+            : value >= 10000
+              ? +(value / 1000).toFixed(1) + "k"
+              : String(value),
     };
   });
   return { y, labels };

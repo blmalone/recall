@@ -1,8 +1,16 @@
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
-import { shift, validDay } from "./calendar";
+import { dayAt, shift, validDay } from "./calendar";
 import { provider } from "./provider";
-import { Problem, type Ring, type Daily } from "./types";
+import { Problem, type Ring } from "./types";
+import {
+  collect,
+  collectionNames,
+  endpointFields,
+  endpoints,
+  scopeFor,
+  type Endpoint,
+} from "./ring";
 
 export type Client = { clientId: string; clientSecret: string };
 export type Grant = Client & {
@@ -153,178 +161,178 @@ export function renew(grant: Grant) {
   );
 }
 
-// Map only the scalar fields we display. Omit raw heart-rate series and device identifiers.
-const endpoints = {
-  daily_sleep: ["score"],
-  daily_readiness: ["score", "temperature_deviation"],
-  daily_activity: [
-    "score",
-    "steps",
-    "active_calories",
-    "total_calories",
-    "medium_activity_time",
-    "high_activity_time",
-    "sedentary_time",
-  ],
-  daily_stress: ["stress_high", "recovery_high"],
-  sleep: [
-    "type",
-    "total_sleep_duration",
-    "average_hrv",
-    "lowest_heart_rate",
-    "average_heart_rate",
-    "average_breath",
-    "efficiency",
-    "deep_sleep_duration",
-    "rem_sleep_duration",
-    "light_sleep_duration",
-    "awake_time",
-    "latency",
-  ],
-};
-type Endpoint = keyof typeof endpoints;
 const page = z.object({
   data: z.array(z.looseObject({ day: z.string().refine(validDay) })),
   next_token: z.string().nullish(),
 });
-type Row = z.infer<typeof page>["data"][number];
-export function collect(ring: Ring, endpoint: Endpoint, r: Row) {
-  const day: Daily = ring[r.day] ?? {};
-  function put(key: keyof Daily, field: string, divisor = 1) {
-    const value = r[field];
-    if (value == null) return;
-    if (typeof value !== "number" || !Number.isFinite(value))
-      throw new Problem("Unexpected Oura measurement. Sync stopped.", 502);
-    day[key] = value / divisor;
-  }
-  switch (endpoint) {
-    case "daily_sleep":
-      put("sleepScore", "score");
-      break;
-    case "daily_readiness":
-      put("readiness", "score");
-      put("temperature", "temperature_deviation");
-      break;
-    case "daily_activity":
-      put("activity", "score");
-      put("steps", "steps");
-      put("activeCalories", "active_calories");
-      put("totalCalories", "total_calories");
-      put("sedentary", "sedentary_time", 60);
-      if (
-        typeof r.medium_activity_time === "number" &&
-        typeof r.high_activity_time === "number"
-      )
-        day.activeMinutes =
-          (r.medium_activity_time + r.high_activity_time) / 60;
-      break;
-    case "daily_stress":
-      put("stress", "stress_high", 60);
-      put("restored", "recovery_high", 60);
-      break;
-    case "sleep": {
-      // One main sleep per Oura day. Never let a nap replace the overnight measurements.
-      if (
-        r.type !== "long_sleep" ||
-        typeof r.total_sleep_duration !== "number" ||
-        r.total_sleep_duration <= 0 ||
-        r.total_sleep_duration / 60 <= (day.sleep ?? 0)
-      )
-        return;
-      for (const k of [
-        "sleep",
-        "hrv",
-        "rhr",
-        "meanHeart",
-        "respiration",
-        "efficiency",
-        "deep",
-        "rem",
-        "light",
-        "awake",
-        "latency",
-      ] as const)
-        delete day[k];
-      put("sleep", "total_sleep_duration", 60);
-      put("hrv", "average_hrv");
-      put("rhr", "lowest_heart_rate");
-      put("meanHeart", "average_heart_rate");
-      put("respiration", "average_breath");
-      put("efficiency", "efficiency");
-      put("deep", "deep_sleep_duration", 60);
-      put("rem", "rem_sleep_duration", 60);
-      put("light", "light_sleep_duration", 60);
-      put("awake", "awake_time", 60);
-      put("latency", "latency", 60);
-    }
-  }
-  if (Object.keys(day).length) ring[r.day] = day;
-}
+const pulsePage = z.object({
+  data: z.array(
+    z.object({ timestamp: z.string(), bpm: z.number(), source: z.string() }),
+  ),
+  next_token: z.string().nullish(),
+});
 
-export async function history(token: string, start: string, today: string) {
+async function* pages<T extends { next_token?: string | null }>(
+  url: URL,
+  token: string,
+  schema: z.ZodType<T>,
+  stop: AbortSignal,
+) {
+  const seen = new Set<string>();
+  while (true) {
+    const raw = await provider(
+      "Oura",
+      url,
+      { headers: { Authorization: "Bearer " + token } },
+      stop,
+    );
+    const result = schema.safeParse(raw);
+    if (!result.success)
+      throw new Problem(
+        "Unexpected response from Oura. Please try again.",
+        502,
+      );
+    yield result.data;
+    const next = result.data.next_token;
+    if (!next) return;
+    if (seen.has(next))
+      throw new Problem("Oura repeated a page. Try syncing again.", 502);
+    seen.add(next);
+    url.searchParams.set("next_token", next);
+  }
+}
+const apiRoot = "https://api.ouraring.com/v2/usercollection/";
+export async function history(
+  token: string,
+  start: string,
+  today: string,
+  scopes = standard.split(" "),
+) {
   const values: Ring = {};
-  let stressAvailable = true;
+  const unavailable: string[] = [];
+  const loaded: string[] = [];
   const controller = new AbortController();
   const stop = AbortSignal.any([
     controller.signal,
-    AbortSignal.timeout(100000),
+    AbortSignal.timeout(105000),
   ]);
   async function read(endpoint: Endpoint) {
-    const url = new URL(
-      "https://api.ouraring.com/v2/usercollection/" + endpoint,
-    );
+    const url = new URL(apiRoot + endpoint);
     url.searchParams.set("start_date", start);
     url.searchParams.set("end_date", shift(today, 1));
-    url.searchParams.set("fields", ["day", ...endpoints[endpoint]].join(","));
-    const seen = new Set<string>();
-    while (true) {
-      const raw = await provider(
-        "Oura",
-        url,
-        { headers: { Authorization: "Bearer " + token } },
-        stop,
-      );
-      const result = page.safeParse(raw);
-      if (!result.success)
-        throw new Problem(
-          "Unexpected response from Oura. No readings were changed.",
-          502,
-        );
-      for (const row of result.data.data)
-        if (row.day >= start && row.day <= today)
-          collect(values, endpoint, row);
-      const next = result.data.next_token;
-      if (!next) return;
-      if (seen.has(next))
-        throw new Problem("Oura repeated a page. Try syncing again.", 502);
-      seen.add(next);
-      url.searchParams.set("next_token", next);
+    url.searchParams.set("fields", endpointFields(endpoint).join(","));
+    // Commit a collection only when the final page has arrived.
+    const result: Ring = {};
+    const ids = new Set<string>();
+    for await (const group of pages(url, token, page, stop)) {
+      for (const row of group.data) {
+        if (row.day < start || row.day > today) continue;
+        if (typeof row.id === "string") {
+          if (ids.has(row.id)) continue;
+          ids.add(row.id);
+        }
+        collect(result, endpoint, row);
+      }
     }
+    for (const [day, row] of Object.entries(result))
+      values[day] = { ...values[day], ...row };
+    loaded.push(collectionNames[endpoint]);
   }
   try {
-    await Promise.all(
-      (Object.keys(endpoints) as Endpoint[]).map(async (endpoint) => {
+    const pending = endpoints.filter((e) => scopes.includes(scopeFor[e]));
+    // Bound concurrent calls while allowing slow collections to load independently.
+    async function worker() {
+      while (pending.length) {
+        const endpoint = pending.shift();
+        if (!endpoint) return;
         try {
           await read(endpoint);
         } catch (e) {
-          // A user can grant access to Daily while declining Stress.
-          if (
-            endpoint !== "daily_stress" ||
-            !(e instanceof Problem) ||
-            e.status !== 403
-          )
+          if (scopeFor[endpoint] === "daily" || !(e instanceof Problem))
             throw e;
-          stressAvailable = false;
-          for (const [day, row] of Object.entries(values)) {
-            delete row.stress;
-            delete row.restored;
-            if (!Object.keys(row).length) delete values[day];
-          }
+          unavailable.push(collectionNames[endpoint]);
         }
-      }),
-    );
+      }
+    }
+    await Promise.all(Array.from({ length: 5 }, worker));
   } finally {
     controller.abort();
   }
-  return { ring: values, stressAvailable };
+  return {
+    ring: values,
+    stressAvailable: loaded.includes("Stress"),
+    loaded: loaded.sort(),
+    unavailable: unavailable.sort(),
+  };
+}
+
+type Samples = {
+  count: number;
+  total: number;
+  min: number;
+  max: number;
+  awake: number;
+  awakeCount: number;
+  training: number;
+  trainingCount: number;
+};
+// Process the sample stream page by page on the server. Only daily summaries
+// reach the browser. A partial stream never becomes a complete-looking day.
+export async function heartRates(
+  token: string,
+  start: string,
+  end: string,
+  zone: string,
+) {
+  const stop = AbortSignal.timeout(110000);
+  const url = new URL(apiRoot + "heartrate");
+  // Oura heart samples use UTC instants. An extra day on either side covers
+  // every UTC offset, including daylight-saving changes.
+  url.searchParams.set("start_datetime", shift(start, -1) + "T00:00:00Z");
+  url.searchParams.set("end_datetime", shift(end, 2) + "T00:00:00Z");
+  url.searchParams.set("fields", "timestamp,bpm,source");
+  const days: Record<string, Samples> = {};
+  for await (const page of pages(url, token, pulsePage, stop)) {
+    for (const { bpm, source, timestamp } of page.data) {
+      if (bpm <= 0 || !Number.isFinite(Date.parse(timestamp))) continue;
+      const day = dayAt(timestamp, zone);
+      if (day < start || day > end) continue;
+      days[day] ??= {
+        count: 0,
+        total: 0,
+        min: bpm,
+        max: bpm,
+        awake: 0,
+        awakeCount: 0,
+        training: 0,
+        trainingCount: 0,
+      };
+      const s = days[day];
+      s.count++;
+      s.total += bpm;
+      s.min = Math.min(s.min, bpm);
+      s.max = Math.max(s.max, bpm);
+      if (source === "awake") {
+        s.awake += bpm;
+        s.awakeCount++;
+      }
+      if (source === "workout") {
+        s.training += bpm;
+        s.trainingCount++;
+      }
+    }
+  }
+  const ring: Ring = {};
+  for (const [date, s] of Object.entries(days)) {
+    ring[date] = {
+      dailyHeart: s.total / s.count,
+      lowestHeart: s.min,
+      peakHeart: s.max,
+      ...(s.awakeCount ? { awakeHeart: s.awake / s.awakeCount } : {}),
+      ...(s.trainingCount
+        ? { workoutHeart: s.training / s.trainingCount }
+        : {}),
+    };
+  }
+  return ring;
 }

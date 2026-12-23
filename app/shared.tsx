@@ -23,15 +23,21 @@ export function EarlierReadings({
   from,
 }: Pick<Controls, "model" | "busy" | "sync"> & { from: string }) {
   const source = model.data.sources.oura;
-  const needed = !!(source?.from && !source.full && from < source.from);
-  const started = useRef(false);
+  const needed = !!(
+    source?.connected &&
+    source.from &&
+    !source.full &&
+    from < source.from
+  );
+  const started = useRef("");
+  const full = from <= "2013-01-01";
   useEffect(() => {
-    if (!needed) started.current = false;
-    else if (!started.current && !busy) {
-      started.current = true;
-      sync("oura", true);
+    if (!needed) started.current = "";
+    else if (started.current !== from && !busy) {
+      started.current = from;
+      sync("oura", full, full ? undefined : from);
     }
-  }, [needed, busy, sync]);
+  }, [needed, busy, sync, from, full]);
   if (!needed) return null;
   return (
     <div className="missingDay" role="status">
@@ -43,7 +49,7 @@ export function EarlierReadings({
           <button
             type="button"
             className="link"
-            onClick={() => sync("oura", true)}
+            onClick={() => sync("oura", full, full ? undefined : from)}
           >
             Retry
           </button>
@@ -197,8 +203,9 @@ export function Picker({
   );
 }
 export function MetricOptions({ list }: { list: Metric[] }) {
-  return (["Oura", "Hevy", "HabitKit"] as const).map((group) => {
-    const items = list.filter((m) => m.group === group);
+  const sections = Array.from(new Set(list.map((m) => m.section ?? m.group)));
+  return sections.map((group) => {
+    const items = list.filter((m) => (m.section ?? m.group) === group);
     return items.length ? (
       <optgroup key={group} label={group}>
         {items.map((m) => (

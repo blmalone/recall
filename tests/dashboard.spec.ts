@@ -471,7 +471,7 @@ test("Oura rotates its token once and never stores readings, even across a retry
     expect(req.headers.get("authorization")).toBe("Bearer current");
     const start = path.searchParams.get("start_date");
     starts.add(start);
-    if (fail && path.pathname.endsWith("/daily_stress"))
+    if (fail && path.pathname.endsWith("/daily_sleep"))
       return new Response("simulated outage", { status: 503 });
     const data = path.pathname.endsWith("/daily_sleep")
       ? start === "2013-01-01"

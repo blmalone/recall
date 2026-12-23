@@ -1432,6 +1432,58 @@ input[type="checkbox"] {
   color: #ffb78b;
   margin-top: 8px;
 }
+.sourceCoverage,
+.sourceNote {
+  margin: 8px 0 0 60px;
+  font-size: 12px;
+  display: block;
+  color: var(--sub);
+}
+.sourceCoverage summary {
+  padding-block: 6px;
+  line-height: 1.6;
+}
+.sourceCoverage summary:hover,
+.sourceCoverage button:hover {
+  color: var(--green);
+}
+.sourceCoverage p {
+  margin: 8px 0 12px;
+}
+.sourceCoverage > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+.sourceCoverage button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text);
+  text-align: left;
+  min-height: 43px;
+  border-top: 1px solid var(--edge);
+  gap: 12px;
+}
+.sourceCoverage button span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.sourceCoverage button svg {
+  width: 14px;
+}
+@media (max-width: 700px) {
+  .sourceCoverage,
+  .sourceNote {
+    margin-left: 0;
+  }
+  .sourceCoverage > div {
+    grid-template-columns: 1fr;
+  }
+}
 .toast .link {
   flex-shrink: 0;
 }

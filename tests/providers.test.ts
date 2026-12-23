@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { authorize, finish, history, renew } from "../lib/oura";
+import { authorize, finish, history, renew, heartRates } from "../lib/oura";
 import { workouts } from "../lib/hevy";
 import type { Problem } from "../lib/types";
 
@@ -93,6 +93,7 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
       },
     ],
     daily_stress: [{ day, stress_high: 3900, recovery_high: null }],
+    daily_resilience: [],
     daily_sleep: [{ day, score: 85 }],
     daily_readiness: [{ day, score: 91, temperature_deviation: -0.2 }],
     sleep: [
@@ -143,7 +144,7 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
     },
   );
   const result = await history("fixture", "2026-06-01", day);
-  assert.equal(mock.mock.callCount(), 6);
+  assert.equal(mock.mock.callCount(), 7);
   assert.equal(result.stressAvailable, true);
   assert.deepEqual(result.ring, {
     [day]: {
@@ -151,6 +152,8 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
       steps: 0,
       activeCalories: 312,
       activeMinutes: 62,
+      mediumMinutes: 60,
+      highMinutes: 2,
       stress: 65,
       sleepScore: 85,
       readiness: 91,
@@ -174,6 +177,14 @@ test("declining Stress leaves daily data usable, but denial of Daily stops the r
   assert.deepEqual(await history("fixture", "2026-04-01", "2026-04-02"), {
     ring: { "2026-04-02": { readiness: 89 } },
     stressAvailable: false,
+    unavailable: ["Stress"],
+    loaded: [
+      "Activity",
+      "Readiness",
+      "Resilience",
+      "Sleep periods",
+      "Sleep scores",
+    ],
   });
   request.mock.mockImplementation(
     async () => new Response(null, { status: 403 }),
@@ -250,4 +261,173 @@ test("Hevy rejects inconsistent history and sanitises provider errors", async (t
     workouts("test"),
     (e: Problem) => e.status === 429 && !e.message.includes("secret material"),
   );
+});
+
+test("expanded Oura summaries keep only approved scalar fields and deduplicate extra pages", async (t) => {
+  const day = "2026-03-25";
+  const fake: Record<string, object[]> = {
+    daily_spo2: [
+      {
+        day,
+        spo2_percentage: { average: 97.25 },
+        breathing_disturbance_index: 2,
+      },
+    ],
+    daily_resilience: [
+      {
+        day,
+        contributors: { daytime_recovery: 40, sleep_recovery: 70, stress: 62 },
+      },
+    ],
+    daily_cardiovascular_age: [
+      { day, vascular_age: 38, pulse_wave_velocity: 6.25 },
+    ],
+    vO2_max: [{ day, vo2_max: 50 }],
+    daily_sleep: [{ day, contributors: { restfulness: 90, deep_sleep: null } }],
+    daily_readiness: [
+      { day, contributors: { recovery_index: 75, hrv_balance: 65 } },
+    ],
+    workout: [
+      {
+        day,
+        id: "a",
+        start_datetime: "2026-03-25T12:00:00Z",
+        end_datetime: "2026-03-25T12:30:00Z",
+        calories: 100,
+        distance: 2500,
+        label: "never read",
+      },
+      {
+        day,
+        id: "b",
+        start_datetime: "2026-03-25T14:00:00Z",
+        end_datetime: "2026-03-25T14:25:00Z",
+        calories: 25,
+      },
+    ],
+    session: [
+      {
+        day,
+        start_datetime: "2026-03-25T10:00:00Z",
+        end_datetime: "2026-03-25T10:10:00Z",
+      },
+    ],
+    sleep: [
+      {
+        day,
+        type: "long_sleep",
+        bedtime_start: "2026-03-24T23:45:00-04:00",
+        bedtime_end: "2026-03-25T07:20:00-04:00",
+        total_sleep_duration: 22500,
+      },
+    ],
+  };
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    const k = url.pathname.split("/").at(-1) ?? "";
+    const fields = url.searchParams.get("fields") ?? "";
+    assert.doesNotMatch(
+      fields,
+      /label|mood|ring_id|^heart_rate$|location|note/,
+    );
+    const second = url.searchParams.has("next_token");
+    return Response.json({
+      data: second ? [fake.workout[1]] : (fake[k] ?? []),
+      next_token: k === "workout" && !second ? "second" : null,
+    });
+  });
+  const view = await history("fake", day, day, [
+    "daily",
+    "stress",
+    "spo2",
+    "session",
+    "workout",
+    "heart_health",
+  ]);
+  assert.equal(view.loaded.length, 11);
+  assert.deepEqual(view.unavailable, []);
+  assert.deepEqual(view.ring[day], {
+    oxygen: 97.25,
+    breathingDisturbance: 2,
+    dayRecovery: 40,
+    sleepRecovery: 70,
+    stressBalance: 62,
+    vascularAge: 38,
+    pulseWave: 6.25,
+    vo2: 50,
+    restfulness: 90,
+    recoveryIndex: 75,
+    hrvBalance: 65,
+    ringWorkouts: 2,
+    workoutMinutes: 55,
+    workoutCalories: 125,
+    workoutDistance: 2.5,
+    sessions: 1,
+    sessionMinutes: 10,
+    sleep: 375,
+    bedtime: -15,
+    wakeTime: 440,
+  });
+});
+test("sampled heart rate follows cursors, attributes UTC instants to local days and skips invalid samples", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async (url: URL) => {
+    assert.equal(url.pathname, "/v2/usercollection/heartrate");
+    if (url.searchParams.has("next_token"))
+      return Response.json({
+        data: [
+          { timestamp: "2026-03-09T03:15:00Z", source: "workout", bpm: 132 },
+          { timestamp: "2026-03-09T04:15:00Z", source: "awake", bpm: 46 },
+        ],
+      });
+    return Response.json({
+      data: [
+        { timestamp: "2026-03-08T04:30:00Z", source: "awake", bpm: 52 },
+        { timestamp: "2026-03-08T05:30:00Z", source: "awake", bpm: 60 },
+        { timestamp: "2026-03-08T13:30:00Z", source: "awake", bpm: 72 },
+        { timestamp: "2026-03-08T14:30:00Z", source: "sleep", bpm: 0 },
+      ],
+      next_token: "two",
+    });
+  });
+  const pulse = await heartRates(
+    "fake",
+    "2026-03-08",
+    "2026-03-08",
+    "America/New_York",
+  );
+  assert.equal(mock.mock.callCount(), 2);
+  assert.deepEqual(pulse, {
+    "2026-03-08": {
+      dailyHeart: 88,
+      awakeHeart: 66,
+      workoutHeart: 132,
+      lowestHeart: 60,
+      peakHeart: 132,
+    },
+  });
+});
+test("an optional endpoint outage discards its partial page, with no extra permissions assumed", async (t) => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    const name = url.pathname.split("/").at(-1) ?? "";
+    calls.push(name);
+    if (url.searchParams.has("next_token"))
+      return new Response(null, { status: 503 });
+    const day = "2026-07-14";
+    if (name === "workout")
+      return Response.json({
+        data: [{ day, id: "one" }],
+        next_token: "another",
+      });
+    return Response.json({
+      data: name === "daily_sleep" ? [{ day, score: 86 }] : [],
+    });
+  });
+  const view = await history("fake", "2026-07-01", "2026-07-31", [
+    "daily",
+    "workout",
+  ]);
+  assert.deepEqual(view.unavailable, ["Workouts"]);
+  assert.deepEqual(view.ring, { "2026-07-14": { sleepScore: 86 } });
+  assert.equal(calls.includes("daily_spo2"), false);
+  assert.equal(calls.includes("daily_stress"), false);
 });

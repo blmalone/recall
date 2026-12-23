@@ -187,14 +187,18 @@ export function Trends({
         </div>
         <div className="axisTitle">
           <span style={{ color: main.color }}>
-            {main.unit === "min" ? "hh:mm" : main.unit || "Quantity"}
+            {main.unit === "min" || main.unit === "clock"
+              ? "hh:mm"
+              : main.unit || "Quantity"}
           </span>
           <span>
             {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}
           </span>
           {overlay ? (
             <span style={{ color: other }}>
-              {overlay.unit === "min" ? "hh:mm" : overlay.unit || "Quantity"}
+              {overlay.unit === "min" || overlay.unit === "clock"
+                ? "hh:mm"
+                : overlay.unit || "Quantity"}
             </span>
           ) : (
             <span />
@@ -267,6 +271,14 @@ const morning = [
   "meanHeart",
   "temperature",
   "respiration",
+  "oxygen",
+  "breathingDisturbance",
+  "timeInBed",
+  "awake",
+  "light",
+  "restless",
+  "sleepRecovery",
+  "recoveryIndex",
 ];
 const daytime = [
   "stress",
@@ -276,6 +288,10 @@ const daytime = [
   "activeMinutes",
   "sedentary",
   "activeCalories",
+  "awakeHeart",
+  "dayRecovery",
+  "highMinutes",
+  "mediumMinutes",
 ];
 export function Insights({ model, busy, sync }: Controls) {
   const { first, today, metrics } = model;
@@ -287,7 +303,9 @@ export function Insights({ model, busy, sync }: Controls) {
   const [useGoal, setUseGoal] = useState(true);
   const [target, setTarget] = useState("sleep");
   const exposures = model.available.filter(
-    (m) => m.id.startsWith("habit:") || m.id === "workouts",
+    (m) =>
+      m.id.startsWith("habit:") ||
+      ["workouts", "ringWorkouts", "sessions"].includes(m.id),
   );
   const outcomes = [...morning, ...daytime]
     .map((id) => metrics[id])
@@ -313,7 +331,8 @@ export function Insights({ model, busy, sync }: Controls) {
         />
       </>
     );
-  const workout = exposure.id === "workouts";
+  const workout = exposure.id === "workouts" || exposure.id === "ringWorkouts";
+  const meditation = exposure.id === "sessions";
   const selectedHabit = model.data.habits.find(
     (h) => "habit:" + h.id === exposure.id,
   );
@@ -336,11 +355,13 @@ export function Insights({ model, busy, sync }: Controls) {
     low = Math.min(yes.n, no.n) < 5;
   const negative = (yes.avg ?? 0) < 0 || (no.avg ?? 0) < 0;
   const signed = outcome.unit === "°C" && negative;
-  const comparison = workout
-    ? "days with a logged workout and days without one"
-    : goal
-      ? "days you met your target and days you fell short"
-      : "days with a positive entry and days without one";
+  const comparison = meditation
+    ? "days with a recorded session and days without one"
+    : workout
+      ? "days with a logged workout and days without one"
+      : goal
+        ? "days you met your target and days you fell short"
+        : "days with a positive entry and days without one";
   const timing = lag ? "Next morning" : "Same day";
   const rows = (lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
@@ -428,17 +449,21 @@ export function Insights({ model, busy, sync }: Controls) {
                 <div key={i}>
                   <div className="row">
                     <span>
-                      {workout
+                      {meditation
                         ? i
-                          ? "No workout logged"
-                          : "Workout logged"
-                        : goal
+                          ? "No session logged"
+                          : "Session logged"
+                        : workout
                           ? i
-                            ? "Below target"
-                            : "Target met"
-                          : i
-                            ? "No positive entry"
-                            : "Positive entry"}{" "}
+                            ? "No workout logged"
+                            : "Workout logged"
+                          : goal
+                            ? i
+                              ? "Below target"
+                              : "Target met"
+                            : i
+                              ? "No positive entry"
+                              : "Positive entry"}{" "}
                       <small>
                         · {n} {n === 1 ? "day" : "days"}
                       </small>
@@ -488,11 +513,13 @@ export function Insights({ model, busy, sync }: Controls) {
               Today’s activities and missing readings are excluded.
             </p>
             <p>
-              {workout
-                ? "From your first Hevy workout through the last fully synced day, days without a logged workout are the comparison group. Other exercise may be unrecorded."
-                : goal
-                  ? "We use the daily target in effect on each date. A day below target may have a smaller amount or only other habits logged. Dates without any log and skipped dates are excluded."
-                  : "Any quantity above zero counts as a positive entry, regardless of goals. Zero and days when only other habits were recorded count as no positive entry within the habit’s known dates. Skips and dates without any habit records are excluded."}{" "}
+              {exposure.id === "ringWorkouts" || meditation
+                ? "Oura logs are counted separately from Hevy. After the first recorded event, a completed day without a log counts only when Oura detected steps and reported less than 12 hours off your finger."
+                : workout
+                  ? "From your first Hevy workout through the last fully synced day, days without a logged workout are the comparison group. Other exercise may be unrecorded."
+                  : goal
+                    ? "We use the daily target in effect on each date. A day below target may have a smaller amount or only other habits logged. Dates without any log and skipped dates are excluded."
+                    : "Any quantity above zero counts as a positive entry, regardless of goals. Zero and days when only other habits were recorded count as no positive entry within the habit’s known dates. Skips and dates without any habit records are excluded."}{" "}
               A missing log does not prove inactivity.
             </p>
             <p>

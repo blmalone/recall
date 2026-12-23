@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { identity, local, cookieOptions } from "../../../lib/auth";
 import * as db from "../../../lib/db";
-import { validZone } from "../../../lib/calendar";
+import { validDay, validZone } from "../../../lib/calendar";
 import { habitSchema } from "../../../lib/habitkit";
 import { authorize } from "../../../lib/oura";
 import { Problem } from "../../../lib/types";
@@ -28,6 +28,10 @@ const secret = z
   .min(1)
   .max(512)
   .regex(/^[!-~]+$/);
+const day = z
+  .string()
+  .length(10)
+  .refine((d) => validDay(d) && d >= "2013-01-01");
 const action = z.discriminatedUnion("op", [
   z
     .object({
@@ -37,7 +41,12 @@ const action = z.discriminatedUnion("op", [
       extended: z.boolean().optional(),
     })
     .refine((a) => !!a.clientId === !!a.clientSecret),
-  z.object({ op: z.literal("oura"), full: z.boolean().optional() }),
+  z.object({
+    op: z.literal("oura"),
+    full: z.boolean().optional(),
+    from: day.optional(),
+  }),
+  z.object({ op: z.literal("pulse"), revision: z.uuid(), from: day }),
   z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
   z.object({
     op: z.literal("habitkit"),
@@ -129,7 +138,9 @@ export async function POST(req: NextRequest) {
       case "workout":
         return json({ exercises: await db.details(owner, a.id) });
       case "oura":
-        return json(await db.syncOura(owner, !!a.full));
+        return json(await db.syncOura(owner, !!a.full, new Date(), a.from));
+      case "pulse":
+        return json(await db.syncPulse(owner, a.revision, a.from));
       case "hevy":
         return json({ workouts: await db.syncHevy(owner, a.apiKey) });
       case "habitkit":

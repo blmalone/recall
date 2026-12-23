@@ -1,3 +1,4 @@
+import type { Signal } from "./signals";
 export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
 export type Settings = {
@@ -6,35 +7,13 @@ export type Settings = {
   heightCm?: number;
   weightKg?: number;
 };
-export type Daily = Partial<
-  Record<
-    | "readiness"
-    | "sleepScore"
-    | "activity"
-    | "sleep"
-    | "hrv"
-    | "rhr"
-    | "meanHeart"
-    | "steps"
-    | "stress"
-    | "restored"
-    | "deep"
-    | "rem"
-    | "light"
-    | "awake"
-    | "efficiency"
-    | "latency"
-    | "respiration"
-    | "temperature"
-    | "activeCalories"
-    | "totalCalories"
-    | "activeMinutes"
-    | "sedentary",
-    number
-  >
->;
+export type Daily = Partial<Record<Signal, number>>;
 export type Ring = Record<string, Daily>;
-// Oura readings belong to the open page only, never to a stored snapshot.
+export type Coverage = {
+  loaded?: string[];
+  unavailable?: string[];
+  pulse?: "loading" | "ready" | "failed";
+};
 export type OuraView = {
   revision: string;
   ring: Ring;
@@ -42,7 +21,7 @@ export type OuraView = {
   from: string;
   full: boolean;
   stressAvailable: boolean;
-};
+} & Coverage;
 export type SetLog = {
   type: string;
   kg?: number;
@@ -81,7 +60,7 @@ export type SourceStatus = {
   from?: string;
   full?: boolean;
   stressAvailable?: boolean;
-};
+} & Coverage;
 export type Dashboard = {
   email: string;
   settings: Settings;

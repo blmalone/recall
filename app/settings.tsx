@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { dayAt, prettyDate } from "../lib/calendar";
+import type { Signal } from "../lib/signals";
 import type { Habit, Provider, Weight } from "../lib/types";
 import { fields, measurements, profileText } from "../lib/profile";
 import { habitChanges } from "../lib/habitkit";
@@ -37,7 +38,7 @@ import {
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 
 const desc = {
-  oura: "Sleep, readiness, activity, stress and overnight vitals",
+  oura: "Sleep, recovery, heart health, activity and stress",
   hevy: "Training history, exercises, sets, reps and weight",
   habitkit: "Daily habits and quantities from your iPhone backup",
 };
@@ -96,9 +97,54 @@ type Props = Controls & {
   backupCheck?: BackupCheck;
   unlink: () => void;
 };
+function RingCoverage({ model, trend }: Pick<Controls, "model" | "trend">) {
+  const [expanded, setExpanded] = useState(false);
+  const { ring } = model.data;
+  const dates = Object.keys(ring).sort();
+  const signals = model.available.filter((m) => m.group === "Oura");
+  if (!signals.length) return null;
+  return (
+    <details
+      className="sourceCoverage"
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+    >
+      <summary>
+        {signals.length} metrics · {prettyDate(dates[0], "long")} –{" "}
+        {prettyDate(dates[dates.length - 1], "long")}
+      </summary>
+      {expanded && (
+        <>
+          <p>
+            Days with a reading in this range. Choose a metric to see its trend.
+          </p>
+          <div>
+            {signals.map((m) => {
+              const observed = dates.filter(
+                (date) => ring[date][m.id as Signal] != null,
+              );
+              return (
+                <button
+                  type="button"
+                  key={m.id}
+                  onClick={() => trend(m.id, observed.at(-1) ?? model.today)}
+                >
+                  <span>{m.name}</span>
+                  <span>
+                    {observed.length.toLocaleString()} <ChevronRight />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </details>
+  );
+}
 export function Settings({
   model,
   open,
+  trend,
   busy,
   sync,
   folder,
@@ -219,12 +265,31 @@ export function Settings({
               </div>
               {p === "oura" && status && (
                 <>
-                  {status.stressAvailable === false && (
+                  {status.unavailable?.length ? (
                     <small className="sourceWarning">
-                      Reconnect with Stress enabled to include stress and
-                      recovery.
+                      Unavailable from Oura · {status.unavailable.join(", ")}.
+                      Try Refresh or check permissions.
+                    </small>
+                  ) : (
+                    status.stressAvailable === false && (
+                      <small className="sourceWarning">
+                        Reconnect with Stress enabled to include stress and
+                        recovery.
+                      </small>
+                    )
+                  )}
+                  {status.pulse === "failed" && (
+                    <small className="sourceWarning">
+                      Heart rate samples couldn’t load. Refresh to try again.
+                      Other readings are available.
                     </small>
                   )}
+                  {status.pulse === "loading" && (
+                    <small className="sourceNote" role="status">
+                      Loading heart rate samples…
+                    </small>
+                  )}
+                  <RingCoverage model={model} trend={trend} />
                   {!status.full && (
                     <button
                       className="link secondary"
