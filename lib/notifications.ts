@@ -2,10 +2,15 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Problem } from "./types";
 import type { Grant } from "./oura";
+import { members } from "./household";
 import { endpoints, scopeFor } from "./ring";
 
 export function deliveryOwner() {
   return process.env.HEALTH_WEBHOOK_OWNER || process.env.GOOGLE_SUB;
+}
+export function deliveryOwners() {
+  const primary = deliveryOwner();
+  return primary ? [primary, ...members().map((member) => member.owner)] : [];
 }
 function equal(a: string, b: string) {
   const left = Buffer.from(a),
@@ -75,6 +80,7 @@ export function validOuraDelivery(
 const supported = endpoints.map((e) => e.toLowerCase());
 const operations = ["create", "update", "delete"] as const;
 export const ouraDelivery = z.object({
+  user_id: z.string().min(1).max(200).optional(),
   data_type: z.enum(supported),
   event_type: z.enum(operations),
 });

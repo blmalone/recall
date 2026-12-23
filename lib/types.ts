@@ -1,3 +1,4 @@
+import type { Journal } from "./journal";
 import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
 export type Provider = "oura" | "habitkit" | "hevy";
@@ -5,6 +6,7 @@ export type Weight = "kg" | "lb";
 export type Settings = {
   zone: string;
   weight: Weight;
+  moodFirst?: boolean;
   heightCm?: number;
   weightKg?: number;
 };
@@ -82,7 +84,12 @@ export type SourceStatus = {
   full?: boolean;
   stressAvailable?: boolean;
 } & Coverage;
+export type Invitation = { email: string; joined: boolean; expires?: string };
 export type Dashboard = {
+  viewTag?: string;
+  member?: boolean;
+  invitations?: Invitation[];
+  sharedOura?: boolean;
   email: string;
   settings: Settings;
   secureSetup: boolean;
@@ -92,6 +99,7 @@ export type Dashboard = {
   ring: Ring;
   workouts: Workout[];
   habits: Habit[];
+  journal?: Journal;
   focus?: Record<string, FocusCheck>;
   workRatings?: Record<string, WorkRating>;
 };

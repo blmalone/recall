@@ -1,5 +1,6 @@
 import { dayAt, days, shift } from "./calendar";
 import { median, memoryRounds, readingFor, slowRate } from "./focus";
+import { screenScore } from "./journal";
 import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
@@ -8,7 +9,7 @@ export type Metric = {
   name: string;
   unit: string;
   color: string;
-  group: "Oura" | "Hevy" | "HabitKit" | "Training" | "Focus";
+  group: "Oura" | "Hevy" | "HabitKit" | "Training" | "Focus" | "Mood";
   values: Record<string, number>;
   bars?: boolean;
   note?: string;
@@ -132,7 +133,11 @@ export function buildModel(
     sessions[day] ??= [];
     sessions[day].push(item);
   }
-  const sync = data.sources.hevy?.synced;
+  // A file imported today may have been exported months ago.
+  const sync =
+    data.sources.hevy?.connected === false
+      ? data.workouts[0]?.start
+      : data.sources.hevy?.synced;
   const start = Object.keys(sessions).sort()[0];
   const last = sync ? shift(dayAt(sync, data.settings.zone), -1) : null;
   if (start && last) {
@@ -204,6 +209,39 @@ export function buildModel(
   for (const [date, rating] of Object.entries(data.workRatings ?? {})) {
     activityDates.add(date);
     metrics.workFocus.values[date] = rating.score;
+  }
+  metrics.mood = {
+    id: "mood",
+    group: "Mood",
+    name: "Daily mood",
+    unit: "/5",
+    color: mint,
+    values: {},
+    note: "Your rating from 1 (very low) to 5 (very good). Only recorded days are included.",
+  };
+  metrics.impact = {
+    id: "impact",
+    group: "Mood",
+    name: "Daily impact",
+    unit: "/4",
+    color: peach,
+    values: {},
+    note: "How much symptoms got in the way, from 0 (none) to 4 (unable to do usual tasks).",
+  };
+  metrics.phq2 = {
+    id: "phq2",
+    group: "Mood",
+    name: "PHQ-2",
+    unit: "/6",
+    color: lilac,
+    values: {},
+    note: "Each check covers the previous two weeks. Higher scores mean more frequent symptoms. Compare by check date, without inferring the cause.",
+  };
+  for (const [day, { entry }] of Object.entries(data.journal ?? {})) {
+    activityDates.add(day);
+    if (entry.mood != null) metrics.mood.values[day] = entry.mood;
+    if (entry.impact != null) metrics.impact.values[day] = entry.impact;
+    if (entry.phq) metrics.phq2.values[day] = screenScore(entry.phq);
   }
   const logged = new Set(data.habits.flatMap((h) => Object.keys(h.values)));
   const totals: Metric = {
@@ -553,10 +591,10 @@ export function format(
         ? delta
           ? " pp"
           : "%"
-        : m.unit === "/5"
+        : ["/5", "/4", "/6"].includes(m.unit)
           ? delta
             ? " pts"
-            : "/5"
+            : m.unit
           : " " + m.unit;
   return (
     (n > 0 && count === "0"

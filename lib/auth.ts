@@ -1,3 +1,6 @@
+import { createHmac } from "node:crypto";
+import { members } from "./household";
+import { enrolledSession } from "./membership";
 import { Effect } from "effect";
 import { SignJWT, jwtVerify } from "jose";
 import type { NextRequest } from "next/server";
@@ -62,9 +65,20 @@ export function permitted(
       : hosted || email.endsWith("@gmail.com"))
   );
 }
-export function sign(email: string, sub: string, origin: string) {
+// Guard writes from another tab after this browser changes accounts.
+export function viewTag(owner: string) {
+  return createHmac("sha256", secret)
+    .update("baseline/view/" + owner)
+    .digest("base64url");
+}
+export function sign(
+  email: string,
+  sub: string,
+  origin: string,
+  memberSession?: string,
+) {
   return Effect.tryPromise(() =>
-    new SignJWT({ email })
+    new SignJWT({ email, memberSession })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(sub)
       .setIssuer(origin)
@@ -76,7 +90,13 @@ export function sign(email: string, sub: string, origin: string) {
 export const identity = Effect.fnUntraced(function* (req: NextRequest) {
   const origin = trustedOrigin(req);
   if (!origin) return;
-  if (local) return { owner: "local", email: "demo@example.org", origin };
+  if (local)
+    return {
+      owner: "local",
+      email: "demo@example.org",
+      origin,
+      member: false as const,
+    };
   if (!configured()) return;
   const session = yield* Effect.tryPromise(() =>
     jwtVerify(req.cookies.get(cookie)?.value || "", secret, {
@@ -86,11 +106,28 @@ export const identity = Effect.fnUntraced(function* (req: NextRequest) {
   ).pipe(Effect.orElseSucceed(() => undefined));
   if (!session) return;
   const { payload } = session;
+  if (typeof payload.memberSession === "string") {
+    const account = members().find((item) => item.owner === payload.sub);
+    const sessionId = payload.memberSession;
+    if (
+      !account ||
+      origin !== account.origin ||
+      payload.email !== account.email ||
+      payload.sub !== account.owner
+    )
+      return;
+    const enrolled = yield* Effect.tryPromise(() =>
+      enrolledSession(account.owner, sessionId),
+    );
+    if (enrolled) return { ...account, ...enrolled, member: true as const };
+    return;
+  }
   if (
     payload.email === allow &&
     allow &&
     payload.sub &&
+    !payload.sub.startsWith("member:") &&
     (!process.env.GOOGLE_SUB || process.env.GOOGLE_SUB === payload.sub)
   )
-    return { owner: payload.sub, email: allow, origin };
+    return { owner: payload.sub, email: allow, origin, member: false as const };
 });

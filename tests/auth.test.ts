@@ -106,11 +106,12 @@ test("logout expires the host-only session and pending authorizations with the r
   assert.deepEqual(await result.json(), { signedOut: true });
   assert.match(result.headers.get("cache-control") ?? "", /no-store/);
   const cookies = result.headers.getSetCookie();
-  assert.equal(cookies.length, 3);
+  assert.equal(cookies.length, 4);
   for (const name of [
     "__Host-recall",
     "__Host-recall-state",
     "__Host-oura-state",
+    "__Host-passkey-state",
   ]) {
     const expired = cookies.find((v) => v.startsWith(name + "=;"));
     assert.ok(expired);

@@ -9,9 +9,9 @@ export default function Terms() {
       <h1>Terms of service</h1>
       <small>December 23, 2026</small>
       <p>
-        Baseline is a personal, noncommercial dashboard operated by and for its
-        owner. It offers no public registration or paid service. Access is
-        limited to the owner’s authorized account and the owner’s own data.
+        Baseline is a private, noncommercial dashboard for the site owner and
+        individually invited people. Each account can access only its own
+        records. It offers no public registration or paid service.
       </p>
       <h2>Using the dashboard</h2>
       <p>
@@ -36,7 +36,9 @@ export default function Terms() {
         Readings can be incomplete, delayed or inaccurate. Comparisons describe
         associations and cannot establish what caused a change. This dashboard
         is for personal information only. It does not provide medical advice,
-        diagnosis, treatment or emergency monitoring.
+        diagnosis, treatment or emergency monitoring. Mood ratings and the
+        optional PHQ-2 check cannot establish the cause of symptoms. Discuss
+        medication changes and worsening symptoms with your prescriber.
       </p>
       <h2>Stopping access</h2>
       <p>

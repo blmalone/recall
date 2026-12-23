@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./style.css";
+import "./personal.css";
 export const metadata: Metadata = {
   title: "Baseline",
   description: "Personal health and performance",

@@ -9,19 +9,27 @@ export default function Privacy() {
       <h1>Privacy policy</h1>
       <small>December 23, 2026</small>
       <p>
-        Baseline is a private dashboard for one person. Only its owner can sign
-        in and connect accounts. These public pages contain no dashboard data.
+        Baseline is a private, invitation-only dashboard. Each account has
+        separate records and connections. The person who invited you can see
+        whether you joined. They can’t browse your dashboard through their
+        account. These public pages contain no dashboard data.
       </p>
 
       <h2>What the dashboard uses</h2>
       <p>
-        Google verifies the owner’s email and account identifier. A signed
-        cookie keeps this browser signed in for up to 14 days. Short-lived
-        cookies protect the sign-in and connection steps.
+        Google verifies the site owner’s email and account identifier. Invited
+        people register a passkey using a private link valid for 24 hours. An
+        invitation is a secret. Only the person it was intended for should use
+        it. The server keeps an encrypted passkey identifier, public key and
+        counter. Your fingerprint, face and device passcode stay with your
+        device. A signed cookie keeps this browser signed in for up to 14 days.
+        Short-lived cookies protect the sign-in and connection steps. New
+        invited accounts use the device time zone at setup. Change it in
+        Settings.
       </p>
       <p>
-        The owner can save an optional height and weight in preferences. These
-        are personal reference values. They stay in the private database and are
+        You can save an optional height and weight in preferences. These are
+        personal reference values. They stay in the private database and are
         never shared with a connected service. Clear a value and save to remove
         it.
       </p>
@@ -29,24 +37,27 @@ export default function Privacy() {
         With permission, Baseline reads daily sleep, overnight measurements,
         readiness, activity, stress, heart rate, heart health, blood oxygen,
         workouts and sessions from Oura. The server passes selected readings to
-        the open dashboard for charts and comparisons with the owner’s habits
-        and workouts. Baseline saves the encrypted connection. By default, API
+        the open dashboard for charts and comparisons with your habits and
+        workouts. Baseline saves the encrypted connection. By default, API
         readings stay in the open view. A site owner with written approval from
         Oura can configure storage of daily summaries. Settings explains which
         mode is active. Individual samples and comparisons are never saved to
         the database or a server cache.
       </p>
       <p>
-        The owner can also import a personal Oura export. The browser reads the
-        ZIP or CSV locally. Saving the preview sends dates and daily
-        measurements to the private database. The original file, personal
-        details, notes, tags and individual samples stay on the device. Remove
-        the saved export in Settings to clear that copy and keep the Oura
-        connection.
+        You can also import a personal Oura export. The browser reads the ZIP or
+        CSV locally. Saving the preview sends dates and daily measurements to
+        the private database. The original file, personal details, notes, tags
+        and individual samples stay on the device. Remove the saved export in
+        Settings to clear that copy and keep the Oura connection.
       </p>
       <p>
-        For live updates, Oura and Hevy can notify this dashboard about changes.
-        A verified notification updates the time of the last change. Baseline
+        The same registered Oura application can serve multiple accounts. Each
+        person grants access separately. The server stores the Oura account
+        identifier with the encrypted connection to match notifications to your
+        ring. It does not request your Oura email or profile details. For live
+        updates, Oura and Hevy can notify this dashboard about changes. A
+        verified notification updates the time of the last change. Baseline
         discards the notification body and retrieves data through the connected
         account. An open dashboard also checks for changes while visible.
       </p>
@@ -60,7 +71,8 @@ export default function Privacy() {
       <p>
         Hevy supplies workout titles and identifiers, session times, exercises,
         sets, weights, repetitions, distances and durations. Private workout
-        notes, photos and descriptions are omitted.
+        notes, photos and descriptions are omitted. If you use a workout CSV,
+        filtering takes place in your browser before upload.
       </p>
       <p>
         Daily focus is optional. Each test runs in your browser and saves
@@ -83,13 +95,30 @@ export default function Privacy() {
         rating. Clear focus history in Settings removes both checks and ratings.
       </p>
 
+      <h2>Mood history</h2>
+      <p>
+        Logging is optional. You decide whether to save a mood rating, a window
+        or wave, how your day was affected, symptoms, a medication marker, a
+        note or answers to the two-week PHQ-2 check. Baseline encrypts these
+        entries on the server. Dates and last edit times are stored separately.
+        Nobody monitors entries or receives alerts.
+      </p>
+      <p>
+        Use <Link href="/#journal">Mood history</Link> to change or remove a
+        day’s mood and details, or to separately remove a two-week check.
+        Journal data lets you download a spreadsheet, with written notes
+        excluded by default, or erase all journal entries. Keep downloaded
+        copies private. Clearing the journal does not erase those copies.
+      </p>
       <h2>Storage and sharing</h2>
       <p>
         Vercel runs the application and Supabase hosts its private database.
         They process requests or store records to provide those services.
-        Connection secrets are encrypted before storage. Access controls
-        restrict the dashboard to the owner. Hosting providers may retain
-        operational logs and backups according to their retention settings.
+        Connection secrets are encrypted before storage. Database rules isolate
+        each account. The site administrator controls the server, database and
+        encryption keys and could access stored records. Consider this before
+        entering sensitive information. Hosting providers may retain operational
+        logs and backups according to their retention settings.
       </p>
       <p>
         Baseline uses no advertising, third-party tracking or AI services. It
@@ -114,9 +143,9 @@ export default function Privacy() {
         </a>
         . Remove the workout notification in Hevy Developers and revoke the key
         there. Clear site data in the browser to remove local settings and
-        folder references. Preferences remain in the owner’s database until
-        changed or deleted by the owner, who administers this private
-        installation.
+        folder references. Preferences remain until changed or removed. Contact
+        the site administrator to disable your login or remove your account.
+        Disabling access alone leaves stored history intact.
       </p>
       <Link href="/terms">Terms of service →</Link>
     </main>

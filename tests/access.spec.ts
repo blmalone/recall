@@ -1,0 +1,405 @@
+import { expect, test, type Page } from "@playwright/test";
+import { NextRequest } from "next/server";
+import { createHmac, randomBytes } from "node:crypto";
+import { Effect } from "effect";
+import { dayAt, shift } from "../lib/calendar";
+import { members } from "../lib/household";
+import * as db from "../lib/db";
+import { seal } from "../lib/vault";
+import { exampleWorkout } from "./fixtures";
+
+// These tests call the real handlers with a virtual device and synthetic
+// credentials. Never connect to a developer's personal or remote database.
+const testUrl = new URL(
+  process.env.TEST_DATABASE_URL || "postgres://localhost/missing",
+);
+if (
+  !["localhost", "127.0.0.1"].includes(testUrl.hostname) ||
+  testUrl.pathname !== "/recall_test"
+)
+  throw new Error("Use the disposable local database.");
+const origin = "https://baseline.test";
+const primary = "synthetic-google-1";
+const primaryEmail = "primary@example.org";
+const memberEmail = "member@example.org";
+const extra = "second@example.org";
+const credentials = { clientId: "demo-app", clientSecret: "synthetic-secret" };
+const today = dayAt(new Date(), "America/New_York");
+const date = shift(today, -2);
+let accounts: ReturnType<typeof members>;
+const oldEnv = { ...process.env };
+test.beforeAll(async () => {
+  Object.assign(process.env, {
+    APP_URL: origin,
+    RECALL_LOCAL: "false",
+    MEMBER_EMAILS:
+      memberEmail +
+      ", " +
+      extra.toUpperCase() +
+      "," +
+      memberEmail +
+      "," +
+      primaryEmail,
+    MEMBER_ORIGIN: origin,
+    GOOGLE_SUB: primary,
+    ALLOWED_EMAIL: primaryEmail,
+    SESSION_SECRET: randomBytes(32).toString("hex"),
+    HEALTH_ENCRYPTION_KEY: "cc".repeat(32),
+    GOOGLE_CLIENT_ID: "test",
+    GOOGLE_CLIENT_SECRET: "secret",
+    DATABASE_URL: testUrl.href,
+  });
+  delete process.env.DATABASE_CA;
+  delete process.env.HEALTH_WEBHOOK_OWNER;
+  accounts = members();
+  await clean();
+});
+async function clean() {
+  for (const owner of [primary, ...accounts.map((m) => m.owner)]) {
+    await db.transaction(owner, async (sql) => {
+      await sql`delete from health.sources`;
+      await sql`delete from health.preferences`;
+      await sql`delete from health.journal`;
+      await sql`delete from health.member_access`;
+      await sql`delete from health.work_ratings`;
+      await sql`delete from health.focus_checks`;
+    });
+  }
+}
+test.afterAll(async () => {
+  await clean();
+  await db.close();
+  for (const key of Object.keys(process.env))
+    if (!(key in oldEnv)) delete process.env[key];
+  Object.assign(process.env, oldEnv);
+});
+function request(
+  path: string,
+  body?: unknown,
+  cookie = "",
+  tag = "",
+  source = origin,
+) {
+  return new NextRequest(origin + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      host: new URL(origin).host,
+      origin: source,
+      "content-type": "application/json",
+      cookie,
+      "x-baseline-view": tag,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+async function device(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("WebAuthn.enable");
+  await session.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page.route(origin + "/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Test</title>",
+    }),
+  );
+  await page.goto(origin);
+}
+async function credential(
+  page: Page,
+  options:
+    | PublicKeyCredentialCreationOptionsJSON
+    | PublicKeyCredentialRequestOptionsJSON,
+) {
+  return page.evaluate(async (options) => {
+    const key =
+      "rp" in options
+        ? await navigator.credentials.create({
+            publicKey:
+              PublicKeyCredential.parseCreationOptionsFromJSON(options),
+          })
+        : await navigator.credentials.get({
+            publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+          });
+    if (!(key instanceof PublicKeyCredential))
+      throw new Error("Device rejected request");
+    return key.toJSON();
+  }, options);
+}
+test("a private invitation enrolls only its addressee, verifies a passkey and isolates dashboards", async ({
+  page,
+}) => {
+  const auth = await import("../lib/auth");
+  const dashboard = await import("../app/api/dashboard/route");
+  const passkey = await import("../app/api/passkey/route");
+  const ownerCookie =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(auth.sign(primaryEmail, primary, origin)));
+  const ownerTag = auth.viewTag(primary);
+  const [member, other] = accounts;
+  expect(accounts.map((a) => a.email)).toEqual([memberEmail, extra]);
+  await device(page);
+  const read = (cookie = "") =>
+    dashboard.GET(request("/api/dashboard", undefined, cookie));
+  const write = (body: unknown, cookie = ownerCookie, tag = ownerTag) =>
+    dashboard.POST(request("/api/dashboard", body, cookie, tag));
+  const begin = (body: unknown, cookie = "") =>
+    passkey.POST(request("/api/passkey", body, cookie));
+  const anonymous = await read();
+  expect(anonymous.status).toBe(401);
+  expect(await anonymous.json()).toEqual({
+    error: "Sign in to continue.",
+    passkey: true,
+  });
+  expect(
+    (
+      await passkey.POST(
+        request("/api/passkey", { op: "login" }, "", "", "https://other.test"),
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (await write({ op: "invite", email: "unlisted@example.org" })).status,
+  ).toBe(403);
+  expect(
+    (await write({ op: "invite", email: extra }, ownerCookie, "")).status,
+  ).toBe(409);
+  const ownerGrant = {
+    ...credentials,
+    access: "example-grant",
+    refresh: "example-refresh",
+    expires: Date.now() + 3600000,
+    subject: "ring-owner",
+  };
+  await db.connectOura(primary, ownerGrant, null);
+  const newLink = async (email = memberEmail) => {
+    const issued = await write({ op: "invite", email });
+    expect(issued.status).toBe(200);
+    const url = new URL((await issued.json()).link);
+    expect(url.origin + url.pathname).toBe(origin + "/");
+    expect(url.search).toBe("");
+    expect(url.hash).toMatch(/^#join=[\w-]{43}$/);
+    return url.hash.slice(6);
+  };
+  const invite = await newLink();
+  const attempt = {
+    op: "register",
+    email: member.email,
+    invite,
+    zone: "Europe/Dublin",
+  };
+  expect((await begin({ ...attempt, email: extra })).status).toBe(403);
+  expect((await begin(attempt, ownerCookie)).status).toBe(409);
+  const valid = await newLink();
+  expect((await begin(attempt)).status).toBe(403);
+  const start = await begin({ ...attempt, invite: valid });
+  expect(start.status).toBe(200);
+  const state = start.cookies.get("__Host-passkey-state");
+  expect(state).toMatchObject({
+    secure: true,
+    httpOnly: true,
+    sameSite: "strict",
+  });
+  const stateCookie = state?.name + "=" + state?.value;
+  const registration = {
+    op: "finish",
+    response: await credential(page, await start.json()),
+  };
+  const registered = await begin(registration, stateCookie);
+  expect(registered.status).toBe(200);
+  expect((await begin(registration, stateCookie)).status).toBe(409);
+  expect((await begin({ ...attempt, invite: valid })).status).toBe(403);
+  expect((await write({ op: "invite", email: memberEmail })).status).toBe(409);
+  const login = await begin({ op: "login" });
+  const loginOptions = await login.json();
+  expect(loginOptions.allowCredentials ?? []).toEqual([]);
+  expect(JSON.stringify(loginOptions)).not.toContain("example.org");
+  const authState = login.cookies.get("__Host-passkey-state");
+  const challengeCookie = authState?.name + "=" + authState?.value;
+  const loginAnswer = {
+    op: "finish",
+    response: await credential(page, loginOptions),
+  };
+  const signedIn = await begin(loginAnswer, challengeCookie);
+  expect(signedIn.status).toBe(200);
+  expect((await begin(loginAnswer, challengeCookie)).status).not.toBe(200);
+  const session = signedIn.cookies.get(auth.cookie);
+  expect(session).toMatchObject({
+    secure: true,
+    httpOnly: true,
+    sameSite: "lax",
+  });
+  const memberCookie = auth.cookie + "=" + session?.value;
+  const memberView = await (await read(memberCookie)).json();
+  expect(memberView).toMatchObject({
+    email: memberEmail,
+    member: true,
+    sharedOura: true,
+    settings: { zone: "Europe/Dublin" },
+    sources: {},
+    delivery: true,
+  });
+  expect(memberView.invitations).toBeUndefined();
+  expect(JSON.stringify(memberView)).not.toContain(ownerGrant.access);
+  expect(JSON.stringify(memberView)).not.toContain(credentials.clientSecret);
+  const memberTag = memberView.viewTag;
+  expect(memberTag).not.toBe(ownerTag);
+  const own = (payload: unknown) => write(payload, memberCookie, memberTag);
+  expect((await own({ op: "invite", email: extra })).status).toBe(403);
+  expect((await own({ op: "authorize", extended: true })).status).toBe(200);
+  // Simulate a stale tab, same-named sources and identical record IDs.
+  const entry = {
+    op: "journal",
+    day: date,
+    entry: { pattern: "window", note: "synthetic private note", impact: 0 },
+  };
+  expect((await write(entry, memberCookie, ownerTag)).status).toBe(409);
+  expect((await write({ ...entry, entry: { pattern: "wave" } })).status).toBe(
+    200,
+  );
+  expect((await own(entry)).status).toBe(200);
+  const habit = (name: string) => ({
+    op: "habitkit",
+    habits: [{ id: "log", name, values: { [date]: 1 } }],
+  });
+  expect((await own(habit("Member log"))).status).toBe(200);
+  expect((await write(habit("Owner log"))).status).toBe(200);
+  for (const [owner, name] of [
+    [primary, "A"],
+    [member.owner, "B"],
+  ]) {
+    const w = exampleWorkout(date);
+    w.detail[0].name = name;
+    await db.saveWorkouts(
+      owner,
+      [w],
+      seal(owner, "hevy", "demo-" + name),
+      null,
+      new Date(),
+    );
+  }
+  expect((await db.details(primary, exampleWorkout(date).id))[0].name).toBe(
+    "A",
+  );
+  expect(
+    (await db.details(member.owner, exampleWorkout(date).id))[0].name,
+  ).toBe("B");
+  const a = await (await read(ownerCookie)).json();
+  const b = await (await read(memberCookie)).json();
+  expect(a.journal[date].entry).toEqual({ pattern: "wave" });
+  expect(b.journal[date].entry).toEqual(entry.entry);
+  expect(a.invitations[0].joined).toBe(true);
+  expect(a.habits[0].name).toBe("Owner log");
+  expect(b.habits[0].name).toBe("Member log");
+  expect(
+    (await own({ ...entry, entry: null, revision: a.journal[date].revision }))
+      .status,
+  ).toBe(409);
+  expect((await own({ op: "remove", provider: "hevy" })).status).toBe(200);
+  expect((await own({ op: "remove", provider: "habitkit" })).status).toBe(200);
+  expect((await db.dashboard(primary, primaryEmail)).workouts).toHaveLength(1);
+  expect((await db.dashboard(primary, primaryEmail)).habits).toHaveLength(1);
+  await db.transaction(member.owner, async (sql) => {
+    const [row] = await sql`select content from health.journal`;
+    expect(row.content).not.toContain(entry.entry.note);
+    const columns =
+      await sql`select owner from health.journal where owner=${primary}`;
+    expect(columns).toHaveLength(0);
+  });
+  expect(
+    (await own({ op: "clearJournal", revisions: [b.journal[date].revision] }))
+      .status,
+  ).toBe(200);
+  expect(
+    (await db.dashboard(primary, primaryEmail)).journal?.[date].entry.pattern,
+  ).toBe("wave");
+  expect((await db.dashboard(other.owner, extra)).journal).toEqual({});
+  const cancelled = await newLink(extra);
+  expect(
+    (await write({ op: "invite", email: extra, cancel: true })).status,
+  ).toBe(200);
+  expect(
+    (await begin({ op: "register", email: extra, invite: cancelled })).status,
+  ).toBe(403);
+  const list = process.env.MEMBER_EMAILS;
+  process.env.MEMBER_EMAILS = extra;
+  try {
+    expect((await read(memberCookie)).status).toBe(401);
+  } finally {
+    process.env.MEMBER_EMAILS = list;
+  }
+});
+
+test("a shared Oura app routes authenticated events only to the matching ring", async () => {
+  const hooks = await import("../app/api/hooks/[provider]/route");
+  const [member] = accounts;
+  await clean();
+  for (const [owner, subject] of [
+    [primary, "one"],
+    [member.owner, "two"],
+  ]) {
+    await db.connectOura(
+      owner,
+      {
+        ...credentials,
+        subject,
+        access: "test",
+        refresh: "test",
+        expires: Date.now() + 600000,
+      },
+      null,
+    );
+  }
+  const deliver = async (user_id?: string) => {
+    const timestamp = String(Date.now());
+    const body = JSON.stringify({
+      user_id,
+      data_type: "daily_sleep",
+      event_type: "update",
+    });
+    const signature = createHmac("sha256", credentials.clientSecret)
+      .update(timestamp + body)
+      .digest("hex");
+    const req = new NextRequest(origin + "/api/hooks/oura", {
+      method: "POST",
+      body,
+      headers: {
+        host: "baseline.test",
+        "x-oura-timestamp": timestamp,
+        "x-oura-signature": signature,
+      },
+    });
+    expect(
+      (await hooks.POST(req, { params: Promise.resolve({ provider: "oura" }) }))
+        .status,
+    ).toBe(200);
+  };
+  await deliver();
+  await deliver("stranger");
+  expect(
+    (await db.dashboard(primary, primaryEmail)).sources.oura?.notified,
+  ).toBeUndefined();
+  expect(
+    (await db.dashboard(member.owner, member.email)).sources.oura?.notified,
+  ).toBeUndefined();
+  await deliver("two");
+  expect(
+    (await db.dashboard(primary, primaryEmail)).sources.oura?.notified,
+  ).toBeUndefined();
+  expect(
+    (await db.dashboard(member.owner, member.email)).sources.oura?.notified,
+  ).toBeTruthy();
+  await deliver("one");
+  expect(
+    (await db.dashboard(primary, primaryEmail)).sources.oura?.notified,
+  ).toBeTruthy();
+});

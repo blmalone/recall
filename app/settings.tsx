@@ -19,6 +19,7 @@ import { dayAt, prettyDate } from "../lib/calendar";
 import type { Signal } from "../lib/signals";
 import type { Habit, Provider, Weight, SourceStatus } from "../lib/types";
 import { fields, measurements, profileText } from "../lib/profile";
+import type { WorkoutFile } from "../lib/hevy";
 import { habitChanges } from "../lib/habitkit";
 import {
   ago,
@@ -37,6 +38,7 @@ import {
 } from "./folder";
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
+import { InvitationCard } from "./access";
 import { FocusStrip } from "./focus-strip";
 
 const desc = {
@@ -88,7 +90,7 @@ export function GettingStarted(controls: Controls) {
       </section>
       <p className="security">
         <LockKeyhole />
-        Only your Google account can open this dashboard.
+        Your dashboard is private to your account.
       </p>
     </div>
   );
@@ -166,6 +168,8 @@ function sourceUpdate(
     });
     return "Backup from " + saved + " · " + checked;
   }
+  if (!status.connected && provider === "hevy" && status.synced)
+    return "File imported " + ago(status.synced);
   if (!status.connected && status.archiveAt)
     return "Imported " + ago(status.archiveAt);
   if (status.synced)
@@ -301,11 +305,13 @@ export function Settings({
                     className={"button " + (status ? "subtle" : "")}
                     onClick={() => open(p)}
                   >
-                    {!status?.connected
-                      ? intro(p)
-                      : p === "habitkit"
-                        ? "Update import"
-                        : "Reconnect"}
+                    {p === "hevy" && status && !status.connected
+                      ? "Update import"
+                      : !status?.connected
+                        ? intro(p)
+                        : p === "habitkit"
+                          ? "Update import"
+                          : "Reconnect"}
                   </button>
                   {status && (
                     <button
@@ -434,11 +440,21 @@ export function Settings({
           <Trash2 />
         </button>
       )}
+      <a href="#journal" className="panel prefs row focusPrefs">
+        <span>
+          Mood history<small>Daily ratings, windows and waves</small>
+        </span>
+        <ChevronRight />
+      </a>
       <h2>Account</h2>
       <section className="panel prefs row">
         <span>
           {email}
-          <small>Private Google account</small>
+          <small>
+            {model.data.member
+              ? "Private account · Passkey"
+              : "Private Google account"}
+          </small>
         </span>
         <button
           className="button subtle"
@@ -450,6 +466,9 @@ export function Settings({
           {logout === "busy" ? "Signing out…" : "Sign out"}
         </button>
       </section>
+      {model.data.invitations?.map((info) => (
+        <InvitationCard key={info.email} invitation={info} reload={reload} />
+      ))}
       {logout === "failed" && (
         <p role="alert" className="hint">
           Couldn’t confirm sign-out. Check your connection and try again.
@@ -492,6 +511,10 @@ export function Setup({
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const locked = !!busy || reading;
+  const [workouts, setWorkouts] = useState<WorkoutFile>();
+  const [byFile, setByFile] = useState(
+    model.data.sources.hevy?.connected === false,
+  );
   const [habits, setHabits] = useState<Habit[]>();
   const [folder, setFolder] = useState<BackupFolder>();
   const [backupAt, setBackupAt] = useState<number>();
@@ -499,12 +522,15 @@ export function Setup({
   const [onOpen, setOnOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [newClient, setNewClient] = useState(
-    !model.data.sources.oura?.connected,
+    !model.data.sources.oura?.connected && !model.data.sharedOura,
   );
   const [extended, setExtended] = useState(true);
   const file = useRef<HTMLInputElement>(null);
   const data = model.data;
   const [zone, setZone] = useState(data.settings.zone);
+  const [moodFirst, setMoodFirst] = useState(
+    data.settings.moodFirst ?? !!data.member,
+  );
   const [weight, setWeight] = useState<Weight>(data.settings.weight);
   const [profile, setProfile] = useState(data.settings);
   const [values, setValues] = useState(() => fields(data.settings));
@@ -548,7 +574,8 @@ export function Setup({
         ? "Import HabitKit"
         : "Connect " + (panel === "oura" ? "Oura Ring" : "Hevy");
   const redirect = location.origin + "/api/oura/callback";
-  const needsKey = (panel === "hevy" || panel === "oura") && !data.secureSetup;
+  const needsKey =
+    ((panel === "hevy" && !byFile) || panel === "oura") && !data.secureSetup;
   const delta = habits && habitChanges(data.habits, habits);
   const previous = data.sources.habitkit;
   const caution = !!(delta && (delta.lost || delta.removed));
@@ -584,8 +611,29 @@ export function Setup({
       setReading(false);
     }
   }
+  async function readWorkouts(file: File) {
+    setReading(true);
+    setError("");
+    setWorkouts(undefined);
+    setReplace(false);
+    try {
+      if (file.size > 20000000) {
+        setError("Choose a workout file under 20 MB.");
+        return;
+      }
+      const { parseWorkouts } = await import("../lib/hevy-file");
+      setWorkouts(parseWorkouts(await file.text(), zone));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setReading(false);
+    }
+  }
   const canSend =
     !needsKey &&
+    (panel !== "hevy" ||
+      !byFile ||
+      (!!workouts && (!data.sources.hevy || replace))) &&
     (panel !== "habitkit" || (!!habits && (!caution || replace || linkOnly)));
   const label = removing
     ? "Remove data"
@@ -624,6 +672,7 @@ export function Setup({
               await submit(
                 {
                   op: "settings",
+                  moodFirst,
                   zone,
                   weight,
                   ...measurements(values, weight, profile),
@@ -646,7 +695,14 @@ export function Setup({
               );
             else if (panel === "hevy")
               await submit(
-                { op: "hevy", apiKey: inputs.get("apiKey") },
+                byFile
+                  ? {
+                      op: "hevyFile",
+                      workouts,
+                      replace,
+                      revision: data.sources.hevy?.revision,
+                    }
+                  : { op: "hevy", apiKey: inputs.get("apiKey") },
                 "Hevy history updated",
               );
             else if (habits)
@@ -717,11 +773,98 @@ export function Setup({
                 </>
               )}
             </div>
+            <label className="confirmBox">
+              <input
+                type="checkbox"
+                checked={moodFirst}
+                onChange={(event) => setMoodFirst(event.target.checked)}
+              />
+              Show one-tap mood on Overview
+            </label>
             <small>
               These are private reference values. Clear a field to remove it.
               Your time zone sets today and Hevy dates. Oura and HabitKit keep
               their recorded dates.
             </small>
+          </>
+        ) : panel === "hevy" && byFile ? (
+          <>
+            <p>
+              In Hevy, go to Profile → Settings → Export &amp; Import Data →
+              Export Data → Export Workouts.
+            </p>
+            <small>
+              Choose a full CSV export. Dates use {zone.replaceAll("_", " ")}.
+              Notes stay on this device. Import a fresh file to update your
+              history.
+            </small>
+            <input
+              ref={file}
+              hidden
+              type="file"
+              aria-label="Hevy workout CSV"
+              accept=".csv,text/csv"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void readWorkouts(f);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="upload"
+              disabled={locked}
+              onClick={() => file.current?.click()}
+            >
+              <Upload />
+              {reading ? "Reading…" : "Choose CSV file"}
+            </button>
+            {workouts && (
+              <div className="filePreview">
+                <strong>
+                  {workouts.length}{" "}
+                  {workouts.length === 1 ? "workout" : "workouts"} ·{" "}
+                  {workouts.reduce(
+                    (count, w) =>
+                      count +
+                      w.exercises.reduce((sum, ex) => sum + ex.sets.length, 0),
+                    0,
+                  )}{" "}
+                  sets
+                </strong>
+                <small>
+                  {prettyDate(
+                    dayAt(workouts[workouts.length - 1].start_time, zone),
+                    "long",
+                  )}{" "}
+                  – {prettyDate(dayAt(workouts[0].start_time, zone), "long")}
+                </small>
+                {data.sources.hevy && (
+                  <label className="confirmBox">
+                    <input
+                      type="checkbox"
+                      checked={replace}
+                      onChange={(e) => setReplace(e.target.checked)}
+                    />{" "}
+                    Replace the previous file ({data.workouts.length} workouts).
+                    Missing workouts will be removed.
+                  </label>
+                )}
+              </div>
+            )}
+            {data.secureSetup && (
+              <button
+                type="button"
+                className="link"
+                disabled={locked}
+                onClick={() => {
+                  setError("");
+                  setByFile(false);
+                }}
+              >
+                Use a Hevy Pro key instead
+              </button>
+            )}
           </>
         ) : needsKey ? (
           <p>
@@ -781,6 +924,11 @@ export function Setup({
                   />
                 </label>
               </>
+            ) : data.sharedOura ? (
+              <p>
+                Sign in to your own Oura account and choose what to share. Your
+                ring will connect only to this dashboard.
+              </p>
             ) : (
               <p>
                 Use your saved Oura app or{" "}
@@ -804,7 +952,8 @@ export function Setup({
               sessions
             </label>
             <small>
-              Enable these optional permissions in the developer portal first.
+              {!data.sharedOura &&
+                "Enable these optional permissions in the developer portal first. "}
               You can choose what to share on Oura’s consent screen.{" "}
               {data.storeApi
                 ? "The encrypted connection and daily summaries are saved."
@@ -843,6 +992,25 @@ export function Setup({
                 maxLength={512}
               />
             </label>
+            {data.sources.hevy?.connected === false && (
+              <small>
+                Connecting live replaces your imported workouts with this
+                account’s full history.
+              </small>
+            )}
+            {!data.sources.hevy?.connected && (
+              <button
+                type="button"
+                className="link"
+                disabled={locked}
+                onClick={() => {
+                  setError("");
+                  setByFile(true);
+                }}
+              >
+                Import a CSV without an API key
+              </button>
+            )}
           </>
         ) : (
           <>

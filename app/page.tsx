@@ -13,7 +13,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { dayAt, fromNoon, prettyDate, shift } from "../lib/calendar";
+import { dayAt, fromNoon, prettyDate, shift, validDay } from "../lib/calendar";
 import {
   Problem,
   type Dashboard,
@@ -23,8 +23,18 @@ import {
 import { buildModel } from "../lib/metrics";
 import { mergeRing, replaceReadings } from "../lib/ring";
 import { ArchiveImport } from "./archive";
-import { api, ago, message, names, type Panel, type Controls } from "./client";
+import { Passkey } from "./access";
+import {
+  SignInRequired,
+  api,
+  ago,
+  message,
+  names,
+  type Panel,
+  type Controls,
+} from "./client";
 import { Brand, Orbit } from "./shared";
+import { MoodJournal } from "./journal";
 import { Overview } from "./overview";
 import { FocusDialog } from "./focus";
 import { Settings, Setup, type Submit } from "./settings";
@@ -46,7 +56,7 @@ const pages = [
   ["insights", "Insights", ChartNoAxesCombined],
   ["settings", "Settings", Settings2],
 ] as const;
-type Page = (typeof pages)[number][0];
+type Page = (typeof pages)[number][0] | "journal";
 const ouraIssues = new Map([
   ["expired", "The connection request expired. Start again in this browser."],
   ["denied", "Access was declined. Choose Connect when you’re ready."],
@@ -67,25 +77,32 @@ const ouraIssues = new Map([
   ["save", "The connection could not be saved. Check your database settings."],
   ["changed", "Your connection changed in another tab. Reload this page."],
 ]);
-function Login() {
+function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
   const denied = new URLSearchParams(location.search).has("denied");
   return (
-    <main className="login">
-      <Orbit />
+    <main className={invite ? "login invited" : "login"}>
+      {!invite && <Orbit />}
       <Brand />
-      <p>Your health and performance, in one place.</p>
-      <a href="/auth/login" className="button">
-        Continue with Google <ArrowRight />
-      </a>
-      {denied ? (
-        <p role="alert">
-          Sign-in failed. Use the Google account linked to this dashboard.
-        </p>
+      {invite && passkey ? (
+        <Passkey invite={invite} />
       ) : (
-        <small>
-          <LockKeyhole />
-          Private access
-        </small>
+        <>
+          <p>Your health and performance, in one place.</p>
+          <a href="/auth/login" className="button">
+            Continue with Google <ArrowRight />
+          </a>
+          {passkey && <Passkey />}
+          {denied ? (
+            <p role="alert">
+              Sign-in failed. Use the Google account linked to this dashboard.
+            </p>
+          ) : (
+            <small>
+              <LockKeyhole />
+              Private access
+            </small>
+          )}
+        </>
       )}
       <div className="policyLinks">
         <a href="/privacy">Privacy</a>
@@ -111,10 +128,13 @@ export default function Home() {
       sources: { ...account.sources, oura: { ...status, ...live } },
     };
   }, [account, oura]);
+  const [passkey, setPasskey] = useState(false);
+  const [invite, setInvite] = useState<string>();
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [page, setPage] = useState<Page>("overview");
+  const [journalDate, setJournalDate] = useState<string>();
   const [panel, setPanel] = useState<Panel>();
   const [folder, setFolder] = useState<FolderLink>();
   const [backupCheck, setBackupCheck] = useState<BackupCheck>();
@@ -160,6 +180,8 @@ export default function Home() {
     try {
       const result = await api<Dashboard>();
       if (latestRead.current !== request) return false;
+      setPasskey(!!result.member || !!result.invitations?.length);
+      setInvite(undefined);
       setAccount(result);
       setOura((view) =>
         view?.revision === result.sources.oura?.revision ? view : undefined,
@@ -170,14 +192,22 @@ export default function Home() {
       return true;
     } catch (e) {
       if (latestRead.current !== request) return false;
-      if (e instanceof Problem && e.status === 401) clearSession();
-      else setError(message(e));
+      if (e instanceof Problem && e.status === 401) {
+        if (e instanceof SignInRequired) setPasskey(e.passkey);
+        clearSession();
+      } else setError(message(e));
       return false;
     }
   }, [clearSession]);
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;
+    const inviteOpened = location.hash.startsWith("#join=");
+    if (inviteOpened) {
+      const value = location.hash.slice(6);
+      history.replaceState(null, "", "/");
+      if (/^[\w-]{43}$/.test(value)) setInvite(value);
+    }
     if (location.hash.startsWith("#oura-")) {
       if (location.hash === "#oura-ready") afterAuth.current = true;
       else
@@ -190,7 +220,13 @@ export default function Home() {
         });
       history.replaceState(null, "", "/#settings");
     }
-    void read();
+    void read().then((signedIn) => {
+      if (signedIn && inviteOpened)
+        setNotice({
+          text: "Already signed in. Open the invitation in a signed-out browser on the invited person’s device.",
+          issue: true,
+        });
+    });
     if ("serviceWorker" in navigator)
       void navigator.serviceWorker
         .getRegistration()
@@ -199,14 +235,25 @@ export default function Home() {
   }, [read]);
   useEffect(() => {
     function navigate() {
+      const [section, date] = location.hash.split("/");
       const current =
-        pages.find(([id]) => location.hash === "#" + id)?.[0] ?? "overview";
+        section === "#journal"
+          ? "journal"
+          : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
+            "overview");
+      setJournalDate(
+        current === "journal" && date && validDay(date) && date >= "2013-01-01"
+          ? date
+          : undefined,
+      );
       setPage(current);
       setPanel(location.hash === "#focus" ? { focus: "today" } : undefined);
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
       document.title =
-        pages.find(([id]) => id === current)?.[1] + " · Baseline";
+        (current === "journal"
+          ? "Mood history"
+          : pages.find(([id]) => id === current)?.[1]) + " · Baseline";
     }
     navigate();
     window.addEventListener("hashchange", navigate);
@@ -533,7 +580,7 @@ export default function Home() {
       });
     return () => controller.abort();
   }, [pulseRevision, pulseFrom, pulseTo, historic, read, zone]);
-  if (unauthorized) return <Login />;
+  if (unauthorized) return <Login passkey={passkey} invite={invite} />;
   if (!model || !data)
     return (
       <main className="loading">
@@ -554,6 +601,23 @@ export default function Home() {
     model,
     afternoon: fromNoon(new Date(now), data.settings.zone),
     reload: read,
+    recordJournal(day, row) {
+      // A save returns just one versioned record. Never reload the full
+      // source history or let a pending earlier read restore yesterday's edit.
+      latestRead.current++;
+      setAccount((current) => {
+        if (
+          !current ||
+          current.email !== data.email ||
+          current.viewTag !== data.viewTag
+        )
+          return current;
+        const journal = { ...current.journal };
+        if (row) journal[day] = row;
+        else delete journal[day];
+        return { ...current, journal };
+      });
+    },
     busy,
     open: setPanel,
     trend: (id, date) => {
@@ -599,7 +663,11 @@ export default function Home() {
               <a
                 href={"#" + id}
                 key={id}
-                aria-current={page === id ? "page" : undefined}
+                aria-current={
+                  (page === "journal" ? "overview" : page) === id
+                    ? "page"
+                    : undefined
+                }
               >
                 <Icon />
                 {title}
@@ -653,7 +721,9 @@ export default function Home() {
             </button>
           </p>
         )}
-        {page === "overview" ? (
+        {page === "journal" ? (
+          <MoodJournal key={journalDate} initial={journalDate} {...controls} />
+        ) : page === "overview" ? (
           <Overview {...controls} />
         ) : page === "trends" ? (
           <Trends {...controls} initial={selected} />

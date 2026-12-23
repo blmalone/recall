@@ -3,6 +3,8 @@ import {
   Activity,
   ArrowUpRight,
   ChevronRight,
+  ChevronDown,
+  Focus,
   Footprints,
   Heart,
   HeartPulse,
@@ -18,6 +20,7 @@ import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
 import { TodayPulse } from "./pulse";
+import { QuickMood, pinned } from "./mood";
 import { FocusStrip } from "./focus-strip";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
@@ -224,12 +227,20 @@ export function Overview(controls: Controls) {
     connected?.connected && !connected.full && first > "2013-01-01"
       ? "2013-01-01"
       : first;
-  const date = chosen && chosen <= today && chosen >= min ? chosen : today;
+  const earliest =
+    pinned(data) && min > shift(today, -6) ? shift(today, -6) : min;
+  const date = chosen && chosen <= today && chosen >= earliest ? chosen : today;
   const ringDays = Object.keys(data.ring)
     .filter((d) => d <= date)
     .sort();
   const latestRing = ringDays.at(-1);
-  if (!latest && !data.habits.length && !data.sources.hevy && !connected)
+  if (
+    !pinned(data) &&
+    !latest &&
+    !data.habits.length &&
+    !data.sources.hevy &&
+    !connected
+  )
     return <GettingStarted {...controls} />;
   return (
     <>
@@ -253,10 +264,20 @@ export function Overview(controls: Controls) {
               Today
             </button>
           )}
-          <DateNav today={today} min={min} value={date} set={setDate} />
+          <DateNav today={today} min={earliest} value={date} set={setDate} />
         </div>
       </div>
-      <FocusStrip {...controls} date={date} />
+      {pinned(data) && (
+        <QuickMood
+          key={date}
+          model={model}
+          day={date}
+          recordJournal={controls.recordJournal}
+          reload={controls.reload}
+          selectOverview={(next) => setDate(next === today ? "" : next)}
+        />
+      )}
+      {!pinned(data) && <FocusStrip {...controls} date={date} />}
       <EarlierReadings
         model={model}
         sync={sync}
@@ -331,18 +352,48 @@ export function Overview(controls: Controls) {
           </button>
         </div>
       )}
-      {!hasRing && !connected && (
-        <section className="panel nudge">
-          <ZoomIn />
-          <div>
-            <h3>See your recovery alongside your routine</h3>
-            <p>Oura provides sleep, activity, stress and overnight readings.</p>
-          </div>
-          <button className="button" type="button" onClick={() => open("oura")}>
-            Connect Oura
-          </button>
-        </section>
-      )}
+      {!hasRing &&
+        !connected &&
+        pinned(data) &&
+        !data.habits.length &&
+        !data.sources.hevy && (
+          <a className="panel connectOptional" href="#settings">
+            <span>
+              <b>Connect your data</b>
+              <small>Oura, Hevy &amp; HabitKit · Optional</small>
+            </span>
+            <ChevronRight />
+          </a>
+        )}
+      {!hasRing &&
+        !connected &&
+        (!pinned(data) || data.habits.length > 0 || data.sources.hevy) && (
+          <section className="panel nudge">
+            <ZoomIn />
+            <div>
+              <h3>See your recovery alongside your routine</h3>
+              <p>
+                Oura provides sleep, activity, stress and overnight readings.
+              </p>
+            </div>
+            <button
+              className="button"
+              type="button"
+              onClick={() => open("oura")}
+            >
+              Connect Oura
+            </button>
+          </section>
+        )}
+      {pinned(data) &&
+        (date === today || data.focus?.[date] || data.workRatings?.[date]) && (
+          <details className="focusFold">
+            <summary>
+              <Focus /> Focus and work <ChevronDown />
+            </summary>
+            <FocusStrip {...controls} date={date} />
+          </details>
+        )}
       {hasRing && (
         <p className="afterword">
           Scores and daily metrics use available readings from the previous 30

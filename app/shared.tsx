@@ -220,6 +220,7 @@ export function MetricOptions({ list }: { list: Metric[] }) {
   });
 }
 export function DateNav({
+  label = "Overview date",
   value,
   set,
   today,
@@ -227,6 +228,7 @@ export function DateNav({
 }: {
   value: string;
   set: (v: string) => void;
+  label?: string;
   today: string;
   min: string;
 }) {
@@ -251,7 +253,7 @@ export function DateNav({
               value.slice(0, 4) === today.slice(0, 4) ? "short" : "long",
             )}
         <input
-          aria-label="Overview date"
+          aria-label={label}
           type="date"
           value={value}
           ref={ref}

@@ -11,6 +11,12 @@ const baseURL = "http://127.0.0.1:3128";
 export default defineConfig({
   testDir: "tests",
   testMatch: "**/*.spec.ts",
+  // The passkey tests load handlers under a synthetic HTTPS deployment.
+  // Keep their module-scoped signing keys and origin out of local-mode tests.
+  projects: [
+    { name: "dashboard", testIgnore: "**/access.spec.ts" },
+    { name: "access", testMatch: "**/access.spec.ts" },
+  ],
   workers: 1,
   timeout: 75000,
   expect: { timeout: 15000 },

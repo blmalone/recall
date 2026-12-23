@@ -1,10 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { Effect } from "effect";
 import { z } from "zod";
-import { identity, local, cookieOptions } from "../../../lib/auth";
+import {
+  identity,
+  local,
+  cookieOptions,
+  trustedOrigin,
+  viewTag,
+} from "../../../lib/auth";
+import { readJSON } from "../../../lib/json";
+import { members } from "../../../lib/household";
+import { invitation, invite, sharedClient } from "../../../lib/membership";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
+import { journalSchema } from "../../../lib/journal";
 import { focusSchema, focusTests } from "../../../lib/focus";
+import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
@@ -18,7 +29,14 @@ const headers = {
 };
 const json = (value: unknown, status = 200) =>
   NextResponse.json(value, { status, headers });
-const authError = () => json({ error: "Sign in to continue." }, 401);
+const authError = (req: NextRequest) =>
+  json(
+    {
+      error: "Sign in to continue.",
+      passkey: members().some((m) => m.origin === trustedOrigin(req)),
+    },
+    401,
+  );
 function failure(e: unknown) {
   return e instanceof Problem
     ? json({ error: e.message }, e.status)
@@ -35,6 +53,21 @@ const day = z
   .length(10)
   .refine((d) => validDay(d) && d >= "2013-01-01");
 const action = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("journal"),
+    day,
+    entry: journalSchema.nullable(),
+    revision: z.uuid().optional(),
+  }),
+  z.strictObject({
+    op: z.literal("clearJournal"),
+    revisions: z.array(z.uuid()).min(1).max(40000),
+  }),
+  z.strictObject({
+    op: z.literal("invite"),
+    email: z.email(),
+    cancel: z.boolean().optional(),
+  }),
   z
     .object({
       op: z.literal("authorize"),
@@ -54,6 +87,12 @@ const action = z.discriminatedUnion("op", [
     revision: z.uuid(),
     from: day,
     to: day.optional(),
+  }),
+  z.strictObject({
+    op: z.literal("hevyFile"),
+    workouts: workoutFile,
+    revision: z.uuid().optional(),
+    replace: z.boolean(),
   }),
   z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
   z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
@@ -99,6 +138,7 @@ const action = z.discriminatedUnion("op", [
     op: z.literal("settings"),
     zone: z.string().max(100).refine(validZone),
     weight: z.enum(["kg", "lb"]),
+    moodFirst: z.boolean().optional(),
     heightCm: z.number().positive().max(300).optional(),
     weightKg: z.number().positive().max(1000).optional(),
   }),
@@ -109,38 +149,33 @@ const action = z.discriminatedUnion("op", [
   }),
 ]);
 async function body(req: NextRequest) {
-  if (
-    req.headers.get("content-type")?.split(";")[0] !== "application/json" ||
-    !req.body
-  )
-    throw new Problem("Send JSON.", 415);
-  const reader = req.body.getReader(),
-    chunks: Uint8Array[] = [];
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 4000000) {
-      await reader.cancel();
-      throw new Problem(
-        "This import is too large (4 MB after removing notes).",
-        413,
-      );
-    }
-    chunks.push(value);
-  }
-  try {
-    return action.parse(JSON.parse(Buffer.concat(chunks).toString()));
-  } catch {
-    throw new Problem("Check your input and try again.");
-  }
+  const input = action.safeParse(
+    await readJSON(
+      req,
+      4000000,
+      "This import is too large (4 MB after removing notes).",
+    ),
+  );
+  if (!input.success) throw new Problem("Check your input and try again.");
+  return input.data;
 }
 export async function GET(req: NextRequest) {
   try {
     const user = await Effect.runPromise(identity(req));
-    if (!user) return authError();
-    return json(await db.dashboard(user.owner, user.email));
+    if (!user) return authError(req);
+    const accounts = members();
+    const [dashboard, invitations] = await Promise.all([
+      db.dashboard(user.owner, user.email),
+      user.member ? undefined : Promise.all(accounts.map(invitation)),
+    ]);
+    if (accounts.length) {
+      dashboard.viewTag = viewTag(user.owner);
+      if (user.member) {
+        dashboard.member = true;
+        dashboard.sharedOura = user.sharedOura;
+      } else dashboard.invitations = invitations;
+    }
+    return json(dashboard);
   } catch (e) {
     return failure(e);
   }
@@ -148,20 +183,37 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await Effect.runPromise(identity(req));
-    if (!user) return authError();
+    if (!user) return authError(req);
     const { owner, origin } = user;
     if (req.headers.get("origin") !== origin)
       return json({ error: "Origin rejected." }, 403);
+    const accounts = members();
+    const tag = req.headers.get("x-baseline-view");
+    if ((tag || accounts.length) && tag !== viewTag(owner))
+      return json(
+        { error: "Your account changed. Reload before continuing." },
+        409,
+      );
     const a = await body(req);
     switch (a.op) {
+      case "invite": {
+        const account = accounts.find((m) => m.email === a.email);
+        if (!account || user.member)
+          throw new Problem("Only the site owner can invite.", 403);
+        return json(await invite(owner, account, a.cancel));
+      }
       case "authorize": {
+        const shared =
+          user.member && !a.clientId ? await sharedClient(owner) : undefined;
         const details =
           a.clientId && a.clientSecret
             ? {
                 client: { clientId: a.clientId, clientSecret: a.clientSecret },
                 revision: await db.revision(owner, "oura"),
               }
-            : await db.ouraClient(owner);
+            : shared
+              ? { client: shared, revision: await db.revision(owner, "oura") }
+              : await db.ouraClient(owner);
         const { url, pending } = authorize(
           details.client,
           origin,
@@ -184,6 +236,23 @@ export async function POST(req: NextRequest) {
         );
       case "pulse":
         return json(await db.syncPulse(owner, a.revision, a.from, a.to));
+      case "hevyFile": {
+        if (a.revision && !a.replace)
+          throw new Problem(
+            "Confirm replacement of the previous workout file.",
+          );
+        const items = a.workouts
+          .map(summarise)
+          .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+        await db.saveWorkouts(
+          owner,
+          items,
+          null,
+          a.revision ?? null,
+          new Date(),
+        );
+        break;
+      }
       case "hevy":
         return json({ workouts: await db.syncHevy(owner, a.apiKey) });
       case "delivery":
@@ -195,6 +264,13 @@ export async function POST(req: NextRequest) {
         break;
       case "removeFocus":
         await db.removeFocus(owner, a.day, a.revisions);
+        break;
+      case "journal":
+        return json({
+          row: await db.saveJournal(owner, a.day, a.entry, a.revision),
+        });
+      case "clearJournal":
+        await db.clearJournal(owner, a.revisions);
         break;
       case "workRating":
         await db.saveWorkRating(owner, a.day, a.score, a.revision);

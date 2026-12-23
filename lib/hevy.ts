@@ -22,6 +22,52 @@ const workout = z.object({
     }),
   ),
 });
+// Only accept workout primitives from a file. Derive totals on the server
+// exactly as for the live integration. Never store notes or the raw file.
+export const workoutFile = z
+  .array(
+    workout
+      .extend({
+        id: z.string().regex(/^csv-\d{10,15}$/),
+        title: z.string().max(400),
+        exercises: z
+          .array(
+            z.object({
+              title: z.string().trim().min(1).max(400),
+              sets: z
+                .array(
+                  z.object({
+                    type: z.string().trim().min(1).max(50),
+                    reps: z.int().nonnegative().max(100000).optional(),
+                    weight_kg: z.number().min(-100000).max(100000).optional(),
+                    duration_seconds: z
+                      .number()
+                      .nonnegative()
+                      .max(864000)
+                      .optional(),
+                    distance_meters: z
+                      .number()
+                      .nonnegative()
+                      .max(10000000)
+                      .optional(),
+                  }),
+                )
+                .min(1),
+            }),
+          )
+          .min(1),
+      })
+      .refine(
+        (w) =>
+          w.id === "csv-" + Date.parse(w.start_time) &&
+          Date.parse(w.end_time) >= Date.parse(w.start_time),
+      ),
+  )
+  .min(1)
+  .max(12000)
+  .refine((list) => new Set(list.map((w) => w.id)).size === list.length);
+export type WorkoutFile = z.infer<typeof workoutFile>;
+
 const page = z.object({
   page: z.number().int(),
   page_count: z.number().int().nonnegative(),

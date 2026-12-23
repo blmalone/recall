@@ -99,7 +99,12 @@ export async function POST(req: NextRequest) {
       { status: 403, headers: noStore },
     );
   const response = NextResponse.json({ signedOut: true }, { headers: noStore });
-  for (const name of [cookie, stateName, "__Host-oura-state"])
+  for (const name of [
+    cookie,
+    stateName,
+    "__Host-oura-state",
+    "__Host-passkey-state",
+  ])
     response.cookies.set(name, "", expired);
   return response;
 }

@@ -5,7 +5,7 @@ import { unseal } from "../../../../lib/vault";
 import type { Grant } from "../../../../lib/oura";
 import {
   challenge,
-  deliveryOwner,
+  deliveryOwners,
   hevyDelivery,
   ouraDelivery,
   validOuraDelivery,
@@ -17,35 +17,37 @@ type Context = { params: Promise<{ provider: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const empty = (status: number) => new Response(null, { status, headers });
 function target(req: NextRequest) {
-  return trustedOrigin(req)?.startsWith("https://")
-    ? deliveryOwner()
-    : undefined;
+  return trustedOrigin(req)?.startsWith("https://") ? deliveryOwners() : [];
 }
 
 export async function GET(req: NextRequest, { params }: Context) {
-  const owner = target(req);
-  if (!owner || (await params).provider !== "oura") return empty(404);
+  const owners = target(req);
+  if (!owners.length || (await params).provider !== "oura") return empty(404);
   try {
-    const source = await deliverySource(owner, "oura");
-    if (!source) return empty(404);
-    const client = unseal<Grant>(owner, "oura", source.vault);
-    const value = challenge(
-      client.clientSecret,
-      owner,
-      req.nextUrl.searchParams,
-    );
-    return value
-      ? Response.json({ challenge: value }, { headers })
-      : empty(401);
+    let found = false;
+    for (const owner of owners) {
+      const source = await deliverySource(owner, "oura");
+      if (!source) continue;
+      found = true;
+      const client = unseal<Grant>(owner, "oura", source.vault);
+      const value = challenge(
+        client.clientSecret,
+        owner,
+        req.nextUrl.searchParams,
+      );
+      if (value) return Response.json({ challenge: value }, { headers });
+    }
+    return empty(found ? 401 : 404);
   } catch {
     return empty(503);
   }
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
-  const owner = target(req);
+  const owners = target(req);
   const { provider } = await params;
-  if (!owner || (provider !== "hevy" && provider !== "oura")) return empty(404);
+  if (!owners.length || (provider !== "hevy" && provider !== "oura"))
+    return empty(404);
   if (!req.body || Number(req.headers.get("content-length")) > 16384)
     return empty(413);
   if (
@@ -67,41 +69,52 @@ export async function POST(req: NextRequest, { params }: Context) {
       chunks.push(value);
     }
     const raw = Buffer.concat(chunks).toString("utf8");
-    const source = await deliverySource(owner, provider);
-    if (!source) return empty(404);
-    if (provider === "oura") {
-      const grant = unseal<Grant>(owner, "oura", source.vault);
-      if (!validOuraDelivery(grant.clientSecret, req.headers, raw))
-        return empty(401);
-      const event = ouraDelivery.safeParse(JSON.parse(raw));
-      if (!event.success) return empty(400);
-      // A signed change is a freshness hint. Never store the Oura payload.
-      if (!(await notifySource(owner, provider, source.revision)))
-        return empty(409);
-    } else {
-      if (
-        !validHevyDelivery(
-          owner,
-          source.vault,
-          req.headers.get("authorization"),
+    let signed = false,
+      found = false;
+    for (const owner of owners) {
+      const source = await deliverySource(owner, provider);
+      if (!source) continue;
+      found = true;
+      if (provider === "oura") {
+        const grant = unseal<Grant>(owner, "oura", source.vault);
+        if (!validOuraDelivery(grant.clientSecret, req.headers, raw)) continue;
+        signed = true;
+        const event = ouraDelivery.safeParse(JSON.parse(raw));
+        if (!event.success) return empty(400);
+        // Shared applications receive events for every Oura user. Ignore
+        // unrecognized or missing subjects, even when the signature is valid.
+        if (
+          (owners.length > 1 || grant.subject) &&
+          (!grant.subject || grant.subject !== event.data.user_id)
         )
-      )
-        return empty(401);
-      const event = hevyDelivery.safeParse(JSON.parse(raw));
-      if (!event.success) return empty(400);
-      if (!(await notifySource(owner, provider, source.revision)))
-        return empty(409);
-      // Hevy needs a 200 within five seconds. A missed update is recovered
-      // through the regular event feed on the next foreground check.
-      after(async () => {
-        try {
-          await updateHevy(owner, event.data.workoutId);
-        } catch {
-          /* Fall back to foreground sync. */
-        }
-      });
+          continue;
+        if (!(await notifySource(owner, provider, source.revision)))
+          return empty(409);
+      } else {
+        if (
+          !validHevyDelivery(
+            owner,
+            source.vault,
+            req.headers.get("authorization"),
+          )
+        )
+          continue;
+        const event = hevyDelivery.safeParse(JSON.parse(raw));
+        if (!event.success) return empty(400);
+        if (!(await notifySource(owner, provider, source.revision)))
+          return empty(409);
+        // A missed update is recovered by the next foreground check.
+        after(async () => {
+          try {
+            await updateHevy(owner, event.data.workoutId);
+          } catch {
+            /* Fall back to foreground sync. */
+          }
+        });
+      }
+      return empty(200);
     }
-    return empty(200);
+    return empty(signed ? 200 : found ? 401 : 404);
   } catch (e) {
     return empty(e instanceof SyntaxError ? 400 : 503);
   }

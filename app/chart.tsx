@@ -13,6 +13,14 @@ export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
 }
 function axis(m: Metric, dates: string[], height: number) {
+  if (m.group === "Mood") {
+    const first = m.id === "mood" ? 1 : 0,
+      top = m.id === "mood" ? 5 : m.id === "phq2" ? 6 : 4;
+    const y = (v: number) => 14 + (height * (top - v)) / (top - first);
+    const ticks =
+      m.id === "phq2" ? [0, 2, 4, 6] : [0, 1, 2, 3, 4].map((v) => v + first);
+    return { y, labels: ticks.map((v) => ({ y: y(v), label: String(v) })) };
+  }
   if (
     m.id === "workoutDays" ||
     m.id === "digitSpan" ||

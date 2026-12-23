@@ -51,7 +51,7 @@ export function LiveChecks({
     )
       return;
     const { oura, hevy, habitkit } = data.sources;
-    if (!oura?.connected && !hevy && !folder) return;
+    if (!oura?.connected && !hevy?.connected && !folder) return;
     running.current = true;
     const now = Date.now();
     const failures: string[] = [];
@@ -131,7 +131,7 @@ export function LiveChecks({
           : "",
       );
     } catch (e) {
-      if (e instanceof Problem && e.status === 401) await read();
+      if (e instanceof Problem && [401, 409].includes(e.status)) await read();
       else setIssue("Live updates paused. Checking again shortly.");
     } finally {
       running.current = false;

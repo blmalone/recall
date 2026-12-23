@@ -1,13 +1,23 @@
 # Baseline
 
-A private, single-user dashboard for focus, recovery and strength training. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
+A private dashboard for mood, focus, recovery and strength training. Sign in with Google or join by private invitation. Each person has their own records, settings and connections. Bring together [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data) and [Hevy](https://developers.hevy.com/) without sharing your data with an AI service.
 
 - **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
+- **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
 - **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. For more than 90 days, the chart starts with weekly averages, or monthly averages beyond 548 days. Use the interval menu to switch back to daily values. Touch, hover or use the arrow keys to see dates, readings and the number of recorded days per metric. Weeks start on Monday. Partial periods include only dates within the selected range. The statistics, table and Insights always use daily data.
 - **Insights** compares focus with sleep, HRV, readiness and how alert you felt. See which measurements helped estimate your later work ratings. Compare training days or optionally select a habit. See averages, group sizes, spread and missing dates.
 - **Settings** manages connections, imports, time zone, weight units and data removal.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
+
+## Daily mood
+
+Tap one of five faces on Overview to save an overall mood for the day. You can change it, undo it or tap a recent day to go back. Open **History** for a four-week calendar. Pick any date to view or edit it, or switch to 90 days, a year or all your data for a chart. Logging is optional. Blank days are gaps, and a day has at most one rating. There are no streaks or reminders. Invited accounts start with mood on Overview. Anyone can change this under **Settings → Time zone, units & profile** or open **Mood history** directly.
+
+- **Window, wave or note** adds optional context. A window means a period of relief and a wave means a flare of symptoms. Both can happen in the same day. These are [personal descriptions](https://www.nice.org.uk/guidance/ng215/evidence/d-withdrawal-symptoms-pdf-11018568641#page=77). They are never inferred from mood. Percentages use only days explicitly marked. A note, symptoms, how much they interfered and a medication change marker can be saved independently.
+- The five faces are a personal scale. A separate, optional **[PHQ-2](https://pubmed.ncbi.nlm.nih.gov/14583691/)** asks about two symptoms over the past two weeks. It is a screening questionnaire scored from 0 to 6. A score of 3 or more is a reason to follow up with a clinician. A lower score does not rule out concerns. The next questionnaire becomes available 14 days after the last one. Existing answers can be corrected.
+- The journal cannot distinguish withdrawal from returning depression or tell you when to change medication. Discuss symptoms and any changes with a prescriber. See [NICE guidance](https://www.nice.org.uk/guidance/ng222/chapter/Recommendations#stopping-antidepressant-medication). Nobody monitors the journal for emergencies.
+- **Journal data** exports a local CSV. Notes are excluded unless you choose to include them. Protect downloaded files like other health records. Removing an entry or clearing the journal does not remove copies already exported.
 
 ## Daily focus
 
@@ -90,6 +100,8 @@ Each import replaces a snapshot. It never appends another copy. If a file remove
 
 Generate a [personal API key](https://developers.hevy.com/api-key) in Hevy Pro. Connect in Settings. Hevy personal keys can modify data. Baseline uses only GET requests. It follows every page of `/v1/workouts` and checks `/v1/workouts/events` about once a minute while open. A notification can also request a specific saved workout by ID. Refresh replaces the snapshot after all pages succeed, so past edits or deletions are reflected. Workout descriptions, private notes and images are ignored. Open a session in Overview to see exercises, individual set types, weights and reps.
 
+Alternatively, use **Hevy → Import a CSV without an API key** in Settings with an [English Hevy export](https://help.hevyapp.com/hc/en-us/articles/43708290987415-Exporting-Your-Data-from-Hevy). The browser reads the file locally. Check your time zone first, preview the result and confirm to replace your uploaded workout history. This manual option does not need an API key. A file cannot overwrite a connected account.
+
 Workouts use the local start date in your chosen zone. Volume sums positive recorded weight × reps, including warm-ups. Body weight and assistance estimates are excluded. Values are stored in kilograms and can be displayed in pounds.
 
 **Exercise progress** uses working sets with at least one rep. Exercises match by name ignoring case and extra spaces, so equipment variations stay distinct. The top set is the heaviest set, with more reps breaking ties. Unweighted movements use the most reps in a set. Assisted movements use the least recorded assistance. A single session can have a different top set and total rep record.
@@ -98,7 +110,7 @@ The chart shows the top set for each training date, spaced by training day. The 
 
 ### Automatic updates
 
-With a single owner configured, open Settings and select **Enable Oura notifications**. Baseline verifies the callback and requests changes to enabled collections. An open dashboard renews subscriptions near expiry. Notifications only record the delivery time. No Oura readings are included in the saved notification.
+With a webhook owner configured, open Settings and select **Enable Oura notifications**. Baseline verifies the callback and requests changes to enabled collections. An open dashboard renews subscriptions near expiry. Notifications only record the delivery time. No Oura readings are included in the saved notification.
 
 For Hevy, choose **Workout notifications**, then copy the URL and authorization header into the webhook form in [Hevy Developers](https://developers.hevy.com/api-key). A webhook is a message from Hevy when a workout is saved. Baseline verifies the header, acknowledges the message and reads the workout directly from Hevy, even while the dashboard is closed. If you replace a key, update that header too. Clear the webhook in Hevy when disconnecting.
 
@@ -132,13 +144,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/006_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/007_work_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/008_memory.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/009_independent_focus.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/010_private_journal.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 009. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 010. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 
@@ -163,7 +176,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 1. Create a Postgres database, for example a Supabase project. Apply migrations as an administrator, then set a strong login password for `recall_app`. Use only this restricted role in the runtime. The health schema must remain outside Supabase's exposed schemas.
 2. Create a Google OAuth web application with `https://your-domain/auth/callback` as redirect URI. Only identity and email are requested. Set `ALLOWED_EMAIL` to the verified Google account. Pin `GOOGLE_SUB` to the account's stable Google identifier for third-party email domains or an additional identity restriction.
 3. Import your repository into Vercel as a Next.js project, select Node 24 and connect your HTTPS domain. Set the following private server variables before deploying. Keep health credentials out of previews. Do not use a `NEXT_PUBLIC_` prefix.
-4. Sign in, set your time zone and connect each source in Settings. Default preferences are America/New_York and kilograms.
+4. Sign in, set your time zone and connect each source in Settings. Default preferences are America/New_York and kilograms. Invited accounts start with their device time zone when available.
 
 | Variable | Value |
 | --- | --- |
@@ -172,7 +185,9 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | RECALL_LOCAL | false |
 | DATABASE_URL | Postgres URL for recall_app, using the appropriate pooler user suffix if required |
 | DATABASE_CA | Database certificate authority PEM, with literal `\n` for line breaks. Use certificate verification for remote databases |
-| ALLOWED_EMAIL | Single verified Google account |
+| ALLOWED_EMAIL | Verified Google account for the site owner |
+| MEMBER_EMAILS | Optional comma-separated list of addresses eligible for a private invitation |
+| MEMBER_ORIGIN | Optional exact production HTTPS origin for passkeys, matching APP_URL (default) or ALTERNATE_APP_URL |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth credentials |
 | GOOGLE_SUB | Optional Google subject restriction |
 | HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
@@ -180,12 +195,22 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | OURA_API_STORAGE_APPROVED | Leave false unless Oura has given prior written permission for API storage. Independent of personal file imports. |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 
-Keep the encryption key stable. Losing it requires reconnecting providers. The public source code contains no production data or login credentials.
+Keep the encryption key stable and backed up securely. Losing it makes journals, saved passkeys and provider credentials unreadable. The public source code contains no production data or login credentials.
+
+### Private invitations
+
+Leave `MEMBER_EMAILS` empty to run for one person. To add someone, set the private variables above in production and redeploy. Each lowercased address identifies one stable account. The public sign-in page does not list addresses. Adding an address alone grants no access to records.
+
+1. As the Google owner, open **Settings → Create invitation**. Send the generated link only to the intended address. It is a secret, works once and expires after 24 hours. Replacing or cancelling a pending invitation invalidates its link. The server stores a digest of the link secret. There is no built-in email delivery service.
+2. On their own device the recipient opens the link, enters the invited email and creates a passkey. They can return with **Continue with a passkey**. The browser verifies them with their device lock or biometrics. Use a passkey manager with recovery or sync. One passkey is registered per account. The owner cannot replace it in the app.
+3. Each person can authorize Oura, connect Hevy or import files in Settings. If the owner configured Oura before issuing the invitation, the member can use that application registration to grant their own access. Tokens and measurements are never copied. With multiple accounts, notification routing checks the provider account or an account-specific credential. Foreground refresh works independently.
+
+To suspend a member, remove the address from the production configuration and redeploy. This leaves their stored records intact. Removing an address does not revoke provider-side authorizations. Verify identity independently before recovering a lost passkey. Recovery requires an administrator to invalidate just that account’s access record and issue a new invitation. Never reuse an address for another person.
 
 ## Architecture and privacy
 
 Next.js serves a static interface and authenticated route handlers. A signed, HTTP-only secure session identifies the owner. State-changing dashboard requests require a matching origin. Server responses containing health data are marked private and uncacheable. Charts use local SVG with keyboard, touch and pointer interaction. No analytics, inference services or external font requests are needed.
 
-Postgres enforces owner policies for sources, workout details and preferences. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. The authenticated dashboard receives a compact top set and rep total per exercise and session. Opening an individual workout loads the full set list separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
+Postgres enforces per-account access for sources, workout details, focus, journal entries, sign-in records and preferences. Journal content is encrypted on the server and bound to the account and date. Dates and edit timestamps remain visible. The host controls the keys and can technically read the contents. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. The authenticated dashboard receives a compact top set and rep total per exercise and session. Opening an individual workout loads the full set list separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
 
 Licensed under [MIT](LICENSE).

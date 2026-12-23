@@ -1,15 +1,17 @@
 import {
-  deliveryOwner,
+  deliveryOwners,
   registerOura,
   hevyAuthorization,
 } from "./notifications";
 import postgres from "postgres";
 import { dayAt, fromNoon, shift } from "./calendar";
 import type { FocusCheck, FocusResult, FocusTest } from "./focus";
+import type { Journal, JournalEntry } from "./journal";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { workingSets } from "./training";
-import { history, heartRates, renew, type Grant } from "./oura";
+import { members } from "./household";
+import { history, heartRates, renew, ouraSubject, type Grant } from "./oura";
 import { mergeRing, replaceReadings } from "./ring";
 import { apiStorageApproved } from "./storage";
 import { keyReady, seal, unseal } from "./vault";
@@ -59,11 +61,12 @@ export async function close() {
 const fallback: Settings = { zone: "America/New_York", weight: "kg" };
 async function preferences(sql: Tx): Promise<Settings> {
   const [p] =
-    await sql`select zone,weight,height_cm,weight_kg from health.preferences`;
+    await sql`select zone,weight,height_cm,weight_kg,mood_first from health.preferences`;
   return p
     ? {
         zone: p.zone,
         weight: p.weight,
+        moodFirst: p.mood_first ?? undefined,
         heightCm: p.height_cm ?? undefined,
         weightKg: p.weight_kg ?? undefined,
       }
@@ -76,7 +79,7 @@ export async function dashboard(owner: string, email: string) {
       settings: await preferences(sql),
       sources: {},
       secureSetup: keyReady(),
-      delivery: deliveryOwner() === owner,
+      delivery: deliveryOwners().includes(owner),
       storeApi: apiStorageApproved(),
       ring: {},
       habits: [],
@@ -176,7 +179,17 @@ export async function dashboard(owner: string, email: string) {
         { ...rating, recorded: recorded.toISOString() },
       ]),
     );
-    return { ...result, focus, workRatings };
+    const journal: Journal = {};
+    const entries = await sql<(Entry & { content: string })[]>`
+      select day::text,recorded,revision,content from health.journal order by day`;
+    for (const { day, recorded, revision, content } of entries) {
+      journal[day] = {
+        recorded: recorded.toISOString(),
+        revision,
+        entry: unseal<JournalEntry>(owner, "journal/" + day, content),
+      };
+    }
+    return { ...result, focus, workRatings, journal };
   });
 }
 const focusConflict = () =>
@@ -269,15 +282,81 @@ export function saveWorkRating(
     if (!saved.length) throw focusConflict();
   });
 }
-export function saveSettings(
+const journalConflict = () =>
+  new Problem(
+    "This entry changed on another device. Check the latest version before editing again.",
+    409,
+  );
+
+export function saveJournal(
   owner: string,
-  { zone, weight, heightCm, weightKg }: Settings,
+  day: string,
+  entry: JournalEntry | null,
+  revision?: string,
 ) {
   return transaction(owner, async (sql) => {
-    await sql`insert into health.preferences(zone,weight,height_cm,weight_kg)
-      values(${zone},${weight},${heightCm ?? null},${weightKg ?? null})
+    const today = dayAt(new Date(), (await preferences(sql)).zone);
+    if (entry && day > today)
+      throw new Problem("Choose today or an earlier date.");
+    let prior: JournalEntry | undefined;
+    if (revision) {
+      const [removed] =
+        await sql`delete from health.journal where day=${day} and revision=${revision} returning content`;
+      if (!removed) throw journalConflict();
+      prior = unseal<JournalEntry>(owner, "journal/" + day, removed.content);
+    }
+    if (!entry) {
+      if (!revision) throw journalConflict();
+      return null;
+    }
+    if (entry.phq && !prior?.phq) {
+      if (day !== today)
+        throw new Problem("Complete the two-week check for today.");
+      const recent =
+        await sql`select day::text,content from health.journal where day between ${shift(today, -13)} and ${today}`;
+      if (
+        recent.some(
+          (row) =>
+            unseal<JournalEntry>(owner, "journal/" + row.day, row.content).phq,
+        )
+      )
+        throw new Problem(
+          "You’ve already completed a check within the last two weeks.",
+          409,
+        );
+    }
+    const content = seal(owner, "journal/" + day, entry);
+    const [saved] =
+      await sql`insert into health.journal(day,content) values(${day},${content}) on conflict do nothing returning revision,recorded`;
+    if (!saved) throw journalConflict();
+    return {
+      revision: saved.revision as string,
+      recorded: saved.recorded.toISOString() as string,
+      entry,
+    };
+  });
+}
+// Delete only the versions that were on screen at confirmation. An edit
+// on another device makes the transaction roll back instead of disappearing.
+export function clearJournal(owner: string, revisions: string[]) {
+  return transaction(owner, async (sql) => {
+    const deleted =
+      await sql`delete from health.journal where revision in ${sql(revisions)} returning day`;
+    if (deleted.length !== revisions.length) throw journalConflict();
+    const [newer] = await sql`select 1 from health.journal limit 1`;
+    if (newer) throw journalConflict();
+  });
+}
+
+export function saveSettings(
+  owner: string,
+  { zone, weight, heightCm, weightKg, moodFirst }: Settings,
+) {
+  return transaction(owner, async (sql) => {
+    await sql`insert into health.preferences(zone,weight,height_cm,weight_kg,mood_first)
+      values(${zone},${weight},${heightCm ?? null},${weightKg ?? null},${moodFirst ?? null})
       on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight,
-      height_cm=excluded.height_cm,weight_kg=excluded.weight_kg`;
+      height_cm=excluded.height_cm,weight_kg=excluded.weight_kg,mood_first=coalesce(excluded.mood_first,health.preferences.mood_first)`;
   });
 }
 
@@ -420,6 +499,12 @@ export async function connectOura(
   grant: Grant,
   rev: string | null,
 ) {
+  if (members().length && !grant.subject)
+    grant = {
+      ...grant,
+      subject: await ouraSubject(grant.access),
+      subjectCheckedAt: Date.now(),
+    };
   const vault = seal(owner, "oura", grant);
   return transaction(owner, async (sql) => {
     if (!rev) return snapshot(sql, "oura", null, {}, vault, null);
@@ -450,8 +535,22 @@ function ouraAccess(owner: string) {
       await sql`select revision,vault from health.sources where provider='oura' for update`;
     if (!row?.vault) throw new Problem("Connect Oura first.");
     let grant = unseal<Grant>(owner, "oura", row.vault);
+    let changed = false;
     if (grant.expires < Date.now() + 180000) {
-      grant = await renew(grant);
+      grant = { ...(await renew(grant)), subject: grant.subject };
+      changed = true;
+    }
+    // A missing permission or a provider outage should not slow every pulse refresh.
+    if (
+      members().length &&
+      !grant.subject &&
+      Date.now() - (grant.subjectCheckedAt ?? 0) >= 3600000
+    ) {
+      grant.subject = await ouraSubject(grant.access);
+      grant.subjectCheckedAt = Date.now();
+      changed = true;
+    }
+    if (changed) {
       await sql`update health.sources set vault=${seal(owner, "oura", grant)} where provider='oura'`;
     }
     return {
@@ -544,11 +643,20 @@ export async function syncPulse(
 export async function saveWorkouts(
   owner: string,
   items: WorkoutDetail[],
-  vault: string,
+  vault: string | null,
   rev: string | null,
   now: Date,
 ) {
   return transaction(owner, async (sql) => {
+    if (vault === null) {
+      const [active] =
+        await sql`select vault is not null as connected from health.sources where provider='hevy' for update`;
+      if (active?.connected)
+        throw new Problem(
+          "Remove the live Hevy connection before using a file.",
+          409,
+        );
+    }
     const summary = items.map(({ detail: _, ...item }) => item);
     await snapshot(sql, "hevy", rev, summary, vault, now);
     await sql`delete from health.sessions`;
@@ -684,7 +792,7 @@ export async function enableDelivery(
   origin: string,
 ) {
   if (
-    owner !== deliveryOwner() ||
+    !deliveryOwners().includes(owner) ||
     ![process.env.APP_URL, process.env.ALTERNATE_APP_URL].includes(origin) ||
     !origin.startsWith("https://")
   )

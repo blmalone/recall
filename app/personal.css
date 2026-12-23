@@ -1,0 +1,1108 @@
+.login .keyLogin {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 360px;
+}
+.login .keyLogin .button {
+  margin: -10px 0 0;
+  gap: 10px;
+}
+.login .keyLogin p {
+  font-size: 13px;
+  margin: 0;
+}
+.login.invited {
+  padding-block: 45px;
+  gap: 25px;
+}
+.login .enrolling {
+  text-align: left;
+  justify-items: stretch;
+}
+.login .enrolling label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.login .enrolling input {
+  font-size: 16px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  border-radius: 10px;
+  padding: 12px;
+}
+.login .enrolling .button {
+  margin-top: 5px;
+}
+.enrolling a {
+  color: var(--green);
+}
+.invitation {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+.invitation small {
+  display: block;
+}
+.invitation p {
+  font-size: 13px;
+  max-width: 68ch;
+}
+.inviteActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+.inviteActions .button svg {
+  color: inherit;
+}
+.inviteActions .button {
+  min-height: 44px;
+}
+
+/* Journal */
+.journalBack {
+  margin-bottom: 10px;
+  color: var(--muted);
+}
+.journal .pageTitle {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.journalGrid {
+  display: grid;
+  grid-template-columns: minmax(370px, 1fr) minmax(0, 1.5fr);
+  grid-template-areas: "screen history";
+  gap: var(--gap);
+  align-items: start;
+}
+.journalGrid > .panel {
+  padding: var(--pad);
+}
+.twoWeek {
+  display: grid;
+  gap: 16px;
+}
+.twoWeek {
+  grid-area: screen;
+}
+.journalHistory {
+  grid-area: history;
+  align-self: stretch;
+}
+.journal .button,
+.journalForm .button {
+  min-height: 44px;
+}
+.journal .link {
+  min-height: 37px;
+  font-size: 13px;
+}
+.journalGrid p {
+  font-size: 13.5px;
+  color: var(--sub);
+}
+.journalDetail {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.journalDetail > div,
+.previousChecks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.journalDetail > div {
+  gap: 6px 15px;
+}
+.journalDetail > div span {
+  color: var(--sub);
+  font-size: 13px;
+}
+.journalDetail .journalMarker {
+  color: var(--lilac);
+}
+.journalDetail .journalNote {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.journalRanges {
+  display: flex;
+  background: #101216;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.journalRanges button {
+  border-radius: 7px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 530;
+  min-width: 40px;
+  min-height: 33px;
+}
+.journalRanges [aria-pressed="true"] {
+  color: var(--text);
+  background: var(--track);
+}
+.journalCounts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 28px 0 12px;
+}
+.journalCounts span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--sub);
+  margin-bottom: 6px;
+}
+.journalCounts i,
+.journalPatterns i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.journalCounts strong {
+  font-size: 27px;
+  font-weight: 530;
+  letter-spacing: -0.04em;
+}
+.journalCounts small {
+  margin-left: 3px;
+}
+.journalHistory .journalCaption,
+.journalHistory .journalCompare,
+.timelineKey {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.journalPlot {
+  display: flex;
+  position: relative;
+  height: 144px;
+  margin: 25px 0 6px;
+  gap: clamp(3px, 0.37vw, 6px);
+}
+.journalPlot.dense {
+  gap: 1px;
+}
+.journalPlot .period {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  padding: 4px 0 19px;
+}
+.patternBar {
+  height: 100%;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden;
+  background: #282d34;
+}
+.dense .patternBar {
+  border-radius: 2px;
+}
+.period.chosen .patternBar {
+  outline: 1.5px solid var(--text);
+  outline-offset: 2px;
+}
+.dense .chosen .patternBar {
+  outline-offset: 0;
+}
+.period i {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--lilac);
+  transform: translateX(-50%) rotate(45deg);
+}
+.journalPlot input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+}
+.journalPlot:focus-within {
+  outline: 1px solid var(--green);
+  outline-offset: 6px;
+  border-radius: 3px;
+}
+.journalPlotDates,
+.timelineKey,
+.plotReadout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.journalPlotDates {
+  font-family: var(--mono);
+  color: var(--muted);
+  font-size: 12px;
+}
+.timelineKey {
+  margin: 14px 0 20px;
+}
+.timelineKey span + span {
+  color: var(--lilac);
+}
+.plotReadout {
+  padding: 16px 0 2px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.plotReadout span {
+  color: var(--sub);
+}
+.journalCompare {
+  margin-top: 15px;
+}
+.journalTag {
+  color: var(--lilac);
+  font: 12px var(--mono);
+}
+.screenScore {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.screenScore strong {
+  font-size: 31px;
+  font-weight: 520;
+  letter-spacing: -0.04em;
+}
+.screenScore strong small {
+  font-size: 21px;
+  margin-left: 2px;
+}
+.screenScore span {
+  font-size: 13px;
+}
+.screenScore span small {
+  display: block;
+}
+.twoWeek .checkAdvice {
+  color: #ffccad;
+}
+.twoWeek details > div {
+  max-height: 225px;
+  overflow: auto;
+}
+.journal summary {
+  font-size: 13px;
+  color: var(--sub);
+  padding: 5px 0;
+}
+.twoWeek details button {
+  width: 100%;
+  height: 44px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.twoWeek details button span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--lilac);
+}
+.twoWeek details svg {
+  width: 14px;
+}
+.journalSafety {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 30px 0 12px;
+  max-width: 830px;
+}
+.journalSafety svg {
+  color: var(--muted);
+  margin-top: 2px;
+}
+.journalSafety h3 {
+  font-size: 14px;
+  color: var(--sub);
+}
+.journalSafety p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.journalSafety details {
+  margin-top: 6px;
+}
+.journalSafety a {
+  color: var(--green);
+}
+.journalForm {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+.journalForm :is(legend, label, .journalDetails) {
+  font-size: 13px;
+  font-weight: 520;
+}
+.journalForm p {
+  font-size: 14px;
+  color: var(--sub);
+}
+.journalDate {
+  margin-top: -10px;
+}
+.journalForm fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.journalForm legend {
+  margin: 0 0 10px;
+  padding: 0;
+}
+.journalForm fieldset button,
+.screenItem label {
+  border-radius: 10px;
+  padding: 10px;
+  min-height: 44px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+}
+.journalForm fieldset button[aria-pressed="true"],
+.screenItem label:has(:checked) {
+  background: var(--weak);
+  border-color: var(--green);
+  color: var(--green);
+}
+.journalPatterns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.journalPatterns button {
+  font-size: 14px;
+  font-weight: 510;
+  line-height: 1.5;
+}
+.journalPatterns small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.journalPatterns i {
+  margin-right: 7px;
+}
+.journalScale div {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.journalScale button {
+  text-align: center;
+  font-size: 15px;
+}
+.journalScale small,
+.journalDetails {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.journalScale small {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.journalScale small span:last-child {
+  text-align: right;
+}
+.journalDetails {
+  align-items: center;
+  color: var(--sub);
+  min-height: 40px;
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.journalDetails[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.symptomChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.symptomChoices button {
+  font-size: 12px;
+}
+.journalForm :is(textarea, select) {
+  font:
+    400 16px/1.4 Inter,
+    sans-serif;
+  background: #111418;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 10px;
+  margin-top: 7px;
+  display: block;
+  width: 100%;
+  resize: vertical;
+  color: var(--text);
+}
+.journalForm .journalRemove {
+  color: var(--red);
+  min-height: 40px;
+  font-size: 13px;
+}
+.screenItem label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 450;
+}
+.screenItem label + label {
+  margin-top: 5px;
+}
+.screenItem input {
+  accent-color: var(--green);
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.journalForm [role="alert"],
+.login .keyLogin [role="alert"],
+.invitation [role="alert"] {
+  color: var(--red);
+  font-size: 13px;
+}
+@media (hover: hover) {
+  .journalForm fieldset button[aria-pressed="false"]:hover,
+  .screenItem label:hover {
+    border-color: #55636a;
+  }
+  .journalRanges button:hover {
+    color: var(--text);
+  }
+}
+@media (max-width: 960px) {
+  .journalGrid {
+    grid-template-columns: 1fr;
+    grid-template-areas: "history" "screen";
+  }
+  .journal {
+    max-width: 735px;
+    margin: auto;
+  }
+}
+@media (max-width: 610px) {
+  .journal .pageTitle .button {
+    min-height: 40px;
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+  .journalHistory > .row {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .journalRanges button {
+    min-width: 36px;
+    min-height: 35px;
+  }
+  .journalCounts {
+    margin: 19px 0 10px;
+    gap: 6px;
+  }
+  .journalCounts span {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .journalCounts strong {
+    font-size: 22px;
+  }
+  .journalCounts small {
+    font-size: 11px;
+    margin-left: 1px;
+  }
+  .journalPlot {
+    height: 100px;
+    gap: 3px;
+    margin: 18px 0 4px;
+  }
+  .patternBar {
+    border-radius: 3px;
+  }
+  .period.chosen .patternBar {
+    outline-offset: 1px;
+  }
+  .journalPlotDates,
+  .timelineKey,
+  .journalHistory .journalCompare {
+    font-size: 11.5px;
+  }
+  .journalSafety {
+    gap: 8px;
+  }
+  .journalForm {
+    gap: 15px;
+  }
+  .journalForm fieldset button {
+    padding: 9px;
+  }
+  .journalForm .button {
+    min-height: 46px;
+  }
+}
+@media (max-width: 390px) {
+  .journal .pageTitle h1 {
+    font-size: 25px;
+  }
+  .journal .pageTitle .button svg {
+    display: none;
+  }
+  .journalCounts small {
+    display: block;
+  }
+  .journalCounts span {
+    font-size: 11px;
+  }
+  .journalPatterns small {
+    font-size: 11.5px;
+  }
+  .journalRanges {
+    width: 100%;
+  }
+  .journalRanges button {
+    flex: 1;
+  }
+}
+.filePreview {
+  display: grid;
+  gap: 9px;
+  padding: 15px;
+  background: var(--raised);
+  border-radius: 12px;
+}
+.filePreview .confirmBox {
+  margin-top: 6px;
+}
+
+/* Daily mood */
+.quickMood {
+  padding: var(--pad) var(--pad) 12px;
+  margin-bottom: var(--gap);
+  background: linear-gradient(115deg, #1c1d26 0%, var(--panel) 58%);
+  border-color: #30343d;
+  min-width: 0;
+}
+.quickMood > .row {
+  gap: 8px;
+}
+.quickMood h2 {
+  font-size: 20px;
+}
+.quickMood .link,
+.journalToolbar {
+  font-size: 13px;
+}
+.quickMood .link {
+  white-space: nowrap;
+  min-height: 38px;
+}
+.quickMood fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin-inline: 0;
+}
+.moodFaces {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 17px 0 9px;
+}
+[data-mood="1"] {
+  --tone: #ec9e98;
+}
+[data-mood="2"] {
+  --tone: #efbd96;
+}
+[data-mood="3"] {
+  --tone: #bfb6e9;
+}
+[data-mood="4"] {
+  --tone: #91cceb;
+}
+[data-mood="5"] {
+  --tone: #8de4c5;
+}
+.moodFaces button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 1px;
+  min-height: 82px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 480;
+  line-height: 1.3;
+  background: color-mix(in srgb, var(--tone) 5%, #17191f);
+  border: 1px solid color-mix(in srgb, var(--tone) 10%, #20232b);
+  border-radius: 13px;
+  transition:
+    background 0.2s,
+    border-color 0.18s,
+    box-shadow 0.25s,
+    transform 0.17s;
+}
+.moodFaces svg {
+  width: 35px;
+  height: 35px;
+  color: var(--tone);
+  transition: transform 0.2s;
+}
+.moodFaces button[aria-pressed="true"] {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, #15181d);
+  border-color: var(--tone);
+  box-shadow: 0 2px 22px -8px color-mix(in srgb, var(--tone) 33%, transparent);
+}
+.moodFaces button[aria-pressed="true"] svg {
+  animation: chooseMood 0.32s cubic-bezier(0.25, 0.65, 0.34, 1) both;
+}
+.moodFaces button:active {
+  transform: scale(0.95);
+  transition-duration: 0.08s;
+}
+@keyframes chooseMood {
+  0% {
+    transform: scale(0.87);
+  }
+  55% {
+    transform: translateY(-2px) scale(1.12);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+.moodFooter,
+.moodSaved,
+.connectOptional {
+  display: flex;
+  align-items: center;
+}
+.moodFooter {
+  gap: 12px;
+  min-height: 42px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.moodFooter .link {
+  color: var(--sub);
+  gap: 6px;
+  min-height: 42px;
+}
+.moodFooter > .link:first-child {
+  margin-right: auto;
+}
+.moodSaved {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.moodSaved svg {
+  color: var(--green);
+  width: 14px;
+}
+.moodEdit {
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+}
+.moodEdit .link {
+  font-size: 13px;
+}
+.quickMood [role="alert"] {
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.quickMood .moodWeek {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 7px;
+  padding: 11px 0 2px;
+}
+.moodWeek button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: 64px;
+  gap: 7px;
+  border-radius: 10px;
+  min-width: 0;
+}
+.moodWeek button small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.moodWeek button[aria-current="date"] {
+  background: #ffffff09;
+}
+.moodWeek button[aria-current="date"] small {
+  color: var(--text);
+}
+.moodWeek span,
+.moodWeek svg {
+  color: var(--tone);
+  height: 21px;
+  width: 21px;
+}
+.moodWeek span {
+  border: 1px dashed #50565e;
+  border-radius: 50%;
+  transform: scale(0.85);
+}
+.connectOptional {
+  justify-content: space-between;
+  padding: 17px var(--pad);
+}
+.connectOptional small {
+  display: block;
+  margin-top: 2px;
+}
+.connectOptional svg {
+  color: var(--muted);
+}
+.journalToolbar,
+.moodMean {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.journalToolbar {
+  margin: 0 0 17px;
+  color: var(--muted);
+}
+.journal .pageTitle {
+  margin-bottom: 16px;
+}
+.moodHistoryTop {
+  display: grid;
+  grid-template-columns: minmax(370px, 1fr) minmax(0, 1.5fr);
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.moodHistoryTop > div {
+  min-width: 0;
+}
+.moodHistoryTop > div:only-child {
+  grid-column: 1/-1;
+}
+.moodHistoryTop .quickMood {
+  margin: 0;
+}
+.moodHistoryTop .moodFaces {
+  gap: 6px;
+}
+.moodHistoryTop .moodFaces button {
+  font-size: 11.5px;
+}
+.moodHistoryTop .journalDetail {
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px var(--pad);
+}
+.moodHistory {
+  padding: var(--pad);
+}
+.moodHistory p {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.moodMean {
+  justify-content: flex-start;
+  align-items: baseline;
+  margin: 10px 0 3px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.moodMean strong {
+  font-size: 29px;
+  color: var(--text);
+  font-weight: 540;
+  letter-spacing: -0.04em;
+}
+.moodHistory > small {
+  display: block;
+  margin-top: 8px;
+}
+.journalGrid.noContext {
+  grid-template-areas: "screen";
+  grid-template-columns: 1fr;
+}
+.journalGrid.noContext .twoWeek .button {
+  justify-self: start;
+}
+@media (hover: hover) {
+  .moodFaces button:hover {
+    border-color: color-mix(in srgb, var(--tone) 55%, #20232b);
+  }
+  .moodFaces button[aria-pressed="false"]:hover svg {
+    transform: translateY(-2px);
+  }
+  .moodWeek button:hover {
+    background: var(--raised);
+  }
+  .moodFooter .link:hover {
+    color: var(--text);
+  }
+}
+@media (max-width: 960px) {
+  .moodHistoryTop {
+    grid-template-columns: 1fr;
+  }
+  .moodHistoryTop .moodFaces button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 750px) {
+  .journalToolbar {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .journalToolbar .journalRanges {
+    width: 100%;
+  }
+  .journalToolbar .journalRanges button {
+    flex: 1;
+  }
+  .quickMood {
+    padding: 12px var(--pad) 10px;
+  }
+  .quickMood h2 {
+    font-size: 17px;
+  }
+  .quickMood .link {
+    font-size: 12.5px;
+  }
+  .moodFaces {
+    gap: 6px;
+    margin: 12px 0 5px;
+  }
+  .moodFaces svg {
+    width: 30px;
+    height: 30px;
+  }
+  .moodFaces button,
+  .moodHistoryTop .moodFaces button {
+    font-size: 11.5px;
+    gap: 9px;
+    border-radius: 11px;
+    padding: 13px 1px;
+    min-height: 79px;
+    letter-spacing: -0.02em;
+  }
+  .quickMood .moodWeek {
+    gap: 1px;
+    padding: 9px 0 0;
+    margin-top: 4px;
+  }
+  .moodWeek button {
+    height: 59px;
+  }
+  .moodWeek button small {
+    font-size: 11px;
+  }
+  .moodFooter {
+    gap: 0 10px;
+  }
+  .moodSaved {
+    font-size: 11.5px;
+  }
+  .moodHistoryTop .quickMood .datefield {
+    min-width: 60px;
+  }
+}
+@media (max-width: 374px) {
+  .moodFaces,
+  .moodHistoryTop .moodFaces {
+    gap: 4px;
+    margin-inline: -6px;
+  }
+  .moodFaces button:last-child span {
+    letter-spacing: -0.06em;
+  }
+  .moodFaces button,
+  .moodHistoryTop .moodFaces button {
+    font-size: 10.5px;
+    letter-spacing: -0.04em;
+  }
+  .quickMood .link {
+    font-size: 11.5px;
+  }
+  .quickMood h2 {
+    font-size: 15px;
+  }
+  .moodFooter {
+    gap: 0 7px;
+  }
+  .moodSaved {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moodFaces button[aria-pressed="true"] svg {
+    animation: none;
+  }
+  .moodFaces button,
+  .moodFaces svg {
+    transition: none;
+  }
+}
+
+.focusFold {
+  margin-top: var(--gap);
+}
+.focusFold summary {
+  display: flex;
+  min-height: 48px;
+  list-style: none;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  font-size: 13px;
+  color: var(--muted);
+}
+.focusFold summary::-webkit-details-marker {
+  display: none;
+}
+.focusFold summary svg:last-child {
+  margin-left: auto;
+  transition: transform 0.2s;
+}
+.focusFold[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.focusFold[open] .focusPanel {
+  animation: enter 0.18s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .focusFold[open] .focusPanel {
+    animation: none;
+  }
+}
+
+.moodHistoryTop > div {
+  scroll-margin-top: 14px;
+}
+.moodCalendar {
+  margin: 16px -5px 0;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px 1px;
+}
+.moodCalendar small {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.2;
+}
+.moodCalendar > small {
+  padding-bottom: 6px;
+}
+.moodCalendar button {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 54px;
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.moodCalendar button[data-mood] small {
+  color: var(--sub);
+}
+.moodCalendar button[aria-current="date"] {
+  background: color-mix(in srgb, var(--tone, var(--muted)) 9%, var(--panel));
+  border-color: color-mix(in srgb, var(--tone, var(--muted)) 42%, transparent);
+}
+.moodCalendar button[aria-current="date"] small {
+  color: var(--text);
+}
+.moodCalendar svg {
+  color: var(--tone);
+  height: 21px;
+  width: 21px;
+}
+.moodCalendar span {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  margin: 2px 0;
+  border: 1px dashed var(--edge);
+}
+.moodCalendar button[data-detail]::after {
+  position: absolute;
+  bottom: 2px;
+  right: calc(50% - 2px);
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--green);
+}
+@media (hover: hover) {
+  .moodCalendar button:hover {
+    background: var(--raised);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moodFaces button[aria-pressed="true"] svg {
+    animation: none;
+  }
+  .moodFaces button:active {
+    transform: none;
+  }
+  .moodFaces button,
+  .moodCalendar button,
+  .moodFaces svg {
+    transition: none;
+  }
+}

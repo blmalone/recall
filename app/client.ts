@@ -1,4 +1,5 @@
 import { Problem, type Provider } from "../lib/types";
+import type { Journal } from "../lib/journal";
 import type { Model } from "../lib/metrics";
 export type Panel =
   | "oura"
@@ -12,11 +13,20 @@ export type Controls = {
   model: Model;
   afternoon: boolean;
   reload: () => Promise<boolean>;
+  recordJournal: (day: string, row: Journal[string] | null) => void;
   busy: string;
   open: (p: Panel) => void;
   trend: (id: string, date: string) => void;
   sync: (p: Provider, full?: boolean, from?: string) => void;
 };
+// Tie this tab to its first successful dashboard read. A cookie can change
+// in a second tab while a folder import or an edit is still in progress.
+let viewTag: string | undefined;
+export class SignInRequired extends Problem {
+  constructor(public passkey: boolean) {
+    super("Sign in to continue.", 401);
+  }
+}
 export async function api<T>(
   payload?: unknown,
   signal?: AbortSignal,
@@ -29,7 +39,14 @@ export async function api<T>(
       ...(payload
         ? {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            keepalive:
+              typeof payload === "object" &&
+              "op" in payload &&
+              payload.op === "journal",
+            headers: {
+              "Content-Type": "application/json",
+              ...(viewTag ? { "X-Baseline-View": viewTag } : {}),
+            },
             body: JSON.stringify(payload),
           }
         : {}),
@@ -38,11 +55,20 @@ export async function api<T>(
     throw new Problem("Unable to connect. Check your connection and retry.");
   }
   const value = await response.json().catch(() => null);
+  if (response.status === 401)
+    throw new SignInRequired(value?.passkey === true);
   if (!response.ok || !value)
     throw new Problem(
       value?.error ?? "The request couldn’t finish. Try again.",
       response.status,
     );
+  if (!payload) {
+    if (viewTag && value.viewTag !== viewTag) {
+      location.replace("/");
+      throw new SignInRequired(false);
+    }
+    viewTag = value.viewTag;
+  }
   return value;
 }
 export function message(error: unknown) {

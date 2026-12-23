@@ -15,6 +15,8 @@ import {
 
 export type Client = { clientId: string; clientSecret: string };
 export type Grant = Client & {
+  subject?: string;
+  subjectCheckedAt?: number;
   access: string;
   refresh: string;
   expires: number;
@@ -150,6 +152,24 @@ export function finish(p: Pending, origin: string, q: URLSearchParams) {
     },
     (p.extended ? standard + " " + expanded : standard).split(" "),
   );
+}
+// Oura returns just its account identifier without the personal/email scopes.
+// Subscriptions cover the entire app, so never route by client ID alone.
+export async function ouraSubject(access: string) {
+  try {
+    const data = await provider(
+      "Oura",
+      "https://api.ouraring.com/v2/usercollection/personal_info",
+      {
+        headers: { Authorization: "Bearer " + access },
+      },
+      AbortSignal.timeout(4500),
+    );
+    return z.object({ id: z.string().min(1).max(200) }).parse(data).id;
+  } catch {
+    // A missing ID disables push for this account. Foreground sync still works.
+    return undefined;
+  }
 }
 export function renew(grant: Grant) {
   return exchange(
