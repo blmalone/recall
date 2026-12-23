@@ -63,14 +63,18 @@ export default function Privacy() {
         notes, photos and descriptions are omitted.
       </p>
       <p>
-        Daily focus is optional. The check runs in your browser. At completion
-        it saves the date and time, your alertness rating, the input method used
-        for reaction time, median response time, tap counts, matches and errors.
-        For working memory it saves your longest correct digit span and the
-        number of sequences you reversed correctly. Individual tap times,
-        symbols, digits and your answers stay on your device. A completed redo
-        replaces the current day’s check. Open a result and select How to read
-        this to remove it.
+        Daily focus is optional. Each test runs in your browser and saves
+        separately when you finish. Baseline records the test, date, completion
+        time, alertness rating and input method. Reaction time saves the median
+        response time and tap counts. Matching saves correct matches and errors.
+        Working memory saves your longest correct digit span and the number of
+        sequences you reversed correctly. Individual tap times, symbols, digits
+        and answers stay on your device.
+      </p>
+      <p>
+        A completed redo replaces only that test for today. Open How to read
+        this in Daily focus to remove an individual result or all tests for a
+        day.
       </p>
       <p>
         From noon you can separately rate your focus at work. Baseline saves the

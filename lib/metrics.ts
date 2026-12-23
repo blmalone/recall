@@ -1,5 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
-import { median, memoryRounds, slowRate } from "./focus";
+import { median, memoryRounds, readingFor, slowRate } from "./focus";
 import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
@@ -33,7 +33,7 @@ const focusMetrics = {
     "Felt alertness",
     "/5",
     lilac,
-    "Your rating before the check, from 1 (foggy) to 5 (sharp).",
+    "Your rating before the first saved test of the day, from 1 (foggy) to 5 (sharp).",
   ],
   matches: [
     "Symbol matches",
@@ -175,17 +175,21 @@ export function buildModel(
   }
   for (const [date, check] of Object.entries(data.focus ?? {})) {
     activityDates.add(date);
-    for (const key of focusKeys) {
-      if (key === "digitSpan" || key === "recallAccuracy") {
-        if (check.memory)
-          metrics[key].values[date] =
-            key === "digitSpan"
-              ? check.memory.span
-              : (100 * check.memory.correct) / memoryRounds;
-      } else {
-        metrics[key].values[date] =
-          key === "slowRate" ? slowRate(check) : check[key];
-      }
+    const { reaction, matching, memory } = check;
+    const first = readingFor(check, "alertness");
+    if (first) metrics.alertness.values[date] = first.alertness;
+    if (reaction) {
+      metrics.slowRate.values[date] = slowRate(reaction);
+      metrics.reaction.values[date] = reaction.reaction;
+    }
+    if (matching) {
+      metrics.matches.values[date] = matching.matches;
+      metrics.errors.values[date] = matching.errors;
+    }
+    if (memory) {
+      metrics.digitSpan.values[date] = memory.span;
+      metrics.recallAccuracy.values[date] =
+        (100 * memory.correct) / memoryRounds;
     }
   }
   metrics.workFocus = {
@@ -431,28 +435,33 @@ export function focusPattern(
   const checked = dates
     .map((d) => shift(d, 1))
     .filter((d) => checks[d] && d <= model.today);
-  const last = checked.at(-1);
-  const input = last && checks[last].input;
-  const sameInput = checked.filter((day) => checks[day].input === input);
-  const paired = sameInput.filter(
-    (day) => predictor.values[day] != null && outcome.values[day] != null,
-  );
+  // A different test later today must not change which days are comparable.
+  const observed = checked.flatMap((day) => {
+    const result = readingFor(checks[day], outcome.id);
+    return result ? [{ day, result }] : [];
+  });
+  const input = observed.at(-1)?.result.input;
+  const sameInput = observed.filter(({ result }) => result.input === input);
+  const paired = sameInput.flatMap(({ day, result }) => {
+    const factor =
+      predictor.id === "alertness" ? result.alertness : predictor.values[day];
+    const value = outcome.values[day];
+    return factor != null && value != null ? [{ factor, value }] : [];
+  });
   const threshold = paired.length
-    ? median(paired.map((day) => predictor.values[day]))
+    ? median(paired.map(({ factor }) => factor))
     : undefined;
   const high: number[] = [],
     low: number[] = [];
   if (threshold != null)
-    for (const day of paired)
-      (predictor.values[day] >= threshold ? high : low).push(
-        outcome.values[day],
-      );
+    for (const { factor, value } of paired)
+      (factor >= threshold ? high : low).push(value);
   return {
     ...groupDifference(
       high,
       low,
-      sameInput.length - paired.length,
-      checked.length - sameInput.length,
+      checked.length - observed.length + sameInput.length - paired.length,
+      observed.length - sameInput.length,
     ),
     input,
     threshold,

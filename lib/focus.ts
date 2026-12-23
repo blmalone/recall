@@ -23,33 +23,48 @@ const memorySchema = z
   });
 export type MemoryResult = z.infer<typeof memorySchema>;
 
-// Only these summaries leave the browser. No stimulus sequence or raw tap log.
-export const focusSchema = z
+// A save always contains one complete test. Keep prompts and raw answers local.
+const context = {
+  input: z.enum(["touch", "mouse", "keyboard"]),
+  alertness: z.int().min(1).max(5),
+};
+const reaction = z
   .strictObject({
-    input: z.enum(["touch", "mouse", "keyboard"]),
-    alertness: z.int().min(1).max(5),
+    ...context,
+    test: z.literal("reaction"),
     reaction: z.int().min(earlyMs).max(timeoutMs),
     taps: z.int().min(20).max(120),
     slow: z.int().nonnegative(),
     missed: z.int().nonnegative(),
     early: z.int().nonnegative(),
+  })
+  .refine((s) => s.slow <= s.taps && s.missed <= s.taps && s.early <= s.taps);
+const matching = z
+  .strictObject({
+    ...context,
+    test: z.literal("matching"),
     matches: z.int().nonnegative(),
     errors: z.int().nonnegative(),
-    // Earlier checks have no memory step. Missing scores are never zeroes.
-    memory: memorySchema.optional(),
   })
-  .refine(
-    (s) =>
-      s.slow <= s.taps &&
-      s.missed <= s.taps &&
-      s.early <= s.taps &&
-      s.matches + s.errors >= 5 &&
-      s.matches + s.errors <= 900,
-  );
+  .refine((s) => s.matches + s.errors >= 5 && s.matches + s.errors <= 900);
+const memory = memorySchema.safeExtend({
+  ...context,
+  test: z.literal("memory"),
+});
 
+export const focusSchema = z.discriminatedUnion("test", [
+  reaction,
+  matching,
+  memory,
+]);
 export type FocusResult = z.infer<typeof focusSchema>;
+export const focusTests = ["matching", "memory", "reaction"] as const;
+export type FocusTest = (typeof focusTests)[number];
+export type FocusInput = FocusResult["input"];
 type Entry = { recorded: string; revision: string };
-export type FocusCheck = FocusResult & Entry;
+export type FocusCheck = {
+  [T in FocusTest]?: Omit<Extract<FocusResult, { test: T }>, "test"> & Entry;
+};
 export type WorkRating = { score: number } & Entry;
 
 export function median(values: number[]) {
@@ -76,7 +91,30 @@ export function reactionSummary(
   };
 }
 
-export function slowRate(s: FocusCheck) {
+// The day's alertness trend uses the earliest saved test. Comparisons with
+// one test use the rating and input from that specific attempt.
+export function readingFor(check: FocusCheck | undefined, metric: string) {
+  if (!check) return;
+  switch (metric) {
+    case "reaction":
+    case "slowRate":
+      return check.reaction;
+    case "matches":
+    case "errors":
+      return check.matching;
+    case "digitSpan":
+    case "recallAccuracy":
+      return check.memory;
+    case "alertness":
+      return Object.values(check).sort((a, b) =>
+        a.recorded.localeCompare(b.recorded),
+      )[0];
+  }
+}
+
+export function slowRate(
+  s: Pick<NonNullable<FocusCheck["reaction"]>, "slow" | "taps" | "missed">,
+) {
   return (100 * (s.slow + s.missed)) / (s.taps + s.missed);
 }
 

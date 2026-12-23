@@ -368,7 +368,7 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
     .map((key) => model.metrics[key])
     .filter((m) => Object.keys(m.values).length);
   const predictor = predictors.find((m) => m.id === factor) ?? predictors[0];
-  if (!predictor || !Object.keys(model.data.focus ?? {}).length) return null;
+  if (!predictor || !measures.length) return null;
   const outcome =
     model.metrics[measures.includes(measure) ? measure : measures[0]];
   const {
@@ -467,12 +467,11 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
       <details className="focusMore">
         <summary>How focus is compared</summary>
         <p>
-          For each selected date, we use the next day’s check and the Oura
-          readings for that same morning. Felt alertness is your rating before
-          the test.
+          For each selected date, we pair the next day’s selected test with that
+          morning’s Oura readings. Felt alertness uses the rating for that test.
         </p>
         <p>
-          Only checks using the latest input method
+          Only results using this test’s latest input method
           {input ? " (" + input + ")" : ""} in this range count. {unknown}{" "}
           excluded for another input and {missing} missing a reading. The median
           is the middle value across paired checks. Practice, device and time of

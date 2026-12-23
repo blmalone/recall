@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { flushSync } from "react-dom";
 import { Circle, Diamond, Plus, Square, Star, Triangle } from "lucide-react";
 import {
@@ -7,15 +14,27 @@ import {
   reactionMs,
   reactionSummary,
   timeoutMs,
-  type FocusResult,
+  type FocusInput as Input,
 } from "../lib/focus";
 
-type Input = FocusResult["input"];
-export type Reactions = Omit<
-  FocusResult,
-  "matches" | "errors" | "alertness" | "memory"
->;
-export type Matching = Pick<FocusResult, "matches" | "errors">;
+type Reactions = NonNullable<ReturnType<typeof reactionSummary>> & {
+  input: Input;
+};
+type Matching = { matches: number; errors: number; input: Input };
+
+// Mobile WebKit can report a touch as a mouse click. Read pointerdown
+// instead, then count the input only when the button is activated.
+export function useAnswerInput() {
+  const pointer = useRef<Input>("mouse");
+  function point(event: PointerEvent) {
+    if (event.isPrimary)
+      pointer.current = event.pointerType === "mouse" ? "mouse" : "touch";
+  }
+  function answerInput(event?: MouseEvent<HTMLButtonElement>): Input {
+    return event?.detail ? pointer.current : "keyboard";
+  }
+  return { point, answerInput };
+}
 
 // Use elapsed time, never the number of timer callbacks. Switching apps,
 // locking the screen or a stalled main thread invalidates just this stage.
@@ -217,28 +236,32 @@ function randomKey() {
   return key;
 }
 export function MatchingTask({
-  input,
   done,
   retry,
 }: {
-  input: Input;
   done: (summary: Matching) => void;
   retry: (reason: string) => void;
 }) {
+  const { point, answerInput } = useAnswerInput();
   const [key] = useState(randomKey);
   const [target, setTarget] = useState(() =>
     Math.floor(Math.random() * symbols.length),
   );
-  const result = useRef({ matches: 0, errors: 0 });
+  const result = useRef({
+    matches: 0,
+    errors: 0,
+    input: undefined as Input | undefined,
+  });
   const Target = symbols[key[target]];
   const { seconds, end } = useClock(matchingMs, retry, () => {
-    const { matches, errors } = result.current;
-    if (matches + errors < 5)
+    const { matches, errors, input } = result.current;
+    if (!input || matches + errors < 5)
       retry("Too few answers. Use the key to match each symbol to its number.");
-    else done({ matches, errors });
+    else done({ matches, errors, input });
   });
-  function answer(index: number) {
+  function answer(index: number, event?: MouseEvent<HTMLButtonElement>) {
     if (performance.now() >= end.current) return;
+    result.current.input ??= answerInput(event);
     if (index === target) result.current.matches++;
     else result.current.errors++;
     // Always change the prompt, even after an error.
@@ -281,18 +304,14 @@ export function MatchingTask({
       <div className="matchTarget" aria-live="polite">
         <Target aria-label={labels[key[target]]} role="img" />
       </div>
-      <div className="matchPad">
+      <div className="matchPad" onPointerDownCapture={point}>
         {key.map((id, i) => (
-          <button type="button" key={id} onClick={() => answer(i)}>
+          <button type="button" key={id} onClick={(event) => answer(i, event)}>
             {i + 1}
           </button>
         ))}
       </div>
-      <p className="taskHelp">
-        {input === "keyboard"
-          ? "Press the matching number key."
-          : "Tap the matching number."}
-      </p>
+      <p className="taskHelp">Tap the matching number or press its key.</p>
     </>
   );
 }

@@ -11,24 +11,29 @@ This is a personal log. A difference between groups can reflect timing, missing 
 
 ## Daily focus
 
-Choose **Daily focus** on Overview or bookmark `/#focus` to start before seeing your scores. Allow about six minutes. No provider connection is required. Use the same device and input at a consistent time, ideally before caffeine and training.
+Open **Daily focus** on Overview or bookmark `/#focus`. Pick any test. Each one saves as soon as you finish. You can close the dashboard, pick up on another device or leave the other tests for another day. No provider connection is required.
 
-1. Rate how alert you feel from 1 (foggy) to 5 (sharp).
-2. For three minutes, tap the box or press space when the circle fills. A cue appears after a random 1.5 to 4 seconds. Reaction time is the median of valid responses. Taps before the cue or within 100 ms count as early. Slow or missed is the share of cues with a response of at least 500 ms or no response within two seconds. Early taps are excluded. The step needs at least 20 timed responses, with neither misses nor early taps outnumbering them.
-3. Match each symbol with its number for 90 seconds. The key changes with each run. Correct answers and errors are counted separately. At least five answers are required.
-4. Recall eight sequences in reverse order. If you see `7 2 9 4`, enter `4 9 2 7`. Use the keypad or number keys, Backspace to correct and Enter to submit. This takes about 90 seconds. Digits appear one per second and answer time does not affect the score.
+| Test | Time | What to do |
+| --- | --- | --- |
+| Symbol matching | 90 seconds | Find the symbol in the key and tap or type its number. The key changes with each run. Correct answers and errors count separately. Answer at least five times. |
+| Working memory | About 90 seconds | Recall eight sequences in reverse. If you see `7 2 9 4`, enter `4 9 2 7`. Use the keypad or number keys, Backspace to correct and Enter to submit. Digits appear once per second. Answer time does not affect the score. |
+| Reaction time | 3 minutes | Tap the box or press space when the circle fills. A cue appears after a random 1.5 to 4 seconds. Aim to stay ready throughout the test. |
+
+Rate your alertness from 1 (foggy) to 5 (sharp) before starting. If you choose another test in the same open check within ten minutes, your last selection is prefilled and you can change it. Each test keeps its own rating, completion time and input method. The daily **Felt alertness** trend uses the earliest saved test’s rating. For consistency, try each test on the same device around the same time each day.
+
+**Reaction time** is the median of valid responses. Taps before the cue or within 100 ms count as early. Slow or missed is the share of cues with a response of at least 500 ms or no response within two seconds. Early taps are excluded. The test needs at least 20 timed responses, with neither misses nor early taps outnumbering them.
 
 Memory starts at four digits. Each exact answer adds one digit. Two consecutive misses shorten the next sequence by one. Sequences range from two to nine digits. Passing counts as a miss. Switching apps during recall pauses the current round. Resume with fresh digits at the same difficulty. Switching apps during the reaction or matching test restarts that step.
 
 **Digit span** is the longest sequence you reversed exactly, or zero if none were correct. **Recall accuracy** is the percentage of whole sequences you got right. Read them together because the difficulty changes. An older check with no memory results leaves a gap in the chart and is excluded from memory averages. Both measures are available in Trends and Focus & recovery. Focus at work uses span for its memory comparison.
 
-Closing an unfinished check discards it. Only the daily summary is saved. Individual taps, prompts and digit answers stay in memory on your device. The first number on Overview is the percentage of slow or missed cues. Tap the result to see the actual count and comparisons against checks in the preceding 30 days using the same input method. Choose any row to chart it.
+**Continue** on Overview shows which tests you have finished today. You can stop between tests. Closing mid-test discards just that unfinished attempt. Only the summary of each completed test is saved. Individual taps, prompts and digit answers stay on your device. A missing result leaves a gap. After the dashboard day ends, the next day starts empty.
 
-To repeat a check, open **Daily focus → Redo** on the same day. The original stays in place until you finish all three steps and the replacement saves. A cancelled or interrupted attempt leaves it intact. A stale tab cannot replace a newer check. The most recent completed result counts once for the day, even if your earlier result was better. Previous days can be viewed and deleted but cannot be retaken or backdated.
+Open the saved results for comparisons with the preceding 30 days using the same test and input method. Choose any result to chart it. **Redo** replaces only the selected test for today, and only when the replacement saves successfully. Cancelling and failed saves leave the original intact. Two devices can finish different tests independently. An older tab cannot replace a newer result for the same test.
 
-Open **How to read this** to remove one check. A work rating for that day stays in place. **Settings → Clear focus history** removes all checks and work ratings.
+Open **How to read this** to review each test’s context or remove an individual result. You can also remove all tests for that date together. The work rating stays in place. **Settings → Clear focus history** removes all tests and work ratings.
 
-In **Insights → Focus & recovery**, selected dates are the nights before each check. For a Monday night, the check and Oura readings are both from Tuesday. The comparison uses the latest input method in the range (touch, mouse or keyboard), omitting missing pairs. It compares results on days at or above the paired median with days below. Five checks per group are required to display a difference. That is a display threshold, not a test of statistical significance. Use **Measure → Focus · following day** in the training comparison for previous-day workouts.
+In **Insights → Focus & recovery**, the selected dates are the nights before each test. For a Monday night, the result and Oura readings are both from Tuesday. The comparison uses that test’s latest input method in the range (touch, mouse or keyboard), omitting missing pairs. When comparing with alertness, it uses the rating for the selected test. It compares results on days at or above the paired median with days below. Differences appear once there are five readings per group. This display threshold does not establish statistical significance. Use **Measure → Focus · following day** in the training comparison for previous-day workouts.
 
 These informal exercises draw on research on [reaction time](https://pubmed.ncbi.nlm.nih.gov/27325169/), [mobile symbol matching](https://pubmed.ncbi.nlm.nih.gov/38097924/) and [adaptive digit span](https://pmc.ncbi.nlm.nih.gov/articles/PMC2978794/). Baseline uses its own short visual version of digit recall. The checks have no clinical validation. Device timing, interruptions, time of day and practice can change the results. Use them for personal trends only.
 
@@ -36,7 +41,7 @@ These informal exercises draw on research on [reaction time](https://pubmed.ncbi
 
 From noon until the end of the day in your dashboard time zone, rate how sharp you felt during your most demanding work on **Overview**. Tap a number from 1 (foggy) to 5 (sharp). You can skip the question or use it without doing a morning check. Tap the saved score to chart it. Choose **Edit** to correct or remove today's rating, or **Details** on a past day to remove a rating. Nothing about the work itself is collected.
 
-**Insights → Focus at work** compares each afternoon rating against that day's sleep, HRV, readiness and morning check, plus the previous day's workout log. A date selected in Insights represents the preceding activity day. A timed test must finish before local noon and before the rating. A later redo replaces the earlier check, so that day no longer contributes a morning test. The work rating and recovery comparisons still count. The most recent morning input method in the range is used for test comparisons. Missing measurements are excluded.
+**Insights → Focus at work** compares each afternoon rating against that day's sleep, HRV, readiness and morning check, plus the previous day's workout log. A date selected in Insights represents the preceding activity day. Each test must finish before local noon and before the rating to count in this comparison. For example, finishing matching in the morning and reaction time in the afternoon keeps matching eligible. An afternoon redo of matching replaces the morning matching result. The work rating and other tests stay intact. Each test uses its own latest morning input method in the range. Missing measurements are excluded.
 
 - Group differences use at least five ratings per side. One side includes readings at or above the paired median, or at or below it for reaction time and the slow or missed rate. Workout comparisons use days with and without a log where tracking coverage is available.
 - To check whether a signal helps estimate the rating, the browser works forward through the selected dates. For each date it uses up to 30 **earlier** paired observations to calculate the split and the average rating in the matching group. Each group needs at least five earlier observations. That day's rating is used only to check the estimate.
@@ -126,13 +131,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/005_updates.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/006_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/007_work_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/008_memory.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/009_independent_focus.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 008. For Baseline installations already on 007, apply 008 before publishing this version. It adds two optional columns to the existing private checks table and preserves all saved results. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 009. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 

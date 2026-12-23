@@ -23,22 +23,22 @@ import { workPatterns } from "../lib/work-focus";
 import type { Dashboard } from "../lib/types";
 
 const day = (i: number) => shift("2026-03-01", i);
-const valid = {
-  alertness: 4,
-  input: "touch" as const,
-  reaction: 270,
-  taps: 47,
-  slow: 3,
-  early: 1,
-  missed: 3,
-  matches: 51,
-  errors: 2,
-};
-const check: FocusCheck = {
-  ...valid,
+const context = { alertness: 4, input: "touch" as const };
+const scores = { reaction: 270, taps: 47, slow: 3, early: 1, missed: 3 };
+const valid = { test: "reaction", ...context, ...scores };
+const recorded = {
+  ...context,
   recorded: "2026-03-01T13:00:00Z",
   revision: "b86954da-2daa-4bc9-b91f-7ca509dd3039",
 };
+const check = {
+  reaction: { ...recorded, ...scores },
+  matching: { ...recorded, matches: 51, errors: 2 },
+} satisfies FocusCheck;
+function savedResult<T>(entry: T | undefined): T {
+  assert.ok(entry);
+  return entry;
+}
 function dashboard(): Dashboard & {
   focus: Record<string, FocusCheck>;
   workRatings: Record<string, WorkRating>;
@@ -58,6 +58,36 @@ function dashboard(): Dashboard & {
 
 test("focus checks accept only bounded numeric summaries with no private extras", () => {
   assert.deepEqual(focusSchema.parse(valid), valid);
+  const matching = { test: "matching", ...context, matches: 51, errors: 2 };
+  assert.deepEqual(focusSchema.parse(matching), matching);
+  for (const bad of [
+    { matches: 2 },
+    { matches: 23.5 },
+    { matches: 900 },
+    { errors: -1 },
+    { slow: 1 },
+    { test: "invalid" },
+    { input: null },
+    { errors: undefined },
+    { alertness: 0 },
+  ]) {
+    assert.equal(focusSchema.safeParse({ ...matching, ...bad }).success, false);
+  }
+  assert.equal(
+    focusSchema.safeParse({ test: "memory", ...context, span: 0, correct: 0 })
+      .success,
+    true,
+  );
+  assert.equal(
+    focusSchema.safeParse({
+      test: "memory",
+      ...context,
+      span: 0,
+      correct: 0,
+      matches: 0,
+    }).success,
+    false,
+  );
   for (const invalid of [
     { alertness: 0 },
     { alertness: 6 },
@@ -93,7 +123,7 @@ test("reaction time uses the median, counts 500ms and misses, and excludes false
   assert.equal(reactionSummary(times.slice(1), 0, 0), undefined);
   assert.equal(reactionSummary(times, 21, 0), undefined);
   assert.equal(reactionSummary(times, 0, 21), undefined);
-  assert.equal(slowRate(check), 12);
+  assert.equal(slowRate(check.reaction), 12);
 });
 test("backward recall preserves zeroes, avoids simple runs and only scores exact reversals", () => {
   for (let length = 2; length <= 9; length++) {
@@ -149,14 +179,16 @@ test("all eight-round paths have bounded summaries and never store answers", () 
     assert.equal(run.completed, memoryRounds);
     assert.equal(correct, path.toString(2).split("1").length - 1);
     assert.equal(
-      focusSchema.safeParse({ ...valid, memory: { span, correct } }).success,
+      focusSchema.safeParse({ ...context, test: "memory", span, correct })
+        .success,
       true,
     );
   }
   for (let span = 0; span <= 9; span++) {
     for (let correct = 0; correct <= memoryRounds; correct++) {
       assert.equal(
-        focusSchema.safeParse({ ...valid, memory: { span, correct } }).success,
+        focusSchema.safeParse({ ...context, test: "memory", span, correct })
+          .success,
         possible.has([span, correct].join("/")),
       );
     }
@@ -174,14 +206,26 @@ test("all eight-round paths have bounded summaries and never store answers", () 
     { span: 4, correct: 2, digits: "123" },
     null,
   ])
-    assert.equal(focusSchema.safeParse({ ...valid, memory }).success, false);
+    assert.equal(
+      focusSchema.safeParse({ ...context, test: "memory", ...memory }).success,
+      false,
+    );
 });
 test("memory charts preserve zeros and skip old checks in averages and comparisons", () => {
   const data = dashboard();
   data.focus[day(0)] = check;
-  data.focus[day(1)] = { ...check, memory: { span: 0, correct: 0 } };
-  data.focus[day(2)] = { ...check, memory: { span: 6, correct: 4 } };
-  data.focus[day(3)] = { ...check, memory: { span: 7, correct: 5 } };
+  data.focus[day(1)] = {
+    ...check,
+    memory: { ...recorded, span: 0, correct: 0 },
+  };
+  data.focus[day(2)] = {
+    ...check,
+    memory: { ...recorded, span: 6, correct: 4 },
+  };
+  data.focus[day(3)] = {
+    ...check,
+    memory: { ...recorded, span: 7, correct: 5 },
+  };
   data.ring[day(0)] = { sleep: 510 };
   data.ring[day(1)] = { sleep: 360 };
   data.ring[day(2)] = { sleep: 480 };
@@ -201,9 +245,12 @@ test("memory charts preserve zeros and skip old checks in averages and compariso
 test("focus trends preserve skipped days and exclude today from the prior 30 days", () => {
   const data = dashboard();
   data.focus = {
-    [day(0)]: { ...check, reaction: 800 },
+    [day(0)]: { ...check, reaction: { ...check.reaction, reaction: 800 } },
     [day(1)]: check,
-    [day(31)]: { ...check, reaction: 200, errors: 0 },
+    [day(31)]: {
+      reaction: { ...check.reaction, reaction: 200 },
+      matching: { ...check.matching, errors: 0 },
+    },
   };
   const model = buildModel(data, day(31));
   const { reaction, slowRate, errors, alertness } = model.metrics;
@@ -219,11 +266,14 @@ test("focus trends preserve skipped days and exclude today from the prior 30 day
 test("focus pairs the same morning's sleep, skips missing readings and compares like input methods", () => {
   const data = dashboard();
   for (let i = 0; i <= 12; i++) {
-    data.focus[day(i)] = { ...check, reaction: i % 2 ? 240 : 320 };
+    data.focus[day(i)] = {
+      ...check,
+      reaction: { ...check.reaction, reaction: i % 2 ? 240 : 320 },
+    };
     data.ring[day(i)] = { sleep: i % 2 ? 480 : 420 };
   }
-  data.focus[day(0)].reaction = 800;
-  data.focus[day(1)].input = "mouse";
+  savedResult(data.focus[day(0)].reaction).reaction = 800;
+  savedResult(data.focus[day(1)].reaction).input = "mouse";
   delete data.ring[day(2)];
   const model = buildModel(data, day(12));
   const { sleep, reaction, alertness } = model.metrics;
@@ -270,15 +320,18 @@ function workHistory(size: number) {
   for (let i = 0; i < size; i++) {
     const d = day(i);
     data.focus[d] = {
-      ...check,
-      recorded: d + "T13:30:00Z",
-      missed: 0,
-      slow: i % 2 ? 5 : 0,
+      reaction: {
+        ...check.reaction,
+        recorded: d + "T13:30:00Z",
+        missed: 0,
+        slow: i % 2 ? 5 : 0,
+      },
+      matching: { ...check.matching, recorded: d + "T13:30:00Z" },
     };
     data.workRatings[d] = {
       recorded: d + "T20:00:00Z",
       score: i % 2 ? 1 : 5,
-      revision: check.revision,
+      revision: recorded.revision,
     };
   }
   return data;
@@ -288,9 +341,9 @@ test("work compares the same morning and prior workout, skipping unknown days an
   const data = workHistory(8);
   delete data.workRatings[day(1)];
   delete data.focus[day(0)];
-  data.focus[day(2)].recorded = day(2) + "T17:00:00Z"; // exactly noon
-  data.focus[day(3)].recorded = day(3) + "T21:00:00Z";
-  data.focus[day(4)].input = "mouse";
+  savedResult(data.focus[day(2)].reaction).recorded = day(2) + "T17:00:00Z"; // exactly noon
+  savedResult(data.focus[day(3)].reaction).recorded = day(3) + "T21:00:00Z";
+  savedResult(data.focus[day(4)].reaction).input = "mouse";
   data.ring[day(0)] = { sleep: 460 };
   data.ring[day(1)] = { sleep: 500 };
   data.ring[day(5)] = { sleep: 400 };
@@ -337,20 +390,23 @@ test("rating estimates use earlier answers only and require ten later observatio
 test("work estimates use only completed morning spans and leave out adaptive accuracy", () => {
   const data = workHistory(24);
   for (let i = 0; i < 22; i++)
-    data.focus[day(i)].memory =
-      i % 2 ? { span: 4, correct: 2 } : { span: 7, correct: 4 };
-  data.focus[day(20)].recorded = day(20) + "T20:00:00Z";
-  data.focus[day(21)].input = "keyboard";
-  const result = workPatterns(
+    data.focus[day(i)].memory = {
+      ...recorded,
+      recorded: day(i) + "T13:30:00Z",
+      ...(i % 2 ? { span: 4, correct: 2 } : { span: 7, correct: 4 }),
+    };
+  savedResult(data.focus[day(20)].memory).recorded = day(20) + "T20:00:00Z";
+  savedResult(data.focus[day(19)].memory).input = "keyboard";
+  const report = workPatterns(
     buildModel(data, day(23)),
     days(day(-1), day(22)),
   );
-  const row = result.rows.find((r) => r.id === "digitSpan");
+  const row = report.rows.find((r) => r.id === "digitSpan");
   assert.equal(row?.total, 20);
   assert.equal(row?.difference, 4);
   assert.equal(row?.errors.size, 10);
   assert.equal(
-    result.rows.some((r) => r.metric.id === "recallAccuracy"),
+    report.rows.some((r) => r.metric.id === "recallAccuracy"),
     false,
   );
 });
@@ -373,4 +429,94 @@ test("error comparisons share the same dates, ignore missing days and allow a fl
   for (let i = 30; i < 36; i++) delete data.focus[day(i)];
   // Each signal separately has 10 estimates, but they share only six dates.
   assert.equal(run().test, undefined);
+});
+
+test("partial days skip missing tests and a later test cannot move a morning result", () => {
+  const data = dashboard();
+  const today = day(1);
+  data.focus[day(0)] = {
+    matching: {
+      ...check.matching,
+      recorded: day(0) + "T14:10:00Z",
+      alertness: 2,
+      matches: 24,
+    },
+  };
+  data.focus[today] = {
+    reaction: {
+      ...check.reaction,
+      input: "keyboard",
+      recorded: today + "T21:30:00Z",
+      alertness: 1,
+    },
+    matching: {
+      ...check.matching,
+      recorded: today + "T13:30:00Z",
+      alertness: 5,
+      matches: 48,
+    },
+    memory: {
+      ...recorded,
+      input: "mouse",
+      recorded: today + "T14:00:00Z",
+      alertness: 3,
+      span: 5,
+      correct: 2,
+    },
+  };
+  data.workRatings[today] = {
+    revision: recorded.revision,
+    recorded: today + "T21:00:00Z",
+    score: 4,
+  };
+  const model = buildModel(data, today);
+  const { alertness, reaction, matches, slowRate, digitSpan } = model.metrics;
+  assert.equal(alertness.values[today], 5);
+  assert.equal(Object.hasOwn(reaction.values, day(0)), false);
+  assert.equal(Object.hasOwn(slowRate.values, day(0)), false);
+  assert.equal(Object.hasOwn(digitSpan.values, day(0)), false);
+  assert.deepEqual(baseline(matches, today), { avg: 24, n: 1 });
+  const dates = [day(-1), day(0)];
+  const late = focusPattern(model, dates, alertness, reaction);
+  assert.equal(late.input, "keyboard");
+  assert.equal(late.threshold, 1);
+  assert.equal(late.missing, 1);
+  assert.equal(late.unknown, 0);
+  const early = focusPattern(model, dates, alertness, matches);
+  assert.equal(early.difference, 24);
+  assert.equal(early.input, "touch");
+  assert.equal(early.threshold, 3.5);
+  assert.equal(early.total, 2);
+  const work = workPatterns(model, dates);
+  assert.deepEqual(
+    work.rows.map((r) => r.id),
+    ["alertness", "matches", "digitSpan"],
+  );
+  assert.equal(work.rows.find((r) => r.id === "matches")?.input, "touch");
+  assert.equal(work.rows.find((r) => r.id === "digitSpan")?.input, "mouse");
+});
+
+test("work patterns find each test’s latest input independently of overall check order", () => {
+  const data = workHistory(12);
+  savedResult(data.focus[day(10)].matching).input = "keyboard";
+  delete data.focus[day(11)].matching;
+  data.focus[day(11)].memory = {
+    ...recorded,
+    recorded: day(11) + "T15:25:00Z",
+    input: "mouse",
+    span: 3,
+    correct: 1,
+  };
+  const model = buildModel(data, day(11));
+  const dates = days(day(-1), day(10));
+  const { matches, alertness } = model.metrics;
+  const pattern = focusPattern(model, dates, alertness, matches);
+  assert.equal(pattern.total, 1);
+  assert.equal(pattern.unknown, 10);
+  assert.equal(pattern.missing, 1);
+  assert.equal(pattern.input, "keyboard");
+  const results = workPatterns(model, dates);
+  assert.equal(results.rows.find((r) => r.id === "matches")?.total, 1);
+  assert.equal(results.rows.find((r) => r.id === "reaction")?.total, 12);
+  assert.equal(results.rows.find((r) => r.id === "digitSpan")?.total, 1);
 });

@@ -1,5 +1,5 @@
 import { dayAt, fromNoon, shift } from "./calendar";
-import { median } from "./focus";
+import { median, readingFor } from "./focus";
 import { groupDifference, mean, type Model } from "./metrics";
 
 // Use the same, preselected comparisons every time. A positive difference
@@ -53,28 +53,32 @@ export function workPatterns(model: Model, activityDates: string[]) {
   const dates = activityDates
     .map((day) => shift(day, 1))
     .filter((day) => day <= today && metrics.workFocus.values[day] != null);
-  const mornings = dates.filter((day) => {
-    const check = data.focus?.[day];
-    const rating = data.workRatings?.[day];
-    return (
-      check &&
-      rating &&
-      dayAt(check.recorded, zone) === day &&
-      !fromNoon(check.recorded, zone) &&
-      Date.parse(check.recorded) < Date.parse(rating.recorded)
-    );
-  });
-  const latest = mornings.at(-1);
-  const input = latest ? data.focus?.[latest].input : undefined;
-  const comparable = mornings.filter(
-    (day) => data.focus?.[day].input === input,
-  );
   const rows = factors.flatMap(([id, label]) => {
     const metric = metrics[id];
     if (!metric) return [];
-    const usesCheck = metric.group === "Focus";
+    // Filter on this test's own completion time and input. A late test
+    // never removes a morning result from another activity.
+    const mornings =
+      metric.group === "Focus"
+        ? dates.flatMap((day) => {
+            const result = readingFor(data.focus?.[day], id);
+            const rating = data.workRatings?.[day];
+            return result &&
+              rating &&
+              dayAt(result.recorded, zone) === day &&
+              !fromNoon(result.recorded, zone) &&
+              Date.parse(result.recorded) < Date.parse(rating.recorded)
+              ? [{ day, input: result.input }]
+              : [];
+          })
+        : [];
+    const input = mornings.at(-1)?.input;
+    const comparable =
+      metric.group === "Focus"
+        ? mornings.filter((m) => m.input === input).map((m) => m.day)
+        : dates;
     const pairs: Pair[] = [];
-    for (const day of usesCheck ? comparable : dates) {
+    for (const day of comparable) {
       const value = metric.values[id === "workoutDays" ? shift(day, -1) : day];
       if (value != null)
         pairs.push({ day, value, score: metrics.workFocus.values[day] });
@@ -85,6 +89,7 @@ export function workPatterns(model: Model, activityDates: string[]) {
       {
         id,
         label,
+        input,
         metric,
         threshold,
         lower,
@@ -137,7 +142,6 @@ export function workPatterns(model: Model, activityDates: string[]) {
     total: dates.length,
     average: mean(dates.map((d) => metrics.workFocus.values[d])).avg,
     rows,
-    input,
     test: evaluate(),
   };
 }

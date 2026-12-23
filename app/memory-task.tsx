@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  useRef,
+  type MouseEvent,
+} from "react";
+import { useAnswerInput } from "./focus-tasks";
 import { ArrowRight, Check, Delete } from "lucide-react";
 import {
   initialMemory,
@@ -6,6 +13,7 @@ import {
   memoryRounds,
   scoreMemory,
   type MemoryResult,
+  type FocusInput,
 } from "../lib/focus";
 
 type Run = typeof initialMemory;
@@ -19,8 +27,10 @@ function Round({
 }: {
   run: Run;
   interrupt: () => void;
-  submit: (next: Run) => void;
+  submit: (next: Run, input: FocusInput) => void;
 }) {
+  const input = useRef<FocusInput | undefined>(undefined);
+  const { point, answerInput } = useAnswerInput();
   const [digits] = useState(() => memoryDigits(run.length));
   const [cue, setCue] = useState("ready");
   const [answer, setAnswer] = useState("");
@@ -71,7 +81,8 @@ function Round({
     return stop;
   }, [digits]);
 
-  function enter(digit: string) {
+  function enter(digit: string, event?: MouseEvent<HTMLButtonElement>) {
+    input.current ??= answerInput(event);
     setAnswer((value) =>
       value.length < digits.length ? value + digit : value,
     );
@@ -79,8 +90,11 @@ function Round({
   function erase() {
     setAnswer((value) => value.slice(0, -1));
   }
-  function finish(value: string) {
-    submit(scoreMemory(run, digits, value));
+  function finish(value: string, event?: MouseEvent<HTMLButtonElement>) {
+    submit(
+      scoreMemory(run, digits, value),
+      input.current ?? answerInput(event),
+    );
   }
   const type = useEffectEvent((event: KeyboardEvent) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -107,7 +121,7 @@ function Round({
   }, []);
 
   return (
-    <div className="memoryRound">
+    <div className="memoryRound" onPointerDownCapture={point}>
       <div className="row">
         <span>
           Round {run.completed + 1} of {memoryRounds}
@@ -147,7 +161,7 @@ function Round({
             key={digit}
             type="button"
             disabled={!entering || complete}
-            onClick={() => enter(digit)}
+            onClick={(e) => enter(digit, e)}
           >
             {digit}
           </button>
@@ -163,14 +177,14 @@ function Round({
         <button
           type="button"
           disabled={!entering || complete}
-          onClick={() => enter("0")}
+          onClick={(e) => enter("0", e)}
         >
           0
         </button>
         <button
           type="button"
           className="memoryNext"
-          aria-label={last ? "Finish check" : "Next round"}
+          aria-label={last ? "Finish memory" : "Next round"}
           disabled={!complete}
           onClick={() => finish(answer)}
         >
@@ -181,7 +195,7 @@ function Round({
         type="button"
         className="link secondary memoryPass"
         disabled={!entering}
-        onClick={() => finish("")}
+        onClick={(e) => finish("", e)}
       >
         Pass this round
       </button>
@@ -189,7 +203,12 @@ function Round({
   );
 }
 
-export function MemoryTask({ done }: { done: (score: MemoryResult) => void }) {
+export function MemoryTask({
+  done,
+}: {
+  done: (score: MemoryResult & { input: FocusInput }) => void;
+}) {
+  const input = useRef<FocusInput | undefined>(undefined);
   const [run, setRun] = useState(initialMemory);
   const [paused, setPaused] = useState(false);
   if (paused)
@@ -213,9 +232,14 @@ export function MemoryTask({ done }: { done: (score: MemoryResult) => void }) {
       key={run.completed}
       run={run}
       interrupt={() => setPaused(true)}
-      submit={(next) => {
+      submit={(next, method) => {
+        input.current ??= method;
         if (next.completed === memoryRounds)
-          done({ span: next.span, correct: next.correct });
+          done({
+            span: next.span,
+            correct: next.correct,
+            input: input.current,
+          });
         else setRun(next);
       }}
     />

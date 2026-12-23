@@ -4,7 +4,7 @@ import { z } from "zod";
 import { identity, local, cookieOptions } from "../../../lib/auth";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
-import { focusSchema } from "../../../lib/focus";
+import { focusSchema, focusTests } from "../../../lib/focus";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
@@ -69,9 +69,12 @@ const action = z.discriminatedUnion("op", [
     .strictObject({
       op: z.literal("removeFocus"),
       day: day.nullable(),
-      revision: z.uuid().optional(),
+      revisions: z
+        .partialRecord(z.enum(focusTests), z.uuid())
+        .refine((v) => Object.keys(v).length > 0)
+        .optional(),
     })
-    .refine((v) => (v.day === null) === (v.revision === undefined)),
+    .refine((v) => (v.day === null) === (v.revisions === undefined)),
   z
     .strictObject({
       op: z.literal("workRating"),
@@ -191,7 +194,7 @@ export async function POST(req: NextRequest) {
         await db.saveFocus(owner, a.day, a.check, a.replace);
         break;
       case "removeFocus":
-        await db.removeFocus(owner, a.day, a.revision);
+        await db.removeFocus(owner, a.day, a.revisions);
         break;
       case "workRating":
         await db.saveWorkRating(owner, a.day, a.score, a.revision);

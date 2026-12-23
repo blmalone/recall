@@ -1140,6 +1140,7 @@ test("Oura export and approved API storage stay separate, preserve credentials a
 });
 
 const focusResult = {
+  test: "reaction" as const,
   input: "touch" as const,
   alertness: 4,
   reaction: 310,
@@ -1147,8 +1148,20 @@ const focusResult = {
   slow: 1,
   missed: 0,
   early: 2,
+};
+const matched = {
+  test: "matching" as const,
+  input: "keyboard" as const,
+  alertness: 3,
   matches: 46,
   errors: 1,
+};
+const recalled = {
+  test: "memory" as const,
+  input: "touch" as const,
+  alertness: 2,
+  span: 5,
+  correct: 3,
 };
 test("private focus results reject backdating, extra fields, cross-owner access and duplicate writes", async ({
   request,
@@ -1180,16 +1193,21 @@ test("private focus results reject backdating, extra fields, cross-owner access 
   ).rejects.toThrow();
   const data = await (await request.get("/api/dashboard")).json();
   expect(Object.keys(data.focus)).toEqual([day]);
+  const { test: kind, ...score } = focusResult;
   expect(data.focus[day]).toEqual({
-    ...focusResult,
-    recorded: expect.any(String),
-    revision: expect.any(String),
+    [kind]: {
+      ...score,
+      recorded: expect.any(String),
+      revision: expect.any(String),
+    },
   });
-  const revision = data.focus[day].revision;
+  const revision = data.focus[day].reaction.revision;
   expect((await write({ op: "removeFocus", day })).status()).toBe(400);
-  expect((await write({ op: "removeFocus", day, revision })).status()).toBe(
-    200,
-  );
+  expect(
+    (
+      await write({ op: "removeFocus", day, revisions: { reaction: revision } })
+    ).status(),
+  ).toBe(200);
   expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
 });
 
@@ -1198,13 +1216,13 @@ test("memory saves only aggregate results and failed replacements keep the old c
 }) => {
   const day = dayAt(new Date(), "America/New_York");
   const memory = { span: 6, correct: 4 };
-  const save = (value: unknown, replace?: string) =>
+  const save = (value: object | null, replace?: string) =>
     request.post("/api/dashboard", {
       headers: { origin },
       data: {
         op: "focus",
         day,
-        check: { ...focusResult, memory: value },
+        check: { test: "memory", input: "touch", alertness: 2, ...value },
         replace,
       },
     });
@@ -1212,7 +1230,8 @@ test("memory saves only aggregate results and failed replacements keep the old c
     (await db.dashboard(owner, "demo@example.org")).focus[day];
   expect((await save(memory)).status()).toBe(200);
   const saved = await read();
-  expect(saved.memory).toEqual(memory);
+  expect(saved.memory).toMatchObject(memory);
+  expect(Object.keys(saved)).toEqual(["memory"]);
   expect((await db.dashboard("other", "other@example.org")).focus).toEqual({});
   for (const invalid of [
     { ...memory, digits: "6320" },
@@ -1223,22 +1242,95 @@ test("memory saves only aggregate results and failed replacements keep the old c
     { span: 5 },
     null,
   ])
-    expect((await save(invalid, saved.revision)).status()).toBe(400);
+    expect((await save(invalid, saved.memory?.revision)).status()).toBe(400);
   await expect(
     db.saveFocus(
       owner,
       day,
-      { ...focusResult, memory: { span: 10, correct: 8 } },
-      saved.revision,
+      { ...recalled, span: 10, correct: 8 },
+      saved.memory?.revision,
     ),
   ).rejects.toThrow();
   expect(await read()).toEqual(saved);
   const zero = { span: 0, correct: 0 };
-  expect((await save(zero, saved.revision)).status()).toBe(200);
-  expect((await read()).memory).toEqual(zero);
-  expect((await save(memory, saved.revision)).status()).toBe(409);
-  await db.removeFocus(owner, day, (await read()).revision);
+  expect((await save(zero, saved.memory?.revision)).status()).toBe(200);
+  expect((await read()).memory).toMatchObject(zero);
+  expect((await save(memory, saved.memory?.revision)).status()).toBe(409);
+  await db.removeFocus(owner, day, { memory: (await read()).memory?.revision });
   expect(await read()).toBeUndefined();
+});
+
+test("different tests can save concurrently and stale edits can’t overwrite or remove other results", async ({
+  request,
+}) => {
+  const day = await setHour(9);
+  const write = async (check: unknown, replace?: string) =>
+    (
+      await request.post("/api/dashboard", {
+        headers: { origin },
+        data: { op: "focus", day, check, replace },
+      })
+    ).status();
+  const read = async () =>
+    (await db.dashboard(owner, "demo@example.org")).focus[day];
+  for (const bad of [
+    { ...matched, errors: null },
+    { ...matched, recorded: "2025-01-01" },
+    { ...matched, revision: crypto.randomUUID() },
+    { ...matched, matches: undefined },
+    { ...matched, span: 3 },
+    { ...focusResult, matches: 0 },
+    { ...recalled, test: "other" },
+    { ...recalled, answers: [1] },
+  ])
+    expect(await write(bad)).toBe(400);
+  expect(await Promise.all([write(matched), write(recalled)])).toEqual([
+    200, 200,
+  ]);
+  const before = await read();
+  expect(before.reaction).toBeUndefined();
+  expect(before.memory?.span).toBe(5);
+  expect(before.matching?.input).toBe("keyboard");
+  expect(before.memory?.revision).not.toBe(before.matching?.revision);
+  expect(await write(matched, before.memory?.revision)).toBe(409);
+  expect(
+    await Promise.all([
+      write(focusResult),
+      write({ ...recalled, span: 6 }, before.memory?.revision),
+    ]),
+  ).toEqual([200, 200]);
+  const updated = await read();
+  expect(updated.matching).toEqual(before.matching);
+  expect(updated.memory?.span).toBe(6);
+  expect(updated.reaction?.reaction).toBe(310);
+  const remove = async (revisions: unknown) =>
+    (
+      await request.post("/api/dashboard", {
+        headers: { origin },
+        data: { op: "removeFocus", day, revisions },
+      })
+    ).status();
+  for (const invalid of [
+    {},
+    { bogus: crypto.randomUUID() },
+    { matching: "no" },
+    { reaction: null },
+  ])
+    expect(await remove(invalid)).toBe(400);
+  expect(
+    await remove({
+      matching: before.matching?.revision,
+      memory: before.memory?.revision,
+    }),
+  ).toBe(409);
+  expect(await read()).toEqual(updated);
+  expect(await remove({ matching: updated.matching?.revision })).toBe(200);
+  expect(await read()).toEqual({
+    memory: updated.memory,
+    reaction: updated.reaction,
+  });
+  expect(await write(matched, before.matching?.revision)).toBe(409);
+  expect((await read()).matching).toBeUndefined();
 });
 
 // Choose an hour well away from the two boundaries, whatever time CI runs.
@@ -1260,7 +1352,8 @@ test("a redo is atomic, private and safe against stale tabs", async ({
   const after = async () =>
     (await db.dashboard(owner, "demo@example.org")).focus;
   await db.saveFocus(owner, day, focusResult);
-  const prior = (await after())[day];
+  const prior = (await after())[day].reaction;
+  if (!prior) throw Error("Expected saved reaction time");
   const write = (data: unknown) =>
     request.post("/api/dashboard", { headers: { origin }, data });
   const redo = {
@@ -1278,18 +1371,22 @@ test("a redo is atomic, private and safe against stale tabs", async ({
   await expect(
     db.saveFocus(owner, day, { ...focusResult, reaction: 0 }, prior.revision),
   ).rejects.toThrow();
-  expect(await after()).toEqual({ [day]: prior });
+  expect(await after()).toEqual({ [day]: { reaction: prior } });
   const racing = await Promise.all([write(redo), write(redo)]);
   expect(racing.map((r) => r.status()).sort()).toEqual([200, 409]);
   expect(
     (
-      await write({ op: "removeFocus", day, revision: prior.revision })
+      await write({
+        op: "removeFocus",
+        day,
+        revisions: { reaction: prior.revision },
+      })
     ).status(),
   ).toBe(409);
   const result = await after();
   expect(Object.keys(result)).toEqual([day]);
-  expect(result[day].revision).not.toBe(prior.revision);
-  expect(result[day].reaction).toBe(278);
+  expect(result[day].reaction?.revision).not.toBe(prior.revision);
+  expect(result[day].reaction?.reaction).toBe(278);
 });
 
 test("work ratings require a private afternoon, guard edits and stay independent of redos", async ({
@@ -1321,14 +1418,21 @@ test("work ratings require a private afternoon, guard edits and stay independent
   expect((await read()).workRatings[day]).toEqual(rating);
   await db.saveFocus(owner, day, focusResult);
   const saved = (await read()).focus[day];
-  await db.saveFocus(owner, day, { ...focusResult, slow: 4 }, saved.revision);
+  await db.saveFocus(
+    owner,
+    day,
+    { ...focusResult, slow: 4 },
+    saved.reaction?.revision,
+  );
   expect((await read()).workRatings[day]).toEqual(rating);
   const edit = { ...action, revision: rating.revision, score: 3 };
   expect((await write(edit)).status()).toBe(200);
   expect((await write({ ...edit, score: null })).status()).toBe(409);
   const updated = await read();
   expect(updated.workRatings[day].score).toBe(3);
-  await db.removeFocus(owner, day, updated.focus[day].revision);
+  await db.removeFocus(owner, day, {
+    reaction: updated.focus[day].reaction?.revision,
+  });
   expect((await read()).workRatings[day].score).toBe(3);
   await db.removeFocus(owner, null);
   expect((await read()).workRatings).toEqual({});
@@ -1372,8 +1476,7 @@ test("phone work rating takes one tap, can be edited, charted or removed without
   await noOverflow(page);
 });
 
-async function completeTimedSteps(page: Page) {
-  const dialog = page.getByRole("dialog");
+async function completeReaction(page: Page) {
   // Exercise the full durations with browser time. No test-only app modes.
   for (let i = 0; i < 360; i++) {
     await page.clock.runFor(500);
@@ -1391,6 +1494,9 @@ async function completeTimedSteps(page: Page) {
     }
   }
   await page.clock.runFor(50);
+}
+async function completeMatching(page: Page, touch = false) {
+  const dialog = page.getByRole("dialog");
   await dialog
     .getByText("Start matching")
     .evaluate((el: HTMLButtonElement) => el.click());
@@ -1409,7 +1515,15 @@ async function completeTimedSteps(page: Page) {
       .locator('.matchKey [aria-label^="' + prompt + ' is"]')
       .getAttribute("aria-label");
     const key = Number(answer?.slice(-1));
-    await page.keyboard.press(String(i === 0 ? (key % 6) + 1 : key));
+    const digit = String(i === 0 ? (key % 6) + 1 : key);
+    if (touch) {
+      const box = await dialog
+        .locator(".matchPad")
+        .getByRole("button", { name: digit, exact: true })
+        .boundingBox();
+      if (!box) throw Error("Missing answer button");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    } else await page.keyboard.press(digit);
     await page.clock.runFor(900);
   }
   await page.clock.runFor(81100);
@@ -1419,9 +1533,9 @@ async function completeMemory(page: Page, perfect = false) {
   const dialog = page.getByRole("dialog");
   const round = dialog.locator(".memoryRound");
   const pad = round.locator(".memoryPad");
-  await expect(dialog).toContainText("Step 3 of 3");
+  await expect(dialog).toContainText("Watch one digit");
   await dialog
-    .getByText("Start memory")
+    .getByText(perfect ? "Start redo" : "Start memory")
     .evaluate((el: HTMLButtonElement) => el.click());
   const lengths = perfect ? [4, 5, 6, 7, 8, 9, 9, 9] : [4, 5, 5, 4, 5, 6, 6, 7];
   for (const [i, length] of lengths.entries()) {
@@ -1481,7 +1595,7 @@ async function completeMemory(page: Page, perfect = false) {
           .evaluate((el: HTMLButtonElement) => el.click());
       await expect(slots).toHaveText(answer);
       await pad
-        .getByLabel(i === 7 ? "Finish check" : "Next round")
+        .getByLabel(i === 7 ? "Finish memory" : "Next round")
         .evaluate((el: HTMLButtonElement) => el.click());
     }
   }
@@ -1492,6 +1606,8 @@ test("completing a same-day redo replaces just the selected check", async ({
 }) => {
   const today = await setHour(15);
   await db.saveFocus(owner, today, focusResult);
+  await db.saveFocus(owner, today, matched);
+  await db.saveFocus(owner, today, recalled);
   await db.saveWorkRating(owner, today, 3);
   const read = () => db.dashboard(owner, "demo@example.org");
   const before = await read();
@@ -1509,38 +1625,35 @@ test("completing a same-day redo replaces just the selected check", async ({
   await page.setViewportSize({ width: 320, height: 639 });
   await page.goto("/#focus");
   const dialog = page.getByRole("dialog");
-  await expect(dialog.locator(".lapseSummary")).toContainText("1 of 53");
-  await dialog.getByText("Redo", { exact: true }).click();
+  await expect(dialog).toContainText("3 of 3 complete");
+  await dialog.locator('[data-test="memory"]').click();
   await dialog.getByRole("button", { name: "5", exact: true }).click();
   const start = Date.now();
   await page.clock.install({ time: start });
   await page.clock.pauseAt(start + 1500);
-  await dialog
-    .getByText("Start redo")
-    .evaluate((el: HTMLButtonElement) => el.click());
-  await expect(dialog.locator(".tapZone")).toBeVisible();
-  await completeTimedSteps(page);
-  expect(saves).toBe(0);
-  expect((await read()).focus).toEqual(before.focus);
   await completeMemory(page, true);
   await page.clock.resume();
-  await expect(dialog).toContainText("Your check was saved");
+  await expect(dialog).toContainText("Your test was saved");
   await expect(dialog.locator(".focusRows")).toHaveCount(0);
   await dialog.getByText("Refresh result").click();
-  await expect(dialog.locator(".focusRows")).toContainText("5/5");
+  await expect(dialog.locator(".focusRows")).toContainText("9 digits");
   expect(saves).toBe(1);
   const after = await read();
-  expect(after.focus[today].revision).not.toBe(before.focus[today].revision);
-  expect(after.focus[today]).toMatchObject({
+  expect(after.focus[today].memory?.revision).not.toBe(
+    before.focus[today].memory?.revision,
+  );
+  expect(after.focus[today].reaction).toEqual(before.focus[today].reaction);
+  expect(after.focus[today].matching).toEqual(before.focus[today].matching);
+  expect(after.focus[today].memory).toMatchObject({
     input: "keyboard",
-    matches: 9,
     alertness: 5,
-    memory: { span: 9, correct: 8 },
+    span: 9,
+    correct: 8,
   });
   expect(Object.keys(after.focus)).toEqual([today]);
   expect(after.workRatings).toEqual(before.workRatings);
   await page.reload();
-  await expect(dialog.locator(".focusRows")).toContainText("5/5");
+  await expect(dialog.locator(".focusRows")).toContainText("4/5");
   await expect(dialog.locator(".focusRows")).toContainText("9 digits");
   await expect(dialog.locator(".focusRows")).toContainText("100%");
   await dialog.getByText("Done").click();
@@ -1556,8 +1669,8 @@ test("work comparisons use only matching activity dates and show no redo for a p
     await sql`insert into health.work_ratings(day,recorded,score)
       select d, (d + time '15:00') at time zone 'America/New_York',5-3*(i%2)
       from (select ${today}::date - i as d, i from generate_series(0,24) i) history`;
-    await sql`insert into health.focus_checks(day,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors)
-      select d, (d + time '08:00') at time zone 'America/New_York', 'touch',3,280,50,5*(i%2),0,0,48,0
+    await sql`insert into health.focus_checks(day,test,recorded,input,alertness,reaction,taps,slow,missed,early)
+      select d,'reaction', (d + time '08:00') at time zone 'America/New_York', 'touch',3,280,50,5*(i%2),0,0
       from (select ${today}::date - i as d, i from generate_series(0,24) i) history`;
   });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1586,94 +1699,178 @@ test("work comparisons use only matching activity dates and show no redo for a p
   await noOverflow(page);
 });
 
-test("daily focus restarts interrupted steps, retries a save and links a real result to Trends", async ({
+test.describe("a short mobile session", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  test("matching saves first, retries a dropped write and remains through reload, an unfinished reaction test and a new device", async ({
+    page,
+    context,
+  }) => {
+    const today = await setHour(15);
+    const saves: unknown[] = [];
+    await page.route("**/api/dashboard", async (route) => {
+      const r = route.request();
+      if (r.method() === "POST" && r.postDataJSON().op === "focus") {
+        saves.push(r.postDataJSON());
+        if (saves.length === 1) return route.abort();
+      }
+      return route.continue();
+    });
+    await page.goto("/");
+    await page.locator(".focusStrip").tap();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator(".testList button")).toHaveCount(3);
+    await dialog.getByRole("button", { name: /Symbol matching/ }).tap();
+    await expect(dialog.getByText("Start matching")).toBeDisabled();
+    await dialog.getByRole("button", { name: "4", exact: true }).tap();
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(start + 1200);
+    await completeMatching(page, true);
+    await expect(dialog.getByText("Retry save")).toBeVisible();
+    expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
+    await page.clock.resume();
+    await dialog.getByText("Retry save").tap();
+    await expect(dialog).toContainText("1 of 3 complete");
+    expect(saves).toHaveLength(2);
+    expect(saves[0]).toEqual(saves[1]);
+    expect(saves[0]).toEqual({
+      op: "focus",
+      day: today,
+      check: {
+        test: "matching",
+        alertness: 4,
+        input: "touch",
+        matches: 9,
+        errors: 1,
+      },
+    });
+    const rows = dialog.locator(".focusRows");
+    await expect(rows).toContainText("Symbol matches");
+    await expect(rows).not.toContainText("Reaction time");
+    await expect(rows).not.toContainText("Digit span");
+    await dialog.getByText("Done").tap();
+    await page.reload();
+    await expect(page.locator(".focusStrip")).toContainText("Continue");
+    const before = (await db.dashboard(owner, "demo@example.org")).focus[today];
+    expect(Object.keys(before)).toEqual(["matching"]);
+    await page.locator(".focusStrip").tap();
+    await dialog.locator('[data-test="reaction"]').tap();
+    await dialog.getByRole("button", { name: "2", exact: true }).tap();
+    await dialog.getByText("Start reaction").tap();
+    await expect(dialog.locator(".tapZone")).toBeVisible();
+    await dialog.getByLabel("Close").tap();
+    expect(
+      (await db.dashboard(owner, "demo@example.org")).focus[today],
+    ).toEqual(before);
+    expect(saves).toHaveLength(2);
+    const next = await context.newPage();
+    await next.goto("/#focus");
+    const other = next.getByRole("dialog");
+    await expect(other).toContainText("1 of 3 complete");
+    await other.getByText("View insights").tap();
+    await expect(next.getByLabel("Focus result")).toHaveValue("matches");
+    await expect(next.locator(".focusInsights")).toContainText(
+      "1 paired check",
+    );
+    await next.close();
+    await page.locator(".focusStrip").tap();
+    await rows.getByRole("button", { name: /Symbol matches/ }).tap();
+    await expect(page.getByLabel("Primary metric")).toHaveValue("matches");
+    await noOverflow(page);
+  });
+});
+
+test("memory can be first, with fresh ratings on a later visit and an independent interrupted reaction test", async ({
   page,
 }) => {
+  const today = await setHour(9);
+  const read = async () =>
+    (await db.dashboard(owner, "demo@example.org")).focus[today];
   await page.setViewportSize({ width: 390, height: 844 });
-  const today = dayAt(new Date(), "America/New_York");
-  const start = new Date(today + "T15:30:00Z");
-  const saves: unknown[] = [];
-  await page.route("**/api/dashboard", async (route) => {
-    const r = route.request();
-    if (r.method() === "POST" && r.postDataJSON().op === "focus") {
-      saves.push(r.postDataJSON());
-      if (saves.length === 1) return route.abort();
-    }
-    return route.continue();
-  });
   await page.goto("/#focus");
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Start check")).toBeDisabled();
+  await dialog.locator('[data-test="memory"]').click();
   await dialog.getByRole("button", { name: "4", exact: true }).click();
+  const start = Date.now();
   await page.clock.install({ time: start });
-  await page.clock.pauseAt(new Date(+start + 1000));
-  await dialog
-    .getByText("Start check")
-    .evaluate((el: HTMLButtonElement) => el.click());
-  const target = dialog.locator(".tapZone");
-  await expect(target).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(target).toHaveText("Too soon");
-  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await expect(dialog.getByRole("alert")).toContainText("interrupted");
-  expect(saves).toHaveLength(0);
-  await dialog
-    .getByText("Start check")
-    .evaluate((el: HTMLButtonElement) => el.click());
-  await expect(target).toBeVisible();
-  await completeTimedSteps(page);
-  expect(saves).toHaveLength(0);
+  await page.clock.pauseAt(start + 1200);
   await completeMemory(page);
-  await expect(dialog.getByText("Retry save")).toBeVisible();
   await page.clock.resume();
-  await dialog.getByText("Retry save").click();
-  await expect(dialog.locator(".focusRows")).toBeVisible();
-  expect(saves).toHaveLength(2);
-  expect(saves[0]).toEqual(saves[1]);
-  expect(saves[0]).toHaveProperty("check.memory", { span: 7, correct: 5 });
+  await expect(dialog).toContainText("1 of 3 complete");
   await expect(dialog.locator(".focusRows")).toContainText("7 digits");
   await expect(dialog.locator(".focusRows")).toContainText("62.5%");
-  expect(saves[0]).toMatchObject({
-    op: "focus",
-    day: today,
-    check: {
-      alertness: 4,
-      input: "keyboard",
-      matches: 9,
-      errors: 1,
-      missed: 0,
-      early: 0,
-    },
-  });
-  await noOverflow(page);
-  const before = (await db.dashboard(owner, "demo@example.org")).focus[today];
-  await dialog.getByText("Redo", { exact: true }).click();
-  await expect(dialog).toContainText("replaces today");
-  await dialog.getByText("Keep saved result").click();
-  await expect(dialog.locator(".focusRows")).toBeVisible();
-  await dialog.getByText("Redo", { exact: true }).click();
-  await dialog.getByRole("button", { name: "2", exact: true }).click();
-  await dialog.getByText("Start redo").click();
-  await expect(dialog.locator(".tapZone")).toBeVisible();
-  await dialog.getByLabel("Close").click();
-  await page.locator(".focusSnapshot").click();
-  expect((await db.dashboard(owner, "demo@example.org")).focus[today]).toEqual(
-    before,
-  );
-  expect(saves).toHaveLength(2);
-  await dialog.getByRole("button", { name: /^Reaction time/ }).click();
-  await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
-  await page.goto("/#overview");
+  const before = await read();
+  expect(Object.keys(before)).toEqual(["memory"]);
+  expect(before.memory).toMatchObject({ span: 7, correct: 5, alertness: 4 });
+  await dialog.locator('[data-test="reaction"]').click();
+  await expect(dialog.getByText("Start reaction")).toBeEnabled();
+  await dialog.getByText("All tests").click();
   await page.reload();
-  await page.locator(".focusSnapshot").click();
-  await dialog.getByText("View insights").click();
-  await expect(page.locator(".focusInsights")).toContainText("1 paired check");
-  await page.getByRole("link", { name: "Overview" }).click();
-  await page.locator(".focusSnapshot").click();
+  await dialog.locator('[data-test="reaction"]').click();
+  await expect(dialog.getByText("Start reaction")).toBeDisabled();
+  await dialog.getByRole("button", { name: "2", exact: true }).click();
+  await page.clock.pauseAt(
+    new Date((await page.evaluate(() => Date.now())) + 1500),
+  );
+  const startReaction = async () => {
+    await dialog
+      .getByText("Start reaction")
+      .evaluate((el: HTMLButtonElement) => el.click());
+    await expect(dialog.locator(".tapZone")).toBeVisible();
+  };
+  await startReaction();
+  await page.keyboard.press("Space");
+  await expect(dialog.locator(".tapZone")).toHaveText("Too soon");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(dialog.getByRole("alert")).toContainText("interrupted");
+  expect(await read()).toEqual(before);
+  await startReaction();
+  await completeReaction(page);
+  await page.clock.resume();
+  await expect(dialog).toContainText("2 of 3 complete");
+  const after = await read();
+  expect(after.memory).toEqual(before.memory);
+  expect(after.reaction).toMatchObject({
+    input: "keyboard",
+    alertness: 2,
+    early: 0,
+    missed: 0,
+  });
+  expect(after.matching).toBeUndefined();
+  await expect(dialog.locator(".focusRows")).toContainText("4/5");
+  await dialog.locator('[data-test="reaction"]').click();
+  await expect(dialog).toContainText("replaces only this test");
+  await dialog.getByText("All tests").click();
+  await dialog.locator('[data-test="reaction"]').click();
+  await dialog.getByText("Start redo").click();
+  await dialog.getByLabel("Close").click();
+  await page.locator(".focusStrip").click();
+  expect(await read()).toEqual(after);
+  await dialog
+    .locator(".focusRows")
+    .getByRole("button", { name: /Reaction time/ })
+    .click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
+  await page.goto("/#focus");
+  await dialog.getByText("How to read this").click();
+  await dialog.getByRole("button", { name: "Remove Working memory" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await read()).toEqual(after);
+  await dialog.getByText("How to read this").click();
+  await dialog.getByRole("button", { name: "Remove Working memory" }).click();
+  await dialog.getByText("Remove result", { exact: true }).click();
+  await expect(dialog).toContainText("1 of 3 complete");
+  expect(await read()).toEqual({ reaction: after.reaction });
+  await db.saveFocus(owner, today, matched);
+  await page.reload();
   await dialog.getByText("How to read this").click();
   await dialog.getByText("Remove this check").click();
   await dialog.getByRole("button", { name: "Remove check" }).click();
-  await expect(page.locator(".focusStrip")).toContainText("Start");
+  await expect(page.locator(".focusStrip")).toContainText("Choose a test");
   expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
 });
 
@@ -1682,8 +1879,8 @@ test("all dates includes the first focus check without any connected source", as
 }) => {
   const today = dayAt(new Date(), "America/New_York");
   await db.transaction(owner, async (sql) => {
-    await sql`insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
-    select ${today}::date - i, 'touch', 5-3*(i%2), 280+20*(i%2), 53, 2, 1, 0, 40, 1 from generate_series(0,9) i`;
+    await sql`insert into health.focus_checks(day,test,input,alertness,reaction,taps,slow,missed,early)
+    select ${today}::date - i, 'reaction','touch', 5-3*(i%2), 280+20*(i%2), 53, 2, 1, 0 from generate_series(0,9) i`;
   });
   await page.goto("/#insights");
   const comparison = page.locator(".focusInsights");
@@ -1701,9 +1898,12 @@ test("memory charts and work comparisons exclude older checks with no memory sco
 }) => {
   const today = dayAt(new Date(), "America/New_York");
   await db.transaction(owner, async (sql) => {
-    await sql`insert into health.focus_checks(day,recorded,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
-      select d,(d + time '09:30') at time zone 'America/New_York','touch',5-3*(i%2),300,54,3,0,0,40,1,
-        case when i<20 then 7-3*(i%2) end,case when i<20 then 5-3*(i%2) end
+    await sql`insert into health.focus_checks(day,test,recorded,input,alertness,digit_span,recall_correct)
+      select d,'memory',(d + time '09:30') at time zone 'America/New_York','touch',5-3*(i%2),
+        7-3*(i%2),5-3*(i%2)
+      from (select ${today}::date - i as d,i from generate_series(0,19) i) history`;
+    await sql`insert into health.focus_checks(day,test,recorded,input,alertness,matches,errors)
+      select d,'matching',(d + time '17:30') at time zone 'America/New_York','keyboard',3,40,1
       from (select ${today}::date - i as d,i from generate_series(0,23) i) history`;
     await sql`insert into health.work_ratings(day,recorded,score)
       select d, (d + time '16:30') at time zone 'America/New_York',5-3*(i%2)
@@ -1761,14 +1961,19 @@ test("focus compares paired sleep and next-day workout results and clears indepe
   await mockRing(page);
   const today = dayAt(new Date(), "America/New_York");
   await db.transaction(owner, async (sql) => {
-    await sql`insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
-    select ${today}::date - i, case when i=30 then 'mouse' else 'touch' end, 1+i%5, 255+i, 53, 2, 1, 0, 40+i, 1 from generate_series(0,30) i`;
+    await sql`insert into health.focus_checks(day,test,input,alertness,reaction,taps,slow,missed,early)
+    select ${today}::date - i,'reaction', case when i=30 then 'mouse' else 'touch' end, 1+i%5, 255+i, 53, 2, 1, 0 from generate_series(0,30) i`;
+    await sql`insert into health.focus_checks(day,test,input,alertness,matches,errors)
+    select ${today}::date - i,'matching','keyboard', 1+i%5, 40+i, 1 from generate_series(0,30) i`;
   });
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/#focus");
-  await expect(page.getByRole("dialog")).toContainText(
-    "Your slow or missed rate matched the average of your previous 29 checks",
-  );
+  await expect(
+    page.getByRole("dialog").getByTitle("29 previous tests").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByTitle("30 previous tests").first(),
+  ).toBeVisible();
   await page.getByText("View insights").click();
   await expect(page.locator(".focusDifference")).toContainText("longer sleep");
   await page.getByLabel("Focus result").selectOption("matches");

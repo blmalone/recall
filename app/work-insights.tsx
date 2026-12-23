@@ -82,7 +82,10 @@ function SignalRow({
   return (
     <li>
       <div className="row">
-        <b>{row.label}</b>
+        <b>
+          {row.label}
+          {row.input && <small>{row.input}</small>}
+        </b>
         {enough(row) && (
           <strong>
             {difference == null || Math.abs(difference) < 1e-8
@@ -130,7 +133,7 @@ export function WorkInsights({
 }: Pick<Controls, "model" | "trend"> & { dates: string[] }) {
   const metric = model.metrics.workFocus;
   if (!Object.keys(metric.values).length) return null;
-  const { total, average, rows, input, test } = workPatterns(model, dates);
+  const { total, average, rows, test } = workPatterns(model, dates);
   return (
     <section className="panel workInsights">
       <div className="row">
@@ -181,10 +184,11 @@ export function WorkInsights({
               </ul>
               <p>
                 Each date pairs that day’s workout log with the following day’s
-                rating, sleep, HRV, readiness and any check completed before
-                noon{input ? " using " + input : ""}. Missing pairs are skipped.
-                Groups split at your middle reading, or by workout log.
-                Differences show associations and can’t establish a cause.
+                rating, sleep, HRV, readiness and any test finished before noon.
+                Each test uses its most recent morning input method. Missing
+                pairs are skipped. Groups split at your middle reading, or by
+                workout log. Differences show associations and can’t establish a
+                cause.
               </p>
               <p>
                 To test each signal, we estimate a later rating from similar

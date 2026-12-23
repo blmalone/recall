@@ -1,19 +1,127 @@
 import { useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  RotateCcw,
+  Check,
+  ChevronRight,
+  Grid2X2,
+  ListOrdered,
   LoaderCircle,
+  Timer,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
-import { memoryRounds, type FocusCheck, type FocusResult } from "../lib/focus";
+import {
+  focusTests,
+  memoryRounds,
+  readingFor,
+  type FocusCheck,
+  type FocusResult,
+  type FocusTest,
+} from "../lib/focus";
 import { mean, focusKeys, format, type Model } from "../lib/metrics";
 import { Problem } from "../lib/types";
 import { api, message, type Controls } from "./client";
 import { Modal } from "./shared";
-import { MatchingTask, ReactionTask, type Reactions } from "./focus-tasks";
+import { MatchingTask, ReactionTask } from "./focus-tasks";
 import { MemoryTask } from "./memory-task";
 import { RatingScale, timestamp } from "./focus-strip";
+
+const tasks = {
+  matching: {
+    name: "Symbol matching",
+    duration: "90 sec",
+    icon: Grid2X2,
+    hint: "Match symbols to numbers",
+    description:
+      "Find the symbol in the key and tap its number, or press the matching number key. Both correct matches and errors count.",
+    start: "Start matching",
+  },
+  memory: {
+    name: "Working memory",
+    duration: "~90 sec",
+    icon: ListOrdered,
+    hint: "Recall digits in reverse",
+    description:
+      "Watch one digit at a time. When the keypad lights up, enter the digits in reverse order.",
+    start: "Start memory",
+  },
+  reaction: {
+    name: "Reaction time",
+    duration: "3 min",
+    icon: Timer,
+    hint: "Respond to a visual cue",
+    description:
+      "Tap the box as soon as the circle fills, or press space on a keyboard. Wait for each new cue and keep going until time runs out.",
+    start: "Start reaction",
+  },
+};
+
+function TestList({
+  model,
+  check,
+  select,
+}: {
+  model: Model;
+  check?: FocusCheck;
+  select: (test: FocusTest) => void;
+}) {
+  const count = focusTests.filter((t) => check?.[t]).length;
+  return (
+    <>
+      {count ? (
+        <div className="row focusProgress" role="status">
+          <b>
+            {count} of {focusTests.length} complete
+          </b>
+          <span aria-hidden="true">
+            {focusTests.map((test, i) => (
+              <i key={test} data-done={i < count} />
+            ))}
+          </span>
+        </div>
+      ) : (
+        <p>
+          Pick any test. Each saves separately, so you can come back later
+          today.
+        </p>
+      )}
+      <div className="testList">
+        {focusTests.map((test) => {
+          const saved = check?.[test];
+          const { name, duration, icon: Icon, hint } = tasks[test];
+          return (
+            <button
+              type="button"
+              key={test}
+              data-test={test}
+              data-saved={!!saved}
+              onClick={() => select(test)}
+            >
+              <span className="testIcon">{saved ? <Check /> : <Icon />}</span>
+              <span>
+                <b>{name}</b>
+                <small>
+                  {saved ? "Saved at " + timestamp(model, saved) : hint}
+                </small>
+              </span>
+              <span className="testAction">
+                {saved ? "Redo" : duration}
+                <ChevronRight />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {!count && (
+        <small>
+          For consistent results, try each test at a similar time each day on
+          the same device.
+        </small>
+      )}
+    </>
+  );
+}
 
 function Results({
   model,
@@ -21,48 +129,17 @@ function Results({
   check,
   trend,
   remove,
-  redo,
-  close,
 }: {
   model: Model;
   day: string;
   check: FocusCheck;
   trend: Controls["trend"];
-  remove: () => void;
-  redo: () => void;
-  close: () => void;
+  remove: (test?: FocusTest) => void;
 }) {
-  const dates = days(shift(day, -30), shift(day, -1)).filter(
-    (date) => model.data.focus?.[date]?.input === check.input,
-  );
-  function previous(key: string) {
-    return mean(dates.map((date) => model.metrics[key].values[date]));
-  }
-  const slow = check.slow + check.missed;
-  const cues = check.taps + check.missed;
-  const metric = model.metrics.slowRate;
-  const rate = format(metric, metric.values[day]);
-  const prior = format(metric, previous("slowRate").avg);
-  let note = "Keep checking on this device to build your 30-day average.";
-  if (dates.length >= 5) {
-    note =
-      rate === prior
-        ? `Your slow or missed rate matched the average of your previous ${dates.length} checks.`
-        : `Slow or missed cues made up ${rate} of this check, compared with ${prior} over your previous ${dates.length} checks.`;
-  }
+  const dates = days(shift(day, -30), shift(day, -1));
+  const { reaction, matching, memory } = check;
   return (
     <>
-      <p>
-        {prettyDate(day, "long")} · {timestamp(model, check)} · {check.input}
-      </p>
-      <div className="lapseSummary">
-        <strong>
-          {slow} <span>of {cues}</span>
-        </strong>
-        <span>
-          Slow or missed cues<small>Lower is better</small>
-        </span>
-      </div>
       <div className="focusRows">
         <div>
           <small>Daily check</small>
@@ -71,85 +148,93 @@ function Results({
         </div>
         {focusKeys.map((key) => {
           const metric = model.metrics[key];
-          if (metric.values[day] == null) return null;
-          const { avg, n } = previous(key);
+          const result = readingFor(check, key);
+          if (!result || metric.values[day] == null) return null;
+          const { avg, n } = mean(
+            dates.map((d) =>
+              readingFor(model.data.focus?.[d], key)?.input === result.input
+                ? metric.values[d]
+                : undefined,
+            ),
+          );
+          const compact = key === "matches" || key === "errors";
           return (
-            <button type="button" key={key} onClick={() => trend(key, day)}>
+            <button key={key} type="button" onClick={() => trend(key, day)}>
               <span>{metric.name}</span>
               <b style={{ color: metric.color }}>
-                {format(
-                  metric,
-                  metric.values[day],
-                  false,
-                  key === "matches" || key === "errors",
-                )}
+                {format(metric, metric.values[day], false, compact)}
               </b>
-              <small title={n + " previous checks"}>
-                {format(
-                  metric,
-                  avg,
-                  false,
-                  key === "errors" || key === "matches",
-                )}
+              <small title={n + " previous tests"}>
+                {format(metric, avg, false, compact)}
               </small>
               <ArrowUpRight />
             </button>
           );
         })}
       </div>
-      <p>{note}</p>
       <details className="focusMore">
         <summary>How to read this</summary>
-        <p>
-          Reaction time is the middle value of {check.taps} timed taps.{" "}
-          {check.slow} took at least 500 ms. You missed {check.missed} cues and
-          tapped early {check.early} times. Slow and missed cues count toward
-          the percentage. Early taps don’t.
-        </p>
-        <p>
-          Matches and errors count your answers over 90 seconds. Averages use
-          the same input method over the previous 30 calendar days. Practice and
-          device timing can affect results.
-        </p>
-        {check.memory && (
+        {reaction && (
           <p>
-            You reversed {check.memory.correct} of {memoryRounds} sequences
-            exactly. Digit span is the longest one you got right. A pass counts
-            as a miss. Longer sequences are harder, so read accuracy alongside
-            span.
+            Reaction time is the middle value of {reaction.taps} timed taps.{" "}
+            {reaction.slow} took at least 500 ms. You missed {reaction.missed}{" "}
+            cues and tapped early {reaction.early} times. Slow and missed cues
+            count toward the percentage. Early taps don’t. Lower is better.
           </p>
         )}
-        <button type="button" onClick={remove} className="link">
-          Remove this check
-        </button>
-      </details>
-      <div className="row focusActions">
-        {day === model.today && (
-          <button type="button" className="link secondary" onClick={redo}>
-            <RotateCcw /> Redo
+        {matching && (
+          <p>Matches and errors count your answers over 90 seconds.</p>
+        )}
+        {memory && (
+          <p>
+            You reversed {memory.correct} of {memoryRounds} sequences exactly.
+            Digit span is the longest one you got right. A pass counts as a
+            miss. Longer sequences are harder, so read accuracy alongside span.
+          </p>
+        )}
+        <p>
+          Averages use the same test and input method over the preceding 30
+          days. Missing tests are skipped. Felt alertness shows your first saved
+          test’s rating.
+        </p>
+        {focusTests.map((test) => {
+          const saved = check[test];
+          return (
+            saved && (
+              <div key={test} className="row savedTest">
+                <span>
+                  {tasks[test].name}
+                  <small>
+                    {timestamp(model, saved)} · {saved.input} · Alertness{" "}
+                    {saved.alertness}/5
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={"Remove " + tasks[test].name}
+                  onClick={() => remove(test)}
+                >
+                  Remove
+                </button>
+              </div>
+            )
+          );
+        })}
+        {Object.keys(check).length > 1 && (
+          <button type="button" onClick={() => remove()} className="link">
+            Remove this check
           </button>
         )}
-        <a className="link" href="#insights">
-          View insights <ArrowRight />
-        </a>
-        <button type="button" className="button" onClick={close}>
-          Done
-        </button>
-      </div>
+      </details>
     </>
   );
 }
 
-type Step =
-  | "intro"
-  | "tapping"
-  | "ready"
-  | "matching"
-  | "memoryReady"
-  | "memory"
-  | "finish"
-  | "refresh"
-  | "remove";
+type Step = "choose" | "ready" | "run" | "saving" | "refresh" | "remove";
+type Attempt = { test: FocusTest; replace?: string };
+type Revisions = Partial<Record<FocusTest, string>>;
+
 export function FocusDialog({
   model,
   requested,
@@ -164,67 +249,137 @@ export function FocusDialog({
   close: () => void;
 }) {
   const [day] = useState(requested === "today" ? model.today : requested);
-  // Capture the version at the start of a redo. A background refresh must
-  // never silently retarget the replacement to a newer check.
-  const [replace, setReplace] = useState<string>();
-  const check = day && !replace ? model.data.focus?.[day] : undefined;
-  const [step, setStep] = useState<Step>(day ? "intro" : "remove");
+  const today = day === model.today;
+  const check = day ? model.data.focus?.[day] : undefined;
+  const [step, setStep] = useState<Step>(day ? "choose" : "remove");
+  const [attempt, setAttempt] = useState<Attempt>();
   const [alertness, setAlertness] = useState(0);
-  const [reaction, setReaction] = useState<Reactions>();
+  const [ratedAt, setRatedAt] = useState(0);
   const [unsaved, setUnsaved] = useState<FocusResult>();
+  const [removal, setRemoval] = useState<{
+    test?: FocusTest;
+    revisions: Revisions;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const active = step === "tapping" || step === "matching" || step === "memory";
+  const task = attempt && tasks[attempt.test];
   const removing = step === "remove";
-
+  function start(next: Step) {
+    setError("");
+    setStep(next);
+  }
+  function select(test: FocusTest) {
+    // Keep the revision the user saw, even if this tab refreshes mid-test.
+    setAttempt({ test, replace: check?.[test]?.revision });
+    if (Date.now() - ratedAt > 600_000) setAlertness(0);
+    setUnsaved(undefined);
+    start("ready");
+  }
+  function remove(test?: FocusTest) {
+    const revisions: Revisions = {};
+    for (const t of focusTests) {
+      const saved = check?.[t];
+      if (saved && (!test || t === test)) revisions[t] = saved.revision;
+    }
+    setRemoval({ test, revisions });
+    start("remove");
+  }
   async function save(result?: FocusResult) {
     if (busy) return;
     setBusy(true);
     setError("");
+    if (result) {
+      setUnsaved(result);
+      setStep("saving");
+    }
     try {
-      // A confirmed write must never be repeated just to refresh the result.
-      if (result) await api({ op: "focus", day, check: result, replace });
+      if (result)
+        await api({
+          op: "focus",
+          day,
+          check: result,
+          replace: attempt?.replace,
+        });
       else if (removing)
-        await api({ op: "removeFocus", day, revision: check?.revision });
+        await api({ op: "removeFocus", day, revisions: removal?.revisions });
+      // Refreshing after a confirmed write must never repeat it.
+      if (result) setUnsaved(undefined);
       const refreshed = await reload();
-      if (removing) close();
-      else if (!refreshed) setStep("refresh");
-      else {
-        setReplace(undefined);
-        setStep("intro");
-      }
+      if (removing && (!today || !removal?.test || !refreshed)) close();
+      else setStep(refreshed ? "choose" : "refresh");
     } catch (e) {
       setError(message(e));
       if (e instanceof Problem && [401, 409].includes(e.status)) {
         await reload();
-        setReplace(undefined);
-        setStep("intro");
+        setUnsaved(undefined);
+        setStep("choose");
       }
     } finally {
       setBusy(false);
     }
   }
-  function start(next: Step) {
-    setError("");
-    setStep(next);
+  function interrupted(reason: string) {
+    setError(reason);
+    setStep("ready");
   }
-  const titles = {
-    intro: replace ? "Redo daily focus" : "Daily focus",
-    tapping: "Reaction time",
-    ready: "Symbol matching",
-    matching: "Symbol matching",
-    memoryReady: "Working memory",
-    memory: "Working memory",
-    finish: "Check complete",
-    refresh: "Check saved",
-    remove: day ? "Remove this check?" : "Clear focus history?",
-  };
-  const title = check && !removing ? titles.intro : titles[step];
+  const title = removing
+    ? !day
+      ? "Clear focus history?"
+      : removal?.test
+        ? "Remove this result?"
+        : "Remove this check?"
+    : step === "ready" || step === "run"
+      ? (task?.name ?? "Daily focus")
+      : step === "refresh"
+        ? "Result saved"
+        : step === "saving"
+          ? "Test complete"
+          : "Daily focus";
+
   function content() {
+    if (removing)
+      return (
+        <>
+          <p>
+            {!day
+              ? "This permanently removes all daily tests and work ratings."
+              : "This permanently removes " +
+                (removal?.test
+                  ? tasks[removal.test].name.toLowerCase()
+                  : "all tests") +
+                " for " +
+                prettyDate(day, "long") +
+                "."}{" "}
+            Your other health data stays in place.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => (day ? start("choose") : close())}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button destructive"
+              disabled={busy}
+              onClick={() => save()}
+            >
+              {!day
+                ? "Clear all checks"
+                : removal?.test
+                  ? "Remove result"
+                  : "Remove check"}
+            </button>
+          </div>
+        </>
+      );
     if (step === "refresh")
       return (
         <>
-          <p>Your check was saved. Reconnect to see your result.</p>
+          <p>Your test was saved. Reconnect to see the result.</p>
           <button
             type="button"
             className="button"
@@ -235,232 +390,137 @@ export function FocusDialog({
           </button>
         </>
       );
-    if (removing)
-      return (
+    if (step === "saving")
+      return busy ? (
+        <p className="row" role="status">
+          Saving your result… <LoaderCircle className="spin" />
+        </p>
+      ) : (
         <>
           <p>
-            {day
-              ? "This permanently removes your result for " +
-                prettyDate(day, "long") +
-                "."
-              : "This permanently removes all your daily checks and work ratings."}{" "}
-            Your other health data stays in place.
+            We couldn’t confirm this result. Keep this window open to retry.
           </p>
-          <div className="row">
-            <button
-              type="button"
-              className="link"
-              disabled={busy}
-              onClick={() => (day ? start("intro") : close())}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="button destructive"
-              disabled={busy}
-              onClick={() => save()}
-            >
-              {day ? "Remove check" : "Clear all checks"}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="button"
+            disabled={!unsaved}
+            onClick={() => void save(unsaved)}
+          >
+            Retry save
+          </button>
         </>
       );
-    if (check && day)
-      return (
-        <Results
-          check={check}
-          model={model}
-          day={day}
-          trend={trend}
-          remove={() => start("remove")}
-          redo={() => {
-            setReplace(check.revision);
-            setAlertness(0);
-            setUnsaved(undefined);
-            setReaction(undefined);
-            start("intro");
-          }}
-          close={close}
-        />
-      );
-    if (day !== model.today)
-      return <p>This day has ended. Open today’s check from Overview.</p>;
-    if (step === "intro")
+    if (step === "choose")
       return (
         <>
-          <p>
-            {replace
-              ? "Finishing all three steps replaces today’s check. Cancel to keep your saved result."
-              : "Use the same device around the same time each day, ideally before coffee or training."}
-          </p>
+          {today ? (
+            <TestList model={model} check={check} select={select} />
+          ) : check && day ? (
+            <p>{prettyDate(day, "long")}</p>
+          ) : (
+            <p>This day has ended. Open today’s tests from Overview.</p>
+          )}
+          {check && day && (
+            <>
+              <Results
+                model={model}
+                check={check}
+                day={day}
+                trend={trend}
+                remove={remove}
+              />
+              <div className="row focusActions">
+                <a className="link" href="#insights">
+                  View insights <ArrowRight />
+                </a>
+                <button type="button" className="button" onClick={close}>
+                  Done
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      );
+    if (!today || !task || !attempt)
+      return <p>This day has ended. Open today’s tests from Overview.</p>;
+    if (step === "ready")
+      return (
+        <>
+          <div className="row testReady">
+            <button
+              type="button"
+              className="link secondary"
+              onClick={() => start("choose")}
+            >
+              <ArrowLeft /> All tests
+            </button>
+            <small>{task.duration}</small>
+          </div>
+          <p>{task.description}</p>
+          {attempt.test === "memory" && (
+            <>
+              <div className="memoryExample">
+                <div>
+                  <small>You see</small>
+                  <b>7 2 9 4</b>
+                </div>
+                <ArrowRight />
+                <div>
+                  <small>You enter</small>
+                  <b>4 9 2 7</b>
+                </div>
+              </div>
+              <small>
+                {memoryRounds} rounds. The length adapts to your answers. Take
+                your time entering them. Passing counts as a miss.
+              </small>
+            </>
+          )}
           <RatingScale
             question="How alert do you feel?"
             value={alertness}
-            choose={setAlertness}
+            choose={(score) => {
+              setAlertness(score);
+              setRatedAt(Date.now());
+            }}
           />
-          <div className="focusInstructions">
-            <h3>Reaction time · 3 min</h3>
-            <p>
-              Tap once as soon as the circle fills. On a keyboard, press space.
-              Keep going until time runs out.
-            </p>
-            <small>
-              Next, match symbols for 90 seconds and recall digits in reverse
-              for about 90 seconds.
-            </small>
-          </div>
           <button
             type="button"
             className="button"
             disabled={!alertness}
-            onClick={() => start("tapping")}
+            onClick={() => start("run")}
           >
-            {replace ? "Start redo" : "Start check"} <ArrowRight />
-          </button>
-          {replace ? (
-            <>
-              <small>
-                Only checks finished before noon count toward morning
-                comparisons with work.
-              </small>
-              <button
-                type="button"
-                className="link secondary"
-                onClick={() => {
-                  setReplace(undefined);
-                  start("intro");
-                }}
-              >
-                Keep saved result
-              </button>
-            </>
-          ) : (
-            <small>
-              One private result per day. You can redo today’s check.
-            </small>
-          )}
-        </>
-      );
-    if (step === "tapping")
-      return (
-        <ReactionTask
-          done={(result) => {
-            setReaction(result);
-            start("ready");
-          }}
-          retry={(why) => {
-            setError(why);
-            setStep("intro");
-          }}
-        />
-      );
-    if (step === "ready")
-      return (
-        <>
-          <small className="eyebrow">Step 2 of 3 · 90 seconds</small>
-          <p>
-            Find the symbol in the key at the top. Choose its number using the
-            buttons or number keys. The symbol changes after every answer.
-          </p>
-          <div className="focusInstructions">
-            <h3>Keep a steady pace</h3>
-            <p>
-              Both correct matches and errors count. Working memory comes next.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="button"
-            onClick={() => start("matching")}
-          >
-            Start matching <ArrowRight />
-          </button>
-        </>
-      );
-    if (step === "matching" && reaction)
-      return (
-        <MatchingTask
-          input={reaction.input}
-          done={(result) => {
-            setUnsaved({ ...reaction, ...result, alertness });
-            start("memoryReady");
-          }}
-          retry={(why) => {
-            setError(why);
-            setStep("ready");
-          }}
-        />
-      );
-    if (step === "memoryReady")
-      return (
-        <>
-          <small className="eyebrow">Step 3 of 3 · About 90 seconds</small>
-          <p>
-            Watch one digit at a time. When the keypad lights up, enter the
-            digits in reverse order.
-          </p>
-          <div className="memoryExample">
-            <div>
-              <small>You see</small>
-              <b>7 2 9 4</b>
-            </div>
-            <ArrowRight />
-            <div>
-              <small>You enter</small>
-              <b>4 9 2 7</b>
-            </div>
-          </div>
-          <p>
-            {memoryRounds} rounds. The length adapts to your answers. Take your
-            time entering them. Passing counts as a miss.
-          </p>
-          <button
-            type="button"
-            className="button"
-            onClick={() => start("memory")}
-          >
-            Start memory <ArrowRight />
+            {attempt.replace ? "Start redo" : task.start} <ArrowRight />
           </button>
           <small>
-            {replace
-              ? "Finishing replaces today’s saved check."
-              : "Your check saves automatically after the last round."}
+            {attempt.replace
+              ? "Finishing replaces only this test. You can cancel to keep your saved result."
+              : "This result saves automatically when you finish."}
           </small>
         </>
       );
-    if (step === "memory" && unsaved)
-      return (
-        <MemoryTask
-          done={(memory) => {
-            const summary = { ...unsaved, memory };
-            setUnsaved(summary);
-            start("finish");
-            void save(summary);
-          }}
-        />
-      );
-    if (busy)
-      return (
-        <p className="row" role="status">
-          Saving your check… <LoaderCircle className="spin" />
-        </p>
-      );
-    return (
-      <>
-        <p>We couldn’t confirm your result. Keep this window open to retry.</p>
-        <button
-          type="button"
-          disabled={!unsaved}
-          className="button"
-          onClick={() => {
-            if (unsaved) void save(unsaved);
-          }}
-        >
-          Retry save
-        </button>
-      </>
-    );
+    switch (attempt.test) {
+      case "reaction":
+        return (
+          <ReactionTask
+            retry={interrupted}
+            done={(r) => void save({ ...r, test: "reaction", alertness })}
+          />
+        );
+      case "matching":
+        return (
+          <MatchingTask
+            retry={interrupted}
+            done={(r) => void save({ ...r, test: "matching", alertness })}
+          />
+        );
+      case "memory":
+        return (
+          <MemoryTask
+            done={(r) => void save({ ...r, test: "memory", alertness })}
+          />
+        );
+    }
   }
   return (
     <Modal
@@ -468,7 +528,7 @@ export function FocusDialog({
       close={() => {
         if (!busy) close();
       }}
-      backdropClose={!active && !busy}
+      backdropClose={step !== "run" && !busy}
     >
       <div className="focusFlow">
         {error && <p role="alert">{error}</p>}

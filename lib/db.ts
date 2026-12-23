@@ -5,7 +5,7 @@ import {
 } from "./notifications";
 import postgres from "postgres";
 import { dayAt, fromNoon, shift } from "./calendar";
-import type { FocusResult } from "./focus";
+import type { FocusCheck, FocusResult, FocusTest } from "./focus";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { workingSets } from "./training";
@@ -112,26 +112,62 @@ export async function dashboard(owner: string, email: string) {
       }
     }
     type Entry = { day: string; recorded: Date; revision: string };
-    type MemoryColumns = {
+    type Reading = Entry & {
+      input: FocusResult["input"];
+      alertness: number;
+      reaction: number | null;
+      taps: number | null;
+      slow: number | null;
+      missed: number | null;
+      early: number | null;
+      matches: number | null;
+      errors: number | null;
       digit_span: number | null;
       recall_correct: number | null;
     };
-    const checks = await sql<(FocusResult & Entry & MemoryColumns)[]>`
+    const checks = await sql<Reading[]>`
       select day::text,recorded,revision,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct
       from health.focus_checks order by day`;
-    const focus = Object.fromEntries(
-      checks.map(({ day, recorded, digit_span, recall_correct, ...check }) => [
+    const focus: Record<string, FocusCheck> = {};
+    for (const row of checks) {
+      const {
         day,
-        {
-          ...check,
-          recorded: recorded.toISOString(),
-          ...(digit_span != null &&
-            recall_correct != null && {
-              memory: { span: digit_span, correct: recall_correct },
-            }),
-        },
-      ]),
-    );
+        recorded,
+        revision,
+        input,
+        alertness,
+        reaction,
+        taps,
+        slow,
+        missed,
+        early,
+        matches,
+        errors,
+        digit_span,
+        recall_correct,
+      } = row;
+      focus[day] ??= {};
+      const check = focus[day];
+      const info = {
+        recorded: recorded.toISOString(),
+        revision,
+        input,
+        alertness,
+      };
+      // Also reads combined checks while the independent-test migration rolls out.
+      if (
+        reaction != null &&
+        taps != null &&
+        slow != null &&
+        missed != null &&
+        early != null
+      )
+        check.reaction = { ...info, reaction, taps, slow, missed, early };
+      if (matches != null && errors != null)
+        check.matching = { ...info, matches, errors };
+      if (digit_span != null && recall_correct != null)
+        check.memory = { ...info, span: digit_span, correct: recall_correct };
+    }
     const ratings = await sql<(Entry & { score: number })[]>`
       select day::text,recorded,revision,score from health.work_ratings order by day`;
     const workRatings = Object.fromEntries(
@@ -149,9 +185,14 @@ const focusConflict = () =>
     409,
   );
 
-async function deleteCheck(sql: Tx, day: string, revision: string) {
+async function deleteTest(
+  sql: Tx,
+  day: string,
+  test: FocusTest,
+  revision: string,
+) {
   const removed = await sql`delete from health.focus_checks
-    where day=${day} and revision=${revision} returning day`;
+    where day=${day} and test=${test} and revision=${revision} returning day`;
   if (!removed.length) throw focusConflict();
 }
 
@@ -164,40 +205,40 @@ export function saveFocus(
   return transaction(owner, async (sql) => {
     const { zone } = await preferences(sql);
     if (dayAt(new Date(), zone) !== day)
-      throw new Problem("The dashboard day changed. Start a new check.", 409);
-    // Both operations commit together. A failed redo leaves the old check intact.
-    if (replace) await deleteCheck(sql, day, replace);
-    const {
-      input,
-      alertness,
-      reaction,
-      taps,
-      slow,
-      missed,
-      early,
-      matches,
-      errors,
-      memory,
-    } = check;
+      throw new Problem("The dashboard day changed. Start a new test.", 409);
+    // A redo can replace only the exact test the user saw. Each other test
+    // is independent, including saves from another device for this day.
+    if (replace) await deleteTest(sql, day, check.test, replace);
+    const { test, input, alertness } = check;
+    const reaction = check.test === "reaction" ? check : undefined;
+    const matching = check.test === "matching" ? check : undefined;
+    const memory = check.test === "memory" ? check : undefined;
     const saved = await sql`
-      insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
-      values(${day},${input},${alertness},${reaction},${taps},${slow},${missed},${early},${matches},${errors},${memory?.span ?? null},${memory?.correct ?? null})
-      on conflict (owner,day) do nothing returning day`;
-    if (!saved.length)
-      throw new Problem("A check is already saved for today.", 409);
+      insert into health.focus_checks(day,test,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
+      values(${day},${test},${input},${alertness},${reaction?.reaction ?? null},${reaction?.taps ?? null},
+        ${reaction?.slow ?? null},${reaction?.missed ?? null},${reaction?.early ?? null},
+        ${matching?.matches ?? null},${matching?.errors ?? null},${memory?.span ?? null},${memory?.correct ?? null})
+      on conflict (owner,day,test) do nothing returning day`;
+    if (!saved.length) throw focusConflict();
   });
 }
 export function removeFocus(
   owner: string,
   day: string | null,
-  revision?: string,
+  revisions?: Partial<Record<FocusTest, string>>,
 ) {
   return transaction(owner, async (sql) => {
     if (day === null) {
       await sql`delete from health.focus_checks`;
       await sql`delete from health.work_ratings`;
-    } else if (revision) await deleteCheck(sql, day, revision);
-    else throw focusConflict();
+    } else {
+      if (!revisions || !Object.keys(revisions).length) throw focusConflict();
+      for (const test of Object.keys(revisions).sort() as FocusTest[]) {
+        const revision = revisions[test];
+        if (!revision) throw focusConflict();
+        await deleteTest(sql, day, test, revision);
+      }
+    }
   });
 }
 export function saveWorkRating(

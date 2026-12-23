@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, ChevronRight, Focus, Pencil, Sun } from "lucide-react";
 import { format, type Model } from "../lib/metrics";
+import { focusTests } from "../lib/focus";
 import { Problem } from "../lib/types";
 import { api, message, type Controls } from "./client";
 
@@ -186,6 +187,8 @@ export function FocusStrip(props: Props) {
   const { model, date, open, afternoon } = props;
   const check = model.data.focus?.[date];
   const today = date === model.today;
+  const count = focusTests.filter((test) => check?.[test]).length;
+  const complete = count === focusTests.length;
   const work = model.data.workRatings?.[date] || (today && afternoon);
   if (!check && !today && !work) return null;
   return (
@@ -202,12 +205,12 @@ export function FocusStrip(props: Props) {
           <span>
             <b>Daily focus</b>
             <small>
-              {check
-                ? timestamp(model, check) + " · " + check.input
-                : "Reaction, matching & memory"}
+              {count
+                ? count + " of " + focusTests.length + " complete"
+                : "90 sec to 3 min per test"}
             </small>
           </span>
-          {check ? (
+          {complete && check?.reaction ? (
             <>
               <span className="focusSnapshot">
                 <b>
@@ -218,15 +221,17 @@ export function FocusStrip(props: Props) {
                   slow or missed
                 </b>
                 <small>
-                  {check.slow + check.missed} of {check.taps + check.missed}{" "}
-                  cues · {check.reaction} ms
+                  {check.reaction.slow + check.reaction.missed} of{" "}
+                  {check.reaction.taps + check.reaction.missed} cues ·{" "}
+                  {check.reaction.reaction} ms
                 </small>
               </span>
               <ChevronRight />
             </>
           ) : (
             <span className="focusStart">
-              Start · ~6 min <ArrowRight />
+              {!today ? "Results" : count ? "Continue" : "Choose a test"}{" "}
+              <ArrowRight />
             </span>
           )}
         </button>
