@@ -1258,6 +1258,23 @@ test("daily focus restarts interrupted steps, retries a save and links a real re
   expect((await db.dashboard(owner, "demo@example.org")).focus).toEqual({});
 });
 
+test("all dates includes the first focus check without any connected source", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  await db.transaction(owner, async (sql) => {
+    await sql`insert into health.focus_checks(day,input,alertness,reaction,taps,slow,missed,early,matches,errors)
+    select ${today}::date - i, 'touch', 5-3*(i%2), 280+20*(i%2), 53, 2, 1, 0, 40, 1 from generate_series(0,9) i`;
+  });
+  await page.goto("/#insights");
+  const comparison = page.locator(".focusInsights");
+  await expect(comparison).toContainText("20 ms faster");
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(comparison).toContainText("7 paired checks");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(comparison).toContainText("20 ms faster");
+});
+
 test("focus compares paired sleep and next-day workout results and clears independently", async ({
   page,
 }) => {

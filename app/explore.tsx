@@ -471,7 +471,12 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
   );
 }
 export function Insights({ model, busy, sync }: Controls) {
-  const { first, today, metrics, exposures } = model;
+  const { today, metrics, exposures } = model;
+  // The filter selects activity dates. A check on the very first day
+  // needs the preceding night included when the user chooses All.
+  const first = model.data.focus?.[model.first]
+    ? shift(model.first, -1)
+    : model.first;
   const end = shift(today, -1);
   const [selection, setRange] = useState(() => preset("90", end, first));
   const range =
