@@ -49,6 +49,8 @@ const action = z.discriminatedUnion("op", [
     op: z.literal("settings"),
     zone: z.string().max(100).refine(validZone),
     weight: z.enum(["kg", "lb"]),
+    heightCm: z.number().positive().max(300).optional(),
+    weightKg: z.number().positive().max(1000).optional(),
   }),
   z.object({ op: z.literal("workout"), id: z.string().max(200) }),
   z.object({

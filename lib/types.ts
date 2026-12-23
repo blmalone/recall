@@ -1,6 +1,11 @@
 export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
-export type Settings = { zone: string; weight: Weight };
+export type Settings = {
+  zone: string;
+  weight: Weight;
+  heightCm?: number;
+  weightKg?: number;
+};
 export type Daily = Partial<
   Record<
     | "readiness"
@@ -95,5 +100,5 @@ export class Problem extends Error {
   }
 }
 export function convertKg(value: number, weight: Weight) {
-  return weight === "kg" ? value : value * 2.20462262185;
+  return weight === "kg" ? value : value / 0.45359237;
 }

@@ -1509,6 +1509,22 @@ dialog::backdrop {
   min-height: 46px;
   font-size: 14px;
 }
+.profileInputs {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+.profileInputs input[type="number"] {
+  padding-inline: 9px;
+  appearance: textfield;
+}
+.profileInputs input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.profileInputs input::placeholder {
+  font-size: 12px;
+}
 .copy {
   display: flex;
   align-items: center;

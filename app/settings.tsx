@@ -16,7 +16,8 @@ import {
   Upload,
 } from "lucide-react";
 import { dayAt, prettyDate } from "../lib/calendar";
-import type { Habit, Provider } from "../lib/types";
+import type { Habit, Provider, Weight } from "../lib/types";
+import { fields, measurements, profileText } from "../lib/profile";
 import { habitChanges } from "../lib/habitkit";
 import {
   ago,
@@ -263,9 +264,10 @@ export function Settings({
         onClick={() => open("settings")}
       >
         <span>
-          Time zone &amp; weights
+          Time zone, units &amp; profile
           <small>
-            {settings.zone.replaceAll("_", " ")} · {settings.weight}
+            {settings.zone.replaceAll("_", " ")} ·{" "}
+            {profileText(settings) || settings.weight}
           </small>
         </span>
         <Pencil />
@@ -329,7 +331,40 @@ export function Setup({
   const file = useRef<HTMLInputElement>(null);
   const data = model.data;
   const [zone, setZone] = useState(data.settings.zone);
-  const [weight, setWeight] = useState<string>(data.settings.weight);
+  const [weight, setWeight] = useState<Weight>(data.settings.weight);
+  const [profile, setProfile] = useState(data.settings);
+  const [values, setValues] = useState(() => fields(data.settings));
+  function changeUnit(unit: string) {
+    if (unit !== "lb" && unit !== "kg") return;
+    const current = { ...profile, ...measurements(values, weight, profile) };
+    setProfile(current);
+    setWeight(unit);
+    setValues(fields(current, unit));
+  }
+  function measure(
+    key: keyof typeof values,
+    label: string,
+    min: number,
+    max: number,
+    step: number | "any" = "any",
+  ) {
+    return (
+      <label key={key}>
+        {label}
+        <input
+          type="number"
+          step={step}
+          inputMode={step === 1 ? "numeric" : "decimal"}
+          min={min}
+          max={max}
+          value={values[key]}
+          placeholder="Optional"
+          required={key === "feet" && !!values.inches}
+          onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+        />
+      </label>
+    );
+  }
   const removing = typeof panel === "object" ? panel.remove : undefined;
   const title = removing
     ? "Remove " + names[removing] + "?"
@@ -410,7 +445,12 @@ export function Setup({
               );
             else if (panel === "settings")
               await submit(
-                { op: "settings", zone, weight },
+                {
+                  op: "settings",
+                  zone,
+                  weight,
+                  ...measurements(values, weight, profile),
+                },
                 "Preferences updated",
               );
             else if (panel === "oura")
@@ -479,14 +519,31 @@ export function Setup({
             </div>
             <div className="optionLabel">
               Weight unit
-              <Picker label="Weight unit" value={weight} change={setWeight}>
-                <option value="kg">Kilograms</option>
-                <option value="lb">Pounds</option>
+              <Picker label="Weight unit" value={weight} change={changeUnit}>
+                <option value="kg">Kilograms &amp; centimetres</option>
+                <option value="lb">Pounds, feet &amp; inches</option>
               </Picker>
             </div>
+            <div className="profileInputs">
+              {measure(
+                "mass",
+                `Weight (${weight})`,
+                0.1,
+                weight === "kg" ? 1000 : 2204,
+              )}
+              {weight === "kg" ? (
+                measure("height", "Height (cm)", 1, 300)
+              ) : (
+                <>
+                  {measure("feet", "Height (ft)", 1, 9, 1)}
+                  {measure("inches", "Inches", 0, 11.99)}
+                </>
+              )}
+            </div>
             <small>
-              This zone determines today and workout dates. Oura and HabitKit
-              keep their recorded local dates.
+              These are private reference values. Clear a field to remove it.
+              Your time zone sets today and Hevy dates. Oura and HabitKit keep
+              their recorded dates.
             </small>
           </>
         ) : needsKey ? (

@@ -273,6 +273,37 @@ for (const width of [320, 390, 1280]) {
     },
   );
 }
+test("mobile profile updates are private, validated and removable", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/#settings");
+  const preferences = page.getByRole("button", { name: /Time zone/ });
+  await preferences.click();
+  await page.getByLabel("Weight unit").selectOption("lb");
+  await page.getByLabel("Height (ft)").fill("5");
+  await page.getByLabel("Inches").fill("9.25");
+  await page.getByLabel("Weight (lb)").fill("158");
+  await page.getByText("Save preferences").click();
+  await expect(preferences).toContainText("5′9.25″ · 158 lb");
+  await page.reload();
+  await expect(preferences).toContainText("5′9.25″ · 158 lb");
+  const other = await db.dashboard("someone-else", "other@example.org");
+  expect(other.settings.weightKg).toBeUndefined();
+  expect(other.settings.heightCm).toBeUndefined();
+  const invalid = await request.post("/api/dashboard", {
+    headers: { origin },
+    data: { op: "settings", zone: "UTC", weight: "lb", heightCm: -13 },
+  });
+  expect(invalid.status()).toBe(400);
+  await preferences.click();
+  await page.getByLabel("Weight unit").selectOption("kg");
+  await page.getByLabel("Height (cm)").clear();
+  await page.getByLabel("Weight (kg)").clear();
+  await page.getByText("Save preferences").click();
+  await expect(preferences).toContainText("New York · kg");
+});
 test("Oura follows the requested date range and lives only in the current page", async ({
   page,
 }) => {

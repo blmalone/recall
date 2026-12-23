@@ -57,13 +57,14 @@ createdb recall
 psql recall -v ON_ERROR_STOP=1 -f migrations/001_recall.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/002_tutor.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/003_health.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/004_profile.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Existing installations with migrations 001 and 002 need **only 003**. The old learning tables are not used by the dashboard.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 and 004. The old learning tables are not used by the dashboard.
 
 ### Verification
 

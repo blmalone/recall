@@ -20,6 +20,12 @@ export default function Privacy() {
         cookies protect the sign-in and connection steps.
       </p>
       <p>
+        The owner can save an optional height and weight in preferences. These
+        are personal reference values. They stay in the private database and are
+        never shared with a connected service. Clear a value and save to remove
+        it.
+      </p>
+      <p>
         With permission, Baseline reads daily sleep, overnight measurements,
         readiness, activity, stress, heart rate, heart health, blood oxygen,
         workouts and sessions from Oura. The server passes selected readings to

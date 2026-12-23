@@ -47,8 +47,16 @@ export async function close() {
 }
 const fallback: Settings = { zone: "America/New_York", weight: "kg" };
 async function preferences(sql: Tx): Promise<Settings> {
-  const [p] = await sql`select zone,weight from health.preferences`;
-  return p ? { zone: p.zone, weight: p.weight } : fallback;
+  const [p] =
+    await sql`select zone,weight,height_cm,weight_kg from health.preferences`;
+  return p
+    ? {
+        zone: p.zone,
+        weight: p.weight,
+        heightCm: p.height_cm ?? undefined,
+        weightKg: p.weight_kg ?? undefined,
+      }
+    : fallback;
 }
 export async function dashboard(
   owner: string,
@@ -79,9 +87,15 @@ export async function dashboard(
     return result;
   });
 }
-export function saveSettings(owner: string, { zone, weight }: Settings) {
+export function saveSettings(
+  owner: string,
+  { zone, weight, heightCm, weightKg }: Settings,
+) {
   return transaction(owner, async (sql) => {
-    await sql`insert into health.preferences(zone,weight) values(${zone},${weight}) on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight`;
+    await sql`insert into health.preferences(zone,weight,height_cm,weight_kg)
+      values(${zone},${weight},${heightCm ?? null},${weightKg ?? null})
+      on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight,
+      height_cm=excluded.height_cm,weight_kg=excluded.weight_kg`;
   });
 }
 
