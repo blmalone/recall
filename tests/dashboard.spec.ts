@@ -152,7 +152,7 @@ test("authenticated Oura setup keeps secrets out of redirect and rejects a misma
     { maxRedirects: 0 },
   );
   expect(denied.status()).toBe(303);
-  expect(denied.headers().location).toBe(origin + "/#oura-error");
+  expect(denied.headers().location).toBe(origin + "/#oura-expired");
   expect(await db.revision(owner, "oura")).toBe(null);
 });
 test("private import strips notes, previews, keeps repeats idempotent, guards replacements, deletes on request", async ({

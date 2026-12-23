@@ -44,6 +44,41 @@ test("Oura requests only Daily and Stress, binds PKCE/state/redirect and rotates
   assert.equal(bodies[1].get("refresh_token"), "next-1");
   assert.equal(updated.refresh, "next-2");
 });
+test("Oura accepts extended, namespaced and omitted scopes without adding unrequested permissions", async (t) => {
+  const { url, pending } = authorize(client, origin, null, true);
+  const scopes = new URL(url).searchParams.get("scope")?.split(" ");
+  assert.deepEqual(scopes, [
+    "daily",
+    "stress",
+    "heartrate",
+    "workout",
+    "session",
+    "spo2",
+    "heart_health",
+  ]);
+  let scope: string | string[] | undefined;
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      access_token: "fixture",
+      refresh_token: "fixture-refresh",
+      expires_in: "600",
+      scope,
+    }),
+  );
+  const complete = () =>
+    finish(
+      pending,
+      origin,
+      new URLSearchParams({ code: "fixture", state: pending.state }),
+    );
+  assert.deepEqual((await complete()).scopes, scopes);
+  scope = "extapi:daily extapi:stress extapi:email";
+  assert.deepEqual((await complete()).scopes, ["daily", "stress"]);
+  scope = ["daily", "spo2"];
+  assert.deepEqual((await complete()).scopes, ["daily", "spo2"]);
+  scope = "stress";
+  await assert.rejects(complete(), /Daily/);
+});
 test("Oura pages merge by date and select only the longest main sleep, converting seconds", async (t) => {
   const day = "2026-06-11";
   const endpoints: Record<string, object[]> = {

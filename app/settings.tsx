@@ -322,6 +322,10 @@ export function Setup({
   const [replace, setReplace] = useState(false);
   const [onOpen, setOnOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [newClient, setNewClient] = useState(
+    !model.data.sources.oura?.connected,
+  );
+  const [extended, setExtended] = useState(true);
   const file = useRef<HTMLInputElement>(null);
   const data = model.data;
   const [zone, setZone] = useState(data.settings.zone);
@@ -413,8 +417,13 @@ export function Setup({
               await submit(
                 {
                   op: "authorize",
-                  clientId: inputs.get("clientId"),
-                  clientSecret: inputs.get("clientSecret"),
+                  extended,
+                  ...(newClient
+                    ? {
+                        clientId: inputs.get("clientId"),
+                        clientSecret: inputs.get("clientSecret"),
+                      }
+                    : {}),
                 },
                 "",
               );
@@ -487,58 +496,84 @@ export function Setup({
           </p>
         ) : panel === "oura" ? (
           <>
-            <p>
-              Register a personal app in{" "}
-              <a
-                href="https://developer.ouraring.com/applications"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Oura Developer Portal <ExternalLink />
-              </a>{" "}
-              with Daily and Stress access. Use this redirect URL.
-            </p>
-            <button
-              type="button"
-              className="copy"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(redirect);
-                  setCopied(true);
-                } catch {
-                  setError("Select the redirect URL to copy it manually.");
-                }
-              }}
-            >
-              {redirect}
-              {copied ? <Check /> : <Copy />}
-            </button>
-            <label>
-              Client ID
+            {newClient ? (
+              <>
+                <p>
+                  Register a personal app in{" "}
+                  <a
+                    href="https://developer.ouraring.com/applications"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Oura Developer Portal <ExternalLink />
+                  </a>{" "}
+                  with Daily and Stress access. Use this redirect URL.
+                </p>
+                <button
+                  type="button"
+                  className="copy"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(redirect);
+                      setCopied(true);
+                    } catch {
+                      setError("Select the redirect URL to copy it manually.");
+                    }
+                  }}
+                >
+                  {redirect}
+                  {copied ? <Check /> : <Copy />}
+                </button>
+                <label>
+                  Client ID
+                  <input
+                    name="clientId"
+                    autoComplete="off"
+                    type="text"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    required
+                    maxLength={512}
+                  />
+                </label>
+                <label>
+                  Client secret
+                  <input
+                    name="clientSecret"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    maxLength={512}
+                  />
+                </label>
+              </>
+            ) : (
+              <p>
+                Use your saved Oura app or{" "}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setNewClient(true)}
+                >
+                  change app details
+                </button>
+                .
+              </p>
+            )}
+            <label className="confirmBox">
               <input
-                name="clientId"
-                autoComplete="off"
-                type="text"
-                autoCapitalize="off"
-                spellCheck={false}
-                required
-                maxLength={512}
+                type="checkbox"
+                checked={extended}
+                onChange={(e) => setExtended(e.target.checked)}
               />
-            </label>
-            <label>
-              Client secret
-              <input
-                name="clientSecret"
-                type="password"
-                autoComplete="new-password"
-                required
-                maxLength={512}
-              />
+              Include heart rate, heart health, blood oxygen, workouts and
+              sessions
             </label>
             <small>
-              Baseline reads sleep, readiness, activity and stress to compare
-              with your habits and workouts. Only the encrypted connection is
-              saved. Remove Oura in Settings to disconnect.{" "}
+              Enable these optional permissions in the developer portal first.
+              You can choose what to share on Oura’s consent screen. Only the
+              encrypted connection is saved. Remove Oura in Settings to
+              disconnect.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy
               </a>

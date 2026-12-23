@@ -163,6 +163,20 @@ export async function connectOura(
     );
   });
 }
+// Reuse the client without exposing it to the browser or combining it with
+// a newer connection's revision.
+export function ouraClient(owner: string) {
+  return transaction(owner, async (sql) => {
+    const [row] =
+      await sql`select revision,vault from health.sources where provider='oura'`;
+    if (!row?.vault) throw new Problem("Enter your Oura app details first.");
+    const { clientId, clientSecret } = unseal<Grant>(owner, "oura", row.vault);
+    return {
+      client: { clientId, clientSecret },
+      revision: row.revision as string,
+    };
+  });
+}
 export async function syncOura(
   owner: string,
   full: boolean,

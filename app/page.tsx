@@ -42,6 +42,26 @@ const pages = [
   ["settings", "Settings", Settings2],
 ] as const;
 type Page = (typeof pages)[number][0];
+const ouraIssues = new Map([
+  ["expired", "The connection request expired. Start again in this browser."],
+  ["denied", "Access was declined. Choose Connect when you’re ready."],
+  ["scope", "Check which permissions are enabled in your Oura developer app."],
+  ["permission", "Allow Daily when connecting your ring."],
+  [
+    "credentials",
+    "Oura rejected the app credentials or authorization code. Check your client ID and secret.",
+  ],
+  [
+    "exchange",
+    "Oura didn’t respond to the authorization request. Try again shortly.",
+  ],
+  [
+    "format",
+    "Oura returned an incomplete authorization. Reconnect to continue.",
+  ],
+  ["save", "The connection could not be saved. Check your database settings."],
+  ["changed", "Your connection changed in another tab. Reload this page."],
+]);
 function Login() {
   const denied = new URLSearchParams(location.search).has("denied");
   return (
@@ -130,11 +150,14 @@ export default function Home() {
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;
-    if (location.hash === "#oura-ready" || location.hash === "#oura-error") {
+    if (location.hash.startsWith("#oura-")) {
       if (location.hash === "#oura-ready") afterAuth.current = true;
       else
         setNotice({
-          text: "Oura did not connect. Check your app details and permissions, then try again.",
+          text:
+            "Oura did not connect. " +
+            (ouraIssues.get(location.hash.slice(6)) ??
+              "Check your app details and try again."),
           issue: true,
         });
       history.replaceState(null, "", "/#settings");
@@ -283,7 +306,7 @@ export default function Home() {
         return;
       }
       pending.current = true;
-      setNotice(undefined);
+      if (!opening) setNotice(undefined);
       const issues: string[] = [];
       let changed = false;
       let needsAccess = false;
@@ -348,17 +371,21 @@ export default function Home() {
       pending.current = false;
       setBusy("");
       if (opening && (!changed || source === "oura") && !issues.length) return;
-      setNotice({
-        text:
-          issues.join(" ") ||
-          (!changed
-            ? "No new HabitKit entries"
-            : actions.length === 1
-              ? names[actions[0]] + " updated"
-              : "Sources updated"),
-        issue: !!issues.length,
-        access: needsAccess,
-      });
+      setNotice((previous) =>
+        opening && previous?.issue
+          ? previous
+          : {
+              text:
+                issues.join(" ") ||
+                (!changed
+                  ? "No new HabitKit entries"
+                  : actions.length === 1
+                    ? names[actions[0]] + " updated"
+                    : "Sources updated"),
+              issue: !!issues.length,
+              access: needsAccess,
+            },
+      );
     },
     [data, folder, read],
   );

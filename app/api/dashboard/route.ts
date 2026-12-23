@@ -29,11 +29,14 @@ const secret = z
   .max(512)
   .regex(/^[!-~]+$/);
 const action = z.discriminatedUnion("op", [
-  z.object({
-    op: z.literal("authorize"),
-    clientId: secret,
-    clientSecret: secret,
-  }),
+  z
+    .object({
+      op: z.literal("authorize"),
+      clientId: secret.optional(),
+      clientSecret: secret.optional(),
+      extended: z.boolean().optional(),
+    })
+    .refine((a) => !!a.clientId === !!a.clientSecret),
   z.object({ op: z.literal("oura"), full: z.boolean().optional() }),
   z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
   z.object({
@@ -100,10 +103,18 @@ export async function POST(req: NextRequest) {
     const a = await body(req);
     switch (a.op) {
       case "authorize": {
+        const details =
+          a.clientId && a.clientSecret
+            ? {
+                client: { clientId: a.clientId, clientSecret: a.clientSecret },
+                revision: await db.revision(owner, "oura"),
+              }
+            : await db.ouraClient(owner);
         const { url, pending } = authorize(
-          { clientId: a.clientId, clientSecret: a.clientSecret },
+          details.client,
           origin,
-          await db.revision(owner, "oura"),
+          details.revision,
+          a.extended,
         );
         const response = json({ url });
         response.cookies.set(

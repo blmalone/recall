@@ -9,6 +9,7 @@ export type Grant = Client & {
   access: string;
   refresh: string;
   expires: number;
+  scopes?: string[];
 };
 export type Pending = Client & {
   state: string;
@@ -16,11 +17,15 @@ export type Pending = Client & {
   until: number;
   redirect: string;
   revision: string | null;
+  extended?: boolean;
 };
+const standard = "daily stress";
+const expanded = "heartrate workout session spo2 heart_health";
 export function authorize(
   client: Client,
   origin: string,
   revision: string | null,
+  extended = false,
 ) {
   const redirect = origin + "/api/oura/callback";
   const state = randomBytes(32).toString("base64url");
@@ -29,7 +34,7 @@ export function authorize(
     client_id: client.clientId,
     redirect_uri: redirect,
     response_type: "code",
-    scope: "daily stress",
+    scope: extended ? standard + " " + expanded : standard,
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -41,6 +46,7 @@ export function authorize(
     verifier,
     until: Date.now() + 600000,
     revision,
+    extended,
   };
   return {
     pending,
@@ -48,9 +54,18 @@ export function authorize(
   };
 }
 
+export class OuraConnectionError extends Problem {
+  constructor(
+    public reason: "format" | "permission",
+    message: string,
+  ) {
+    super(message, 403);
+  }
+}
 async function exchange(
   { clientId, clientSecret }: Client,
   params: Record<string, string>,
+  requested: string[],
 ): Promise<Grant> {
   const response = await provider(
     "Oura",
@@ -70,16 +85,28 @@ async function exchange(
       access_token: z.string().min(1),
       refresh_token: z.string().min(1),
       expires_in: z.coerce.number().positive(),
-      scope: z.string().optional(),
+      scope: z.union([z.string(), z.array(z.string())]).nullish(),
     })
     .safeParse(response);
-  if (
-    !parsed.success ||
-    (parsed.data.scope && !parsed.data.scope.split(/[ ,]+/).includes("daily"))
-  )
-    throw new Problem(
+  if (!parsed.success)
+    throw new OuraConnectionError(
+      "format",
+      "Oura returned an incomplete authorization. Reconnect to continue.",
+    );
+  // Some Oura clients return namespaced permissions. The code redirect
+  // no longer reliably contains scope, so use only the token response.
+  const raw = parsed.data.scope;
+  const offered = (Array.isArray(raw) ? raw : [raw ?? ""])
+    .flatMap((v) => v.split(/[\s,+]+/))
+    .map((v) => v.replace(/^extapi:/, ""))
+    .filter(Boolean);
+  const scopes = offered.length
+    ? requested.filter((v) => offered.includes(v))
+    : requested;
+  if (!scopes.includes("daily"))
+    throw new OuraConnectionError(
+      "permission",
       "Oura needs permission to read daily data. Reconnect and allow Daily.",
-      403,
     );
   const {
     access_token: access,
@@ -91,6 +118,7 @@ async function exchange(
     clientSecret,
     access,
     refresh,
+    scopes,
     expires: Date.now() + expires_in * 1000,
   };
 }
@@ -103,18 +131,26 @@ export function finish(p: Pending, origin: string, q: URLSearchParams) {
     p.redirect !== origin + "/api/oura/callback"
   )
     throw new Problem("Oura connection expired. Please try again.");
-  return exchange(p, {
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: p.redirect,
-    code_verifier: p.verifier,
-  });
+  return exchange(
+    p,
+    {
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: p.redirect,
+      code_verifier: p.verifier,
+    },
+    (p.extended ? standard + " " + expanded : standard).split(" "),
+  );
 }
 export function renew(grant: Grant) {
-  return exchange(grant, {
-    grant_type: "refresh_token",
-    refresh_token: grant.refresh,
-  });
+  return exchange(
+    grant,
+    {
+      grant_type: "refresh_token",
+      refresh_token: grant.refresh,
+    },
+    grant.scopes ?? standard.split(" "),
+  );
 }
 
 // Map only the scalar fields we display. Omit raw heart-rate series and device identifiers.

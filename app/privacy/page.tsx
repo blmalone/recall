@@ -21,11 +21,12 @@ export default function Privacy() {
       </p>
       <p>
         With permission, Baseline reads daily sleep, overnight measurements,
-        readiness, activity and stress from Oura. The server passes selected
-        readings to the open dashboard for charts and comparisons with the
-        owner’s habits and workouts. The readings and comparisons are not saved
-        to the database, browser storage or a server cache. The encrypted
-        connection is saved so the dashboard can request fresh readings.
+        readiness, activity, stress, heart rate, heart health, blood oxygen,
+        workouts and sessions from Oura. The server passes selected readings to
+        the open dashboard for charts and comparisons with the owner’s habits
+        and workouts. The readings and comparisons are not saved to the
+        database, browser storage or a server cache. The encrypted connection is
+        saved so the dashboard can request fresh readings.
       </p>
       <p>
         HabitKit files are read on the device. Only habit names, identifiers,
