@@ -64,7 +64,9 @@ const action = z.discriminatedUnion("op", [
     enabled: z.boolean(),
     scope: z.enum(["summary", "history", "journal"]).optional(),
     oura: z.boolean().optional(),
+    ouraRevision: z.uuid().optional(),
   }),
+  z.strictObject({ op: z.literal("dismissBriefUpgrade") }),
   z.strictObject({
     op: z.literal("dailyBrief"),
     refresh: z.boolean(),
@@ -192,12 +194,8 @@ export async function GET(req: NextRequest) {
     if (!user) return authError(req);
     const accounts = members();
     const dashboard = await db.dashboard(user.owner, user.email);
-    if (dashboard.dailyBrief) {
-      if (briefOwner(user)) dashboard.dailyBrief.unlimited = true;
-      if (briefOwner(user) && dashboard.sources.oura?.connected)
-        dashboard.dailyBrief.oura = !!dashboard.dailyBrief.oura;
-      else delete dashboard.dailyBrief.oura;
-    }
+    if (dashboard.dailyBrief && briefOwner(user))
+      dashboard.dailyBrief.unlimited = true;
     const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
     if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);
@@ -231,12 +229,20 @@ export async function POST(req: NextRequest) {
     const a = await body(req);
     switch (a.op) {
       case "briefPreference":
-        if (a.oura && !briefOwner(user))
-          throw new Problem(
-            "Oura briefs are unavailable for this account.",
-            403,
-          );
-        await setBriefPreference(owner, a.enabled, a.scope, a.oura);
+        await setBriefPreference(
+          owner,
+          a.enabled,
+          a.scope,
+          a.oura,
+          a.ouraRevision,
+        );
+        break;
+      case "dismissBriefUpgrade":
+        await db.transaction(
+          owner,
+          (sql) => sql`update health.daily_briefs
+          set upgrade_dismissed=true where enabled and not oura_enabled`,
+        );
         break;
       case "dailyBrief":
         return json(await dailyBrief(owner, a.refresh, briefOwner(user)));

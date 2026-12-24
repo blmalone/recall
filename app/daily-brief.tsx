@@ -7,17 +7,94 @@ import {
   RefreshCw,
   Settings2,
   Sunrise,
+  X,
 } from "lucide-react";
 import type { BriefView } from "../lib/brief";
 import { BriefEvidence } from "./brief-evidence";
 import { BriefAction } from "./brief-action";
-import type { BriefScope, Dashboard } from "../lib/types";
+import type { Dashboard } from "../lib/types";
 import { Problem } from "../lib/types";
 import type { overnight } from "../lib/overnight";
+import { describeMorning } from "../lib/brief-pattern";
 import { api, type Controls, message } from "./client";
 import { Modal } from "./shared";
 
 type Status = NonNullable<Dashboard["dailyBrief"]>;
+function useBriefSettings(status: Status, reload: Controls["reload"]) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function change(action: "on" | "off" | "dismiss") {
+    setSaving(true);
+    setError("");
+    try {
+      await api(
+        action === "dismiss"
+          ? { op: "dismissBriefUpgrade" }
+          : {
+              op: "briefPreference",
+              enabled: action === "on",
+              ...(action === "on" && { scope: "journal" }),
+              ...(action === "on" &&
+                status.oura != null && {
+                  oura: true,
+                  ouraRevision: status.ouraRevision,
+                }),
+            },
+      );
+      if (!(await reload())) throw new Error();
+      return true;
+    } catch (e) {
+      if (e instanceof Problem && [401, 409].includes(e.status)) await reload();
+      setError(message(e));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { saving, error, change, clearError: () => setError("") };
+}
+
+// An older member brief explicitly excluded the ring. Offer one upgrade
+// without changing what gets sent just because they opened the dashboard.
+function BriefUpgrade({
+  status,
+  reload,
+}: {
+  status: Status;
+  reload: Controls["reload"];
+}) {
+  const { saving, error, change } = useBriefSettings(status, reload);
+  return (
+    <div className="briefUpgrade">
+      <p>
+        Full briefs share Oura readings and mood notes, including symptoms and
+        medication changes, with OpenAI.{" "}
+        <a href="/privacy" target="_blank" rel="noreferrer">
+          Privacy
+        </a>
+      </p>
+      <button
+        className="link"
+        type="button"
+        disabled={saving}
+        onClick={() => change("on")}
+      >
+        {saving ? "Saving…" : "Use full brief"}
+      </button>
+      <button
+        type="button"
+        className="icon"
+        aria-label="Dismiss full brief suggestion"
+        disabled={saving}
+        onClick={() => change("dismiss")}
+      >
+        <X />
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export function BriefSettings({
   status,
   reload,
@@ -28,40 +105,16 @@ export function BriefSettings({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { saving, error, change, clearError } = useBriefSettings(
+    status,
+    reload,
+  );
   const { enabled } = status;
-  // The server marks only the signed-in owner as unlimited. Never expand
-  // an existing preference on open, including after a ring is reconnected.
-  const owner = status.unlimited === true;
-  const [selection, setSelection] = useState<BriefScope>("history");
-  const scope = owner ? "journal" : selection;
-  const withOura = owner && status.oura != null;
+  const withOura = status.oura != null;
   const changed =
-    !enabled || scope !== status.scope || withOura !== !!status.oura;
-  const saveLabel = !enabled
-    ? "Turn on daily brief"
-    : owner
-      ? "Use all data"
-      : "Save changes";
-  async function change(next: boolean) {
-    setSaving(true);
-    setError("");
-    try {
-      await api({
-        op: "briefPreference",
-        enabled: next,
-        ...(next ? { scope } : {}),
-        ...(next && withOura ? { oura: true } : {}),
-      });
-      if (!(await reload())) throw new Error();
-      setOpen(false);
-    } catch (e) {
-      if (e instanceof Problem && [401, 409].includes(e.status)) await reload();
-      setError(message(e));
-    } finally {
-      setSaving(false);
-    }
+    !enabled || status.scope !== "journal" || status.oura === false;
+  async function save(action: "on" | "off") {
+    if (await change(action)) setOpen(false);
   }
   return (
     <>
@@ -76,8 +129,7 @@ export function BriefSettings({
         }
         aria-label={compact && enabled ? "Daily brief settings" : undefined}
         onClick={() => {
-          setError("");
-          setSelection(enabled ? status.scope : "history");
+          clearError();
           setOpen(true);
         }}
       >
@@ -114,67 +166,15 @@ export function BriefSettings({
           }}
         >
           <div className="briefConsent">
-            {owner ? (
-              <p>
-                {changed ? "Let OpenAI use" : "OpenAI uses"} your full history,
-                including {withOura && "Oura readings and "}mood notes.
-                {changed && " Symptoms and medication changes are included."}
-                {changed &&
-                  withOura &&
-                  !status.oura &&
-                  " Oura approval required."}
-              </p>
-            ) : (
-              <>
-                <fieldset className="segmented" aria-label="Brief history">
-                  <button
-                    type="button"
-                    aria-pressed={scope === "summary"}
-                    disabled={saving}
-                    onClick={() => setSelection("summary")}
-                  >
-                    90-day summary
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={scope !== "summary"}
-                    disabled={saving}
-                    onClick={() =>
-                      setSelection(scope === "summary" ? "history" : scope)
-                    }
-                  >
-                    Full history
-                  </button>
-                </fieldset>
-                <p>
-                  {scope === "summary"
-                    ? "OpenAI gets workout totals, habit counts, mood and focus."
-                    : "OpenAI gets exercise and habit names, selected logs, mood, focus and any saved height and weight."}
-                </p>
-                {scope !== "summary" && (
-                  <label className="briefJournal">
-                    <input
-                      type="checkbox"
-                      checked={scope === "journal"}
-                      disabled={saving}
-                      onChange={(e) =>
-                        setSelection(e.target.checked ? "journal" : "history")
-                      }
-                    />
-                    <span>
-                      Include mood details
-                      <small>
-                        Notes, symptoms, medication changes and check-ins.
-                      </small>
-                    </span>
-                  </label>
-                )}
-              </>
-            )}
+            <p>
+              {changed ? "Let OpenAI use" : "OpenAI uses"} your full history,
+              including {withOura && "Oura readings and "}mood notes.
+              {changed && " Symptoms and medication changes are included."}
+            </p>
             <small>
-              {owner
+              {status.unlimited
                 ? "Each refresh uses API credit."
-                : "One brief and one update per day. Oura stays separate."}{" "}
+                : "One brief a day."}{" "}
               {changed && "OpenAI may keep requests for 30 days. "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy <ArrowUpRight />
@@ -185,10 +185,14 @@ export function BriefSettings({
               <button
                 type="button"
                 className="button"
-                onClick={() => change(true)}
+                onClick={() => save("on")}
                 disabled={saving || !status.available}
               >
-                {saving ? "Saving…" : saveLabel}
+                {saving
+                  ? "Saving…"
+                  : !enabled
+                    ? "Turn on daily brief"
+                    : "Use all data"}
               </button>
             )}
             {enabled && (
@@ -196,7 +200,7 @@ export function BriefSettings({
                 type="button"
                 className="button subtle"
                 disabled={saving}
-                onClick={() => change(false)}
+                onClick={() => save("off")}
               >
                 Turn off and clear brief
               </button>
@@ -293,11 +297,13 @@ function briefStatus(status?: Status, view?: BriefView) {
     case "empty":
       return "Log your mood, take a focus test or add a workout to start.";
     case "ouraUnavailable":
+      if (!view.canRefresh && !view.report)
+        return "Oura unavailable. Your next brief is tomorrow.";
       return view.report
         ? "Oura unavailable. Showing the previous brief."
         : "No recent Oura readings. Sync your ring and retry.";
     case "limit":
-      return "Daily limit reached. Your next brief is tomorrow.";
+      return "Your next brief is tomorrow.";
     case "failed":
       if (status?.unlimited)
         return view.report
@@ -323,10 +329,16 @@ export function DailyBrief(
   const active = status?.enabled;
   const state = view?.state;
   const showRefresh = !!(status?.unlimited && status.available && report);
+  const retry = state === "failed" || state === "ouraUnavailable";
+  const canRequest =
+    (status?.unlimited || (!report && retry)) && view?.canRefresh;
   const [expanded, setExpanded] = useState(false);
   const evidenceId = useId();
   const hasDetails = !!(report?.evidence.length || ring?.evidence.length);
-  const takeaway = report?.evidence.find((f) => f.morning)?.morning?.takeaway;
+  const pattern = report?.evidence.find((f) => f.morning);
+  const takeaway = pattern?.morning?.takeaway;
+  const localMorning = ring?.pattern?.morning;
+  const primary = pattern ?? ring?.pattern ?? report?.evidence[0];
   const waiting = active && status.available && !error && (!view || loading);
   const explanation = briefStatus(status, view);
   return (
@@ -364,8 +376,11 @@ export function DailyBrief(
         <div className="briefOvernight">
           <span>Oura</span>
           <p>
-            {ring.summary}
-            {ring.pair && " " + ring.pair}
+            {localMorning
+              ? describeMorning(localMorning.conditions) +
+                ". " +
+                localMorning.takeaway
+              : [ring.summary, ring.pair].filter(Boolean).join(" ")}
           </p>
         </div>
       )}
@@ -384,7 +399,7 @@ export function DailyBrief(
           ) : (
             (error || explanation) && <span>{error || explanation}</span>
           )}
-          {!showRefresh && !waiting && (error || view?.canRefresh) && (
+          {!showRefresh && !waiting && (canRequest || (error && !report)) && (
             <button
               className="link"
               type="button"
@@ -392,7 +407,7 @@ export function DailyBrief(
               onClick={refresh}
             >
               <RefreshCw />
-              {error || state === "failed" || state === "ouraUnavailable"
+              {error || retry
                 ? "Retry"
                 : state === "available"
                   ? "Generate brief"
@@ -401,10 +416,22 @@ export function DailyBrief(
           )}
         </div>
       )}
+      {active && status.showUpgrade && (
+        <BriefUpgrade status={status} reload={reload} />
+      )}
+      {active &&
+        !status.unlimited &&
+        status.oura &&
+        report &&
+        !report.sources?.includes("Oura") && (
+          <p className="briefStatus" role="status">
+            Oura joins your next brief.
+          </p>
+        )}
       {hasDetails && (
         <>
           <div className="briefFooter">
-            {report && <BriefAction report={report} {...props} />}
+            <BriefAction primary={primary} {...props} />
             <button
               className="link briefToggle"
               type="button"
@@ -419,7 +446,7 @@ export function DailyBrief(
             {expanded && (
               <BriefEvidence
                 report={report}
-                local={ring?.evidence}
+                local={ring}
                 model={model}
                 trend={trend}
               />

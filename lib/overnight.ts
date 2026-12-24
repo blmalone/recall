@@ -9,14 +9,16 @@ import {
   type Model,
 } from "./metrics";
 import type { Fact } from "./brief-facts";
+import { similarMornings } from "./brief-pattern";
 
-// A browser-only fallback. The optional owner brief fetches and checks
-// its own numerical observations independently of this local copy.
+// These facts only feed the open view. They are never included in a
+// request for a brief, even when another source has AI access.
 export function overnight(model: Model) {
-  const { metrics, today } = model;
+  const { metrics, today, data } = model;
   const dates = days(shift(today, -30), shift(today, -1));
   const observations = [
     "sleep",
+    "deep",
     "hrv",
     "rhr",
     "temperature",
@@ -82,6 +84,16 @@ export function overnight(model: Model) {
     ];
   });
   if (!observations.length) return;
+  const pattern = similarMornings(
+    {
+      today,
+      settings: data.settings,
+      journal: data.journal ?? {},
+      workRatings: data.workRatings ?? {},
+      focus: data.focus ?? {},
+    },
+    Object.values(metrics).filter((m) => m.group === "Oura"),
+  );
   const outliers = observations.filter((o) => o.unusual);
   const main = outliers[0] ?? observations[0];
   // Put simultaneous changes ahead of an older association. Avoid
@@ -90,19 +102,28 @@ export function overnight(model: Model) {
   const sleepLink = next ? undefined : related(model);
   const recovery = next ? [] : recoveryLinks(model);
   const pair = sleepLink ?? recovery[0];
+  const evidence: Fact[] = [
+    main.fact,
+    ...(next ? [next.fact] : []),
+    ...observations
+      .filter((o) => o !== main && o !== next)
+      .slice(0, next ? 1 : 2)
+      .map((o) => o.fact),
+    ...(sleepLink ? [sleepLink.fact] : []),
+    ...recovery.map((link) => link.fact),
+  ];
+  // Keep both matching readings visible even if other signals were
+  // more unusual. For ordinary mornings retain the shorter overnight note.
+  const conditions = pattern?.morning?.conditions ?? [];
+  for (const { metric } of conditions) {
+    const reading = observations.find((o) => o.fact.metric === metric)?.fact;
+    if (reading && !evidence.includes(reading)) evidence.push(reading);
+  }
   return {
+    pattern,
     summary: main.summary + ".",
     pair: next ? next.summary + "." : pair?.summary,
-    evidence: [
-      main.fact,
-      ...(next ? [next.fact] : []),
-      ...observations
-        .filter((o) => o !== main && o !== next)
-        .slice(0, next ? 1 : 2)
-        .map((o) => o.fact),
-      ...(sleepLink ? [sleepLink.fact] : []),
-      ...recovery.map((link) => link.fact),
-    ],
+    evidence,
   };
 }
 

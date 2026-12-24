@@ -14,6 +14,8 @@ import {
   similarMornings,
 } from "../lib/brief-pattern";
 import { ringTracks } from "../lib/brief-oura";
+import { buildModel } from "../lib/metrics";
+import { overnight } from "../lib/overnight";
 import { interpret, model } from "../lib/brief-model";
 import type { Ring } from "../lib/types";
 
@@ -108,6 +110,46 @@ test("similar mornings use rolling personal references, not today's cutoffs, and
     matchMorning(present(f.morning).conditions, tracks, day(397)),
     undefined,
   );
+});
+
+test("on-device comparisons use the same days and outcomes with no ring access for AI", () => {
+  const { input, ring, pattern } = example();
+  delete ring[day(4)].rhr;
+  const local = () =>
+    overnight(
+      buildModel(
+        {
+          ...input,
+          ring,
+          email: "member@example.org",
+          member: true,
+          secureSetup: true,
+          sources: {},
+          dailyBrief: { available: true, enabled: true, scope: "history" },
+        },
+        today,
+      ),
+    );
+  assert.deepEqual(local()?.pattern, pattern());
+  assert.equal(local()?.pattern?.comparison?.left.n, 83);
+  input.focus = {};
+  for (let i = 1; i <= 300; i++)
+    input.journal[day(i)] = {
+      entry: { mood: i % 4 === 0 ? 4 : 2, note: "Private text" },
+      recorded: day(i) + "T16:00Z",
+      revision: "sample",
+    };
+  assert.equal(local()?.pattern?.metric, "mood");
+  assert.deepEqual(local()?.pattern, pattern());
+  assert.doesNotMatch(JSON.stringify(local()), /Private text/);
+  const history = prepareHistory(input);
+  assert.equal(history.catalog.morning, undefined);
+  assert.ok(history.facts.every((f) => !f.oura && !f.morning));
+  ring[today] = { deep: 140 };
+  for (let i = 1; i <= 100; i++) ring[day(i)].deep = 70;
+  const deep = present(local());
+  assert.equal(deep.pattern?.morning?.conditions[0].metric, "deep");
+  assert.ok(deep.evidence.some((f) => f.metric === "deep"));
 });
 
 test("one signal must reach the outer tenth. Ties, insufficient references and ordinary days stay quiet", () => {

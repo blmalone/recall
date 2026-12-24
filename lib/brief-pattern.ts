@@ -5,6 +5,10 @@ import type { Comparison, Fact } from "./brief-facts";
 import type { HistoryInput, Track } from "./brief-history";
 
 type Pair = { matched: boolean; value: number };
+type MorningInput = Pick<
+  HistoryInput,
+  "today" | "settings" | "focus" | "workRatings" | "journal"
+>;
 
 // Compare chronological pairs, without filling gaps. Seven per group is
 // a display threshold, not a claim of statistical significance.
@@ -130,7 +134,7 @@ const outcomes = [
 ] as const;
 
 function performance(
-  source: HistoryInput,
+  source: MorningInput,
   dates: { day: string; matched: boolean }[],
 ) {
   // Priority is fixed before looking at the differences. Never choose the
@@ -231,7 +235,7 @@ function performanceLine(metric: string, c: Comparison) {
 }
 
 export function similarMornings(
-  source: HistoryInput,
+  source: MorningInput,
   ring: Track[],
 ): Fact | undefined {
   const { today } = source;

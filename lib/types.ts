@@ -104,6 +104,8 @@ export type Dashboard = {
     enabled: boolean;
     unlimited?: boolean;
     oura?: boolean;
+    ouraRevision?: string;
+    showUpgrade?: boolean;
     scope: BriefScope;
     saved?: { day: string; report: BriefReport };
   };

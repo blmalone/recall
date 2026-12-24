@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { BriefReport } from "../lib/brief";
+import type { overnight } from "../lib/overnight";
 import type { Comparison, Fact } from "../lib/brief-facts";
 import {
   describeMorning,
@@ -312,7 +313,7 @@ function Similar({
         </h4>
         <p>{describeMorning(conditions)}.</p>
         <MorningTimeline morning={morning} model={model} />
-        <small>Past year · Each morning uses its own 30-day baseline.</small>
+        <small>Up to a year · Each morning uses its own 30-day baseline.</small>
       </div>
       {comparison ? (
         <div>
@@ -386,10 +387,9 @@ export function BriefEvidence({
   trend,
 }: Props & {
   report?: BriefReport;
-  local?: Fact[];
+  local?: ReturnType<typeof overnight>;
 }) {
   const facts = report?.evidence ?? [];
-  const pattern = facts.find((f) => f.morning);
   const extra = report?.comparisons ?? [];
   const show = (fact: Fact, i: number) => (
     <Finding
@@ -400,17 +400,21 @@ export function BriefEvidence({
     />
   );
   const paired =
-    extra.length || [...facts, ...(local ?? [])].some((f) => f.paired);
+    extra.length ||
+    local?.pattern?.paired ||
+    [...facts, ...(local?.evidence ?? [])].some((f) => f.paired);
+  const similar = (pattern?: Fact) =>
+    pattern?.morning && (
+      <Similar
+        morning={pattern.morning}
+        comparison={pattern.comparison}
+        model={model}
+        metric={pattern.metric}
+      />
+    );
   return (
     <div className="briefEvidence">
-      {pattern?.morning && (
-        <Similar
-          morning={pattern.morning}
-          comparison={pattern.comparison}
-          model={model}
-          metric={pattern.metric}
-        />
-      )}
+      {similar(facts.find((f) => f.morning))}
       <div className="briefFacts">
         {facts.filter((f) => !f.morning).map(show)}
       </div>
@@ -426,7 +430,8 @@ export function BriefEvidence({
       {local && (
         <>
           {report && <div className="briefLocal">Oura · On this device</div>}
-          <div className="briefFacts">{local.map(show)}</div>
+          {similar(local.pattern)}
+          <div className="briefFacts">{local.evidence.map(show)}</div>
         </>
       )}
       <footer>

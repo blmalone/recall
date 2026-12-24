@@ -74,17 +74,31 @@ export async function preferences(sql: Tx): Promise<Settings> {
       }
     : fallback;
 }
+// Approval to use ring measurements applies to an enrolled account, never
+// to everyone who shares its Oura OAuth client.
+export async function canUseBriefRing(sql: Tx, owner: string) {
+  if (!owner.startsWith("member:")) return owner !== "local";
+  const [row] = await sql`select 1 from health.member_access
+    where passkey is not null and oura_brief_allowed`;
+  return !!row;
+}
 export async function dashboard(owner: string, email: string) {
   return transaction(owner, async (sql) => {
     const settings = await preferences(sql);
     const [brief] =
-      await sql`select enabled,scope,oura_enabled,report_day::text,report from health.daily_briefs`;
+      await sql`select enabled,scope,oura_enabled,upgrade_dismissed,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
+    const member = owner.startsWith("member:");
+    const canUseRing = await canUseBriefRing(sql, owner);
     // Show today's brief with the first paint. No fingerprint, past report
     // or attempt timestamps need to leave the server.
     const day = dayAt(new Date(), settings.zone);
     const saved =
-      available && brief?.enabled && brief.report_day === day && brief.report
+      available &&
+      brief?.enabled &&
+      (!brief.oura_enabled || canUseRing) &&
+      brief.report_day === day &&
+      brief.report
         ? {
             day,
             report: unseal<{ report: BriefReport }>(
@@ -101,7 +115,6 @@ export async function dashboard(owner: string, email: string) {
               available,
               enabled: !!brief?.enabled,
               scope: brief?.scope ?? "summary",
-              ...(brief?.enabled && brief.oura_enabled && { oura: true }),
               saved,
             }
           : undefined,
@@ -137,6 +150,18 @@ export async function dashboard(owner: string, email: string) {
           lifts: workingSets(row.exercises?.[w.id] ?? []),
         }));
       if (name === "oura" && result.sources.oura) {
+        if (result.dailyBrief && row.connected && canUseRing) {
+          result.dailyBrief.oura = !!(brief?.enabled && brief.oura_enabled);
+          result.dailyBrief.ouraRevision = row.revision;
+          if (
+            member &&
+            available &&
+            brief?.enabled &&
+            !brief.oura_enabled &&
+            !brief.upgrade_dismissed
+          )
+            result.dailyBrief.showUpgrade = true;
+        }
         const archive = row.snapshot.archive ?? {};
         const saved = result.storeApi ? (row.snapshot.saved ?? {}) : {};
         result.ring = mergeRing(archive, saved);
@@ -250,7 +275,7 @@ async function clearBrief(sql: Tx, scope?: "journal" | "expanded") {
 
 // Connecting a different ring must never carry permission over from
 // the old one. Also cancel any brief being generated from that source.
-async function forgetBriefRing(sql: Tx) {
+export async function forgetBriefRing(sql: Tx) {
   await sql`update health.daily_briefs set oura_enabled=false,
     request_id=null,report_day=null,report=null where oura_enabled`;
 }

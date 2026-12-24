@@ -919,7 +919,7 @@ test("daily briefs require a matching session, minimize data, share work across 
       (sql) => sql`select report from health.daily_briefs`,
     );
     expect(cleared.report).toBeNull();
-    expect((await dailyBrief(primary, false)).state).toBe("empty");
+    expect((await dailyBrief(primary, false, true)).state).toBe("empty");
     expect(calls).toHaveLength(5);
   } finally {
     release?.();
@@ -1046,7 +1046,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
       (await db.dashboard(primary, primaryEmail)).dailyBrief?.saved,
     ).toBeUndefined();
     paused = true;
-    const pending = dailyBrief(primary, true);
+    const pending = dailyBrief(primary, true, true);
     await expect.poll(() => !!resume).toBe(true);
     expect((await dailyBrief(primary, false)).state).toBe("working");
     await setBriefPreference(primary, true, "history");
@@ -1055,7 +1055,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     expect(calls).toHaveLength(5);
     expect(calls[4].stage).toBe("history_plan");
     expect(calls[4].input).not.toContain("Journal for");
-    expect((await dailyBrief(primary, true)).state).toBe("limit");
+    expect((await dailyBrief(primary, false, true)).state).toBe("available");
     const prior = (await db.dashboard(primary, primaryEmail)).dailyBrief;
     expect(prior).toMatchObject({ enabled: true, scope: "history" });
     expect(prior?.saved).toBeUndefined();
@@ -1076,7 +1076,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
   }
 });
 
-test("only the signed-in owner can include live Oura readings and refresh repeatedly", async () => {
+test("only the signed-in owner can refresh a completed brief and member access stays separate", async () => {
   await clean();
   const auth = await import("../lib/auth");
   const api = await import("../app/api/dashboard/route");
@@ -1243,17 +1243,33 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
     ).toBe(400);
 
     expect((await post(enable, true)).status).toBe(200);
-    expect((await (await post(read, true)).json()).state).toBe("ready");
-    expect((await (await post(update, true)).json()).canRefresh).toBe(false);
+    expect((await post(update, true)).status).toBe(403);
+    const memberBrief = await (await post(read, true)).json();
+    expect(memberBrief).toMatchObject({ state: "ready", canRefresh: false });
+    expect(await (await post(update, true)).json()).toEqual(memberBrief);
     expect(requests).toHaveLength(1);
     expect(requests[0].input).not.toMatch(/oura|HRV|hidden|5\/5/i);
     for (const mood of [3, 4] as const) {
       const revision = (await get(true)).journal[today].revision;
       await db.saveJournal(member.owner, today, { mood }, revision);
-      expect((await (await post(update, true)).json()).state).toBe(
-        mood === 3 ? "ready" : "limit",
-      );
+      expect(await (await post(update, true)).json()).toEqual(memberBrief);
+      expect(await (await post(read, true)).json()).toEqual(memberBrief);
     }
+    expect(requests).toHaveLength(1);
+    // Resetting access or switching scopes cannot bypass the daily cap.
+    expect((await post({ ...enable, enabled: false }, true)).status).toBe(200);
+    expect((await post({ ...enable, scope: "history" }, true)).status).toBe(
+      200,
+    );
+    expect((await (await post(update, true)).json()).state).toBe("limit");
+    expect((await (await post(read, true)).json()).state).toBe("limit");
+    expect(requests).toHaveLength(1);
+    // On a new day, the member can generate one ordinary brief again.
+    await db.transaction(member.owner, async (sql) => {
+      await sql`update health.daily_briefs set last_try=now()-interval '2 days'`;
+    });
+    expect((await post(enable, true)).status).toBe(200);
+    expect((await (await post(read, true)).json()).state).toBe("ready");
     expect(requests).toHaveLength(2);
     expect(providerCalls).toHaveLength(0);
     expect((await post({ ...enable, oura: true })).status).toBe(200);
@@ -1284,7 +1300,7 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
       });
     }
     expect(requests).toHaveLength(6);
-    expect((await (await post(update, true)).json()).state).toBe("limit");
+    expect((await (await post(update, true)).json()).canRefresh).toBe(false);
     const last = (await get()).dailyBrief.saved.report;
     outage = true;
     expect(await (await post(update)).json()).toMatchObject({
@@ -1380,6 +1396,210 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
     expect((await get()).dailyBrief.oura).toBeUndefined();
   } finally {
     resume?.();
+    globalThis.fetch = oldFetch;
+    if (oldKey == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+    await clean();
+  }
+});
+
+test("an approved member gets a private full brief with their own ring and mood once per day", async () => {
+  await clean();
+  const auth = await import("../lib/auth");
+  const api = await import("../app/api/dashboard/route");
+  const member = accounts[0];
+  const key = seal(member.owner, "passkey", {
+    id: "member-credential",
+    publicKey: "synthetic",
+    counter: 0,
+  });
+  const [row] = await db.transaction(
+    member.owner,
+    (sql) =>
+      sql`insert into health.member_access(passkey,oura_brief_allowed)
+      values (${key},true) returning session_id`,
+  );
+  const cookie =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(
+      auth.sign(member.email, member.owner, origin, {
+        memberSession: row.session_id,
+      }),
+    ));
+  const get = async () =>
+    (await api.GET(request("/api/dashboard", undefined, cookie))).json();
+  const post = (body: unknown, owner = member.owner) =>
+    api.POST(request("/api/dashboard", body, cookie, auth.viewTag(owner)));
+  const read = { op: "dailyBrief", refresh: false };
+  const manual = { ...read, refresh: true };
+  const oldFetch = globalThis.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "synthetic-key";
+  const calls: { stage: string; input: string }[] = [];
+  const ringTokens = new Set<string>();
+  let fail = false;
+  let ringCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    const address = new URL(String(url));
+    if (address.hostname === "api.ouraring.com") {
+      ringCalls++;
+      ringTokens.add(new Headers(init?.headers).get("authorization") ?? "");
+      expect(address.searchParams.get("start_date")).toBe("2013-01-01");
+      const nights = Array.from({ length: 100 }, (_, i) => ({
+        day: shift(today, -i),
+        type: "long_sleep",
+        total_sleep_duration: 26880,
+        average_hrv: i % 4 === 0 ? 78 : 64,
+        lowest_heart_rate: i % 4 === 0 ? 47 : 55,
+        average_heart_rate: 56,
+        id: "secret-night-" + i,
+      }));
+      return Response.json({
+        data: address.pathname.endsWith("/sleep") ? nights : [],
+      });
+    }
+    expect(String(url)).toBe("https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      store: false,
+      model: "gpt-6.3-astra",
+      reasoning: { effort: "high" },
+    });
+    const stage = body.text.format.name;
+    calls.push({ stage, input: body.input });
+    if (fail) return new Response("synthetic outage", { status: 503 });
+    const output =
+      stage === "history_plan"
+        ? { checks: [], daysAgo: [0] }
+        : {
+            headline: "Today’s reading",
+            insight: "Your new reading is available.",
+            evidence: [0],
+          };
+    return Response.json({
+      status: "completed",
+      model: body.model,
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(output) }],
+        },
+      ],
+    });
+  };
+  async function nextDay() {
+    await db.transaction(member.owner, async (sql) => {
+      await sql`update health.daily_briefs set report=null,report_day=null,
+      last_try=now()-interval '2 days', previous_try=now()-interval '3 days'`;
+    });
+  }
+  try {
+    for (const owner of [primary, member.owner]) {
+      await db.connectOura(
+        owner,
+        {
+          ...credentials,
+          access: owner === primary ? "owner-token" : "member-token",
+          refresh: "secret-refresh",
+          expires: Date.now() + 3600000,
+          subject: "secret-subject",
+          scopes: ["daily"],
+        },
+        null,
+      );
+      await db.saveJournal(owner, today, {
+        mood: 4,
+        note: owner === primary ? "owner note" : "member note",
+      });
+    }
+    const enable = { op: "briefPreference", enabled: true, scope: "history" };
+    expect((await post(enable)).status).toBe(200);
+    const before = await get();
+    const revision = before.sources.oura.revision;
+    expect(before.dailyBrief).toMatchObject({
+      showUpgrade: true,
+      oura: false,
+      ouraRevision: revision,
+    });
+    expect(before.dailyBrief.unlimited).toBeUndefined();
+    const full = {
+      ...enable,
+      scope: "journal",
+      oura: true,
+      ouraRevision: revision,
+    };
+    expect((await post(full, primary)).status).toBe(409);
+    expect(
+      (await post({ ...full, ouraRevision: crypto.randomUUID() })).status,
+    ).toBe(409);
+    expect((await post({ ...full, scope: "history" })).status).toBe(400);
+    expect((await post({ op: "dismissBriefUpgrade" })).status).toBe(200);
+    expect((await get()).dailyBrief.showUpgrade).toBeUndefined();
+    const old = await (await post(read)).json();
+    expect(old.state).toBe("ready");
+    expect(calls).toHaveLength(2);
+    expect(JSON.stringify(calls)).not.toMatch(
+      /member note|owner note|HRV|Oura/i,
+    );
+    expect(ringCalls).toBe(0);
+    expect((await post(full)).status).toBe(200);
+    expect((await get()).dailyBrief).toMatchObject({
+      enabled: true,
+      scope: "journal",
+      oura: true,
+    });
+    expect((await get()).dailyBrief.showUpgrade).toBeUndefined();
+    expect(await (await post(read)).json()).toEqual(old);
+    expect(await (await post(manual)).json()).toEqual(old);
+    expect(calls).toHaveLength(2);
+    expect(ringCalls).toBe(0);
+    await nextDay();
+    const fresh = await (await post(read)).json();
+    expect(fresh).toMatchObject({ state: "ready", canRefresh: false });
+    expect(fresh.report.sources).toEqual(
+      expect.arrayContaining(["Oura", "Mood"]),
+    );
+    expect(
+      fresh.report.evidence.some((f: { morning?: unknown }) => !!f.morning),
+    ).toBe(true);
+    expect(calls.slice(2).map((c) => c.stage)).toEqual([
+      "history_plan",
+      "daily_brief",
+    ]);
+    expect(calls.at(-1)?.input).toContain("78 ms");
+    expect(calls.at(-1)?.input).toContain("member note");
+    expect(JSON.stringify(calls)).not.toMatch(
+      /owner note|secret-night|secret-refresh|token|example\.org/i,
+    );
+    expect(ringTokens).toEqual(new Set(["Bearer member-token"]));
+    const count = ringCalls;
+    for (const req of [read, manual, read])
+      expect(await (await post(req)).json()).toEqual(fresh);
+    expect(ringCalls).toBe(count);
+    expect(calls).toHaveLength(4);
+    await nextDay();
+    fail = true;
+    expect(await (await post(read)).json()).toMatchObject({
+      state: "failed",
+      canRefresh: true,
+    });
+    expect(await (await post(read)).json()).toMatchObject({
+      state: "failed",
+      canRefresh: true,
+    });
+    expect(calls).toHaveLength(5);
+    expect(await (await post(manual)).json()).toMatchObject({
+      state: "failed",
+      canRefresh: false,
+    });
+    expect(await (await post(manual)).json()).toMatchObject({ state: "limit" });
+    expect(calls).toHaveLength(6);
+    await db.remove(member.owner, "oura");
+    expect((await get()).dailyBrief.oura).toBeUndefined();
+    expect((await get()).dailyBrief.saved).toBeUndefined();
+    expect((await post(full)).status).toBe(400);
+  } finally {
     globalThis.fetch = oldFetch;
     if (oldKey == null) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = oldKey;

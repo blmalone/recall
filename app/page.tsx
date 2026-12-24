@@ -572,7 +572,17 @@ export default function Home() {
     const id = connection?.revision + "/" + data.settings.zone;
     if (connection?.connected && loadedOura.current !== id) {
       loadedOura.current = id;
-      void sync("oura", afterAuth.current, undefined, true);
+      // Local comparisons need the same year of daily readings, plus
+      // the prior month for the earliest morning's reference range.
+      const brief = data.dailyBrief;
+      const localHistory =
+        brief?.enabled && brief.scope !== "summary" && !brief.oura;
+      void sync(
+        "oura",
+        afterAuth.current,
+        localHistory ? shift(today, -395) : undefined,
+        true,
+      );
       afterAuth.current = false;
       return;
     }
@@ -580,7 +590,7 @@ export default function Home() {
       return;
     checkedOnOpen.current = true;
     void sync("habitkit", false, undefined, true);
-  }, [folder, busy, panel, data, sync, now]);
+  }, [folder, busy, panel, data, sync, now, today]);
   // Heart-rate samples can take longer than the rest of the daily data.
   // Load them in parallel with use of the dashboard and ignore obsolete reads.
   const pulseRevision = oura?.pulse === "loading" ? oura.revision : undefined;

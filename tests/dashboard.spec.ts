@@ -2799,14 +2799,13 @@ test("Overview rejects invalid orders and cannot be used to edit another account
     (await db.dashboard(owner, "owner@example.org")).settings.overviewOrder,
   ).toBeUndefined();
 });
-test("phone brief waits for consent, opens evidence and updates only on request", async ({
+test("member phone brief waits for consent, opens evidence and has no refresh control", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const data = sample();
   for (const s of Object.values(data.sources)) s.connected = false;
-  let enabled = false,
-    changed = false;
+  let enabled = false;
   let scope = "summary";
   const requests: unknown[] = [];
   await page.route("**/api/dashboard", (route) => {
@@ -2814,6 +2813,7 @@ test("phone brief waits for consent, opens evidence and updates only on request"
       return route.fulfill({
         json: {
           ...data,
+          member: true,
           viewTag: "fixture",
           dailyBrief: { enabled, available: true, scope },
         },
@@ -2826,15 +2826,14 @@ test("phone brief waits for consent, opens evidence and updates only on request"
       return route.fulfill({ json: { ok: true } });
     }
     if (payload.op !== "dailyBrief" || !enabled) return route.abort();
-    changed = !payload.refresh;
     return route.fulfill({
       json: {
         day: dayAt(new Date(), data.settings.zone),
-        state: changed ? "changed" : "ready",
-        canRefresh: changed,
+        state: "ready",
+        canRefresh: false,
         report: {
           at: new Date().toISOString(),
-          headline: changed ? "Your weekly training" : "A new workout log",
+          headline: "Your weekly training",
           insight: "Your recorded sessions averaged more sets this week.",
           watch: "See how today’s focus compares.",
           evidence: [
@@ -2855,20 +2854,16 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   await card.getByRole("button", { name: "Enable AI" }).click();
   const dialog = page.getByRole("dialog", { name: "Daily brief" });
   await expect(dialog).toContainText("OpenAI");
-  await expect(
-    dialog.getByRole("button", { name: "Full history" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "90-day summary" }).click();
+  await expect(dialog).toContainText("One brief a day");
+  await expect(dialog.getByRole("group")).toHaveCount(0);
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Full history" }).click();
-  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await expect(dialog).toContainText("mood notes");
+  await expect(dialog).toContainText("medication changes");
   expect(requests).toEqual([]);
   await dialog.getByRole("button", { name: "Turn on daily brief" }).click();
   await expect(card).toContainText("Your weekly training");
   expect(requests).toEqual([
-    { op: "briefPreference", enabled: true, scope: "history" },
+    { op: "briefPreference", enabled: true, scope: "journal" },
     { op: "dailyBrief", refresh: false },
   ]);
   await card.getByText("See why").click();
@@ -2876,23 +2871,21 @@ test("phone brief waits for consent, opens evidence and updates only on request"
     card.getByText("Yesterday 40 min · 12 sets logged"),
   ).toBeVisible();
   await noOverflow(page);
-  await card.getByRole("button", { name: "Update brief" }).click();
-  await expect(card).toContainText("A new workout log");
-  expect(requests.at(-1)).toEqual({ op: "dailyBrief", refresh: true });
+  await expect(
+    card.getByRole("button", {
+      name: /Refresh brief|Update brief|Generate brief/,
+    }),
+  ).toHaveCount(0);
+  expect(requests.at(-1)).toEqual({ op: "dailyBrief", refresh: false });
   await card.getByRole("button", { name: /Hevy session/ }).click();
   await expect(page.getByLabel("Primary metric")).toHaveValue("training");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: /Daily brief/ }).click();
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(requests.at(-1)).toEqual({
-    op: "briefPreference",
-    enabled: true,
-    scope: "journal",
-  });
-  await page.getByRole("button", { name: /Daily brief/ }).click();
-  await expect(dialog.getByRole("checkbox")).toBeChecked();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Use all data" }),
+  ).toHaveCount(0);
+  await expect(dialog).toContainText("OpenAI uses your full history");
   await dialog
     .getByRole("button", { name: "Turn off and clear brief" })
     .click();
@@ -2902,6 +2895,210 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   expect(requests.at(-1)).toEqual({ op: "briefPreference", enabled: false });
   await page.getByLabel("Previous day").click();
   await expect(card).toHaveCount(0);
+});
+
+test("a member with a connected ring can switch to a full brief once on a small phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const data = sample();
+  const day = dayAt(new Date(), data.settings.zone);
+  const revision = crypto.randomUUID();
+  data.member = true;
+  data.viewTag = "fixture";
+  data.sources = { oura: { connected: true, synced: null, revision } };
+  const report = {
+    at: new Date().toISOString(),
+    headline: "Your training this week",
+    insight: "Your most recent session was shorter.",
+    evidence: [{ label: "Session", metric: "training", detail: "35 min" }],
+    sources: ["Hevy"],
+  };
+  const changes: unknown[] = [];
+  let upgraded = false;
+  let dismissed = false;
+  await page.route("**/api/dashboard", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          dailyBrief: {
+            available: true,
+            enabled: true,
+            scope: upgraded ? "journal" : "history",
+            oura: upgraded,
+            ouraRevision: revision,
+            showUpgrade: !upgraded && !dismissed,
+            saved: { day, report },
+          },
+        },
+      });
+    const body = route.request().postDataJSON();
+    if (body.op === "oura")
+      return route.fulfill({
+        json: {
+          revision,
+          ring: data.ring,
+          from: body.from,
+          synced: new Date().toISOString(),
+        },
+      });
+    if (body.op === "dailyBrief") {
+      expect(body.refresh).toBe(false);
+      return route.fulfill({
+        json: { day, state: "ready", report, canRefresh: false },
+      });
+    }
+    changes.push(body);
+    if (body.op === "dismissBriefUpgrade") dismissed = true;
+    if (body.op === "briefPreference") upgraded = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  const useFull = card.getByRole("button", { name: "Use full brief" });
+  await expect(card).toContainText("Oura readings and mood notes");
+  await expect(useFull).toBeVisible();
+  expect(changes).toEqual([]);
+  await noOverflow(page);
+  await card
+    .getByRole("button", { name: "Dismiss full brief suggestion" })
+    .click();
+  await expect(useFull).toHaveCount(0);
+  await page.reload();
+  await expect(card).toContainText(report.headline);
+  await expect(useFull).toHaveCount(0);
+  expect(changes).toEqual([{ op: "dismissBriefUpgrade" }]);
+  // A fresh eligible account can enable everything in one tap on Overview.
+  dismissed = false;
+  await page.reload();
+  await useFull.click();
+  await expect(card).toContainText("Oura joins your next brief.");
+  await expect(card).toContainText(report.headline);
+  await expect(useFull).toHaveCount(0);
+  await page.reload();
+  await expect(card).toContainText(report.headline);
+  await expect(
+    card.getByRole("button", {
+      name: /Refresh brief|Use full brief|Update brief/,
+    }),
+  ).toHaveCount(0);
+  await card.getByRole("button", { name: "Daily brief settings" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Oura readings and mood notes");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: /Save changes|Use all data/ }),
+  ).toHaveCount(0);
+  await noOverflow(page);
+  expect(changes).toEqual([
+    { op: "dismissBriefUpgrade" },
+    {
+      op: "briefPreference",
+      enabled: true,
+      scope: "journal",
+      oura: true,
+      ouraRevision: revision,
+    },
+  ]);
+});
+
+test("a member sees a year of local morning comparisons and can only retry a failed AI brief", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const data = sample();
+  const day = dayAt(new Date(), data.settings.zone);
+  const at = (i: number) => shift(day, -i);
+  const ring: typeof data.ring = {};
+  data.ring = {};
+  data.member = true;
+  data.sources = { oura: data.sources.oura };
+  data.journal = {};
+  data.dailyBrief = { enabled: true, available: true, scope: "history" };
+  for (let i = 395; i >= 0; i--) {
+    const date = at(i);
+    const matched = i % 4 === 0;
+    ring[date] = { hrv: matched ? 45 : 70, rhr: matched ? 64 : 51 };
+    if (i)
+      data.journal[date] = {
+        entry: { mood: matched ? 3 : 4 },
+        revision: "test",
+        recorded: date + "T17:00Z",
+      };
+  }
+  const briefs: unknown[] = [];
+  const loads: string[] = [];
+  await page.route("**/api/dashboard", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: data });
+    const payload = route.request().postDataJSON();
+    if (payload.op === "oura") {
+      loads.push(payload.from);
+      return route.fulfill({
+        json: {
+          revision: data.sources.oura?.revision,
+          synced: new Date().toISOString(),
+          from: payload.from,
+          full: false,
+          ring,
+        },
+      });
+    }
+    if (payload.op !== "dailyBrief") return route.abort();
+    briefs.push(payload);
+    if (briefs.length === 1)
+      return route.fulfill({
+        json: { day, state: "failed", canRefresh: true },
+      });
+    return route.fulfill({
+      json: {
+        day,
+        state: "ready",
+        canRefresh: false,
+        report: {
+          at: new Date().toISOString(),
+          sources: ["Mood"],
+          headline: "Yesterday’s check-in",
+          insight: "Your mood matched your last rating.",
+          evidence: [{ label: "Mood", metric: "mood", detail: "Yesterday" }],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  await expect(card.locator(".briefOvernight")).toContainText(
+    "On 91 similar days",
+  );
+  await expect(card.getByRole("button", { name: "Retry" })).toBeVisible();
+  expect(loads).toEqual([at(395)]);
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(card.getByText("Yesterday’s check-in")).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: /Retry|Update brief|Refresh brief/ }),
+  ).toHaveCount(0);
+  await card.getByRole("button", { name: "See why" }).click();
+  const pattern = card.getByRole("region", { name: "Mornings like this" });
+  await expect(pattern).toContainText("91 of 365");
+  await expect(pattern).toContainText("Mood");
+  await expect(
+    pattern.getByRole("slider", { name: "Prior 30 mornings" }),
+  ).toBeVisible();
+  await expect(card.locator(".briefLocal")).toContainText(
+    "Oura · On this device",
+  );
+  await expect(card.locator(".briefSources")).toHaveText("Reviewed · Mood");
+  await expect(card.locator(".briefSpark")).toHaveCount(2);
+  await noOverflow(page);
+  await card.getByRole("button", { name: "Log mood" }).click();
+  await expect(
+    page.locator(".quickMood .moodFaces button").first(),
+  ).toBeFocused();
+  expect(briefs).toEqual([
+    { op: "dailyBrief", refresh: false },
+    { op: "dailyBrief", refresh: true },
+  ]);
 });
 
 test("a saved brief opens immediately and its sleep comparison opens both 90-day charts", async ({

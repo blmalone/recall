@@ -118,15 +118,14 @@ export default function Privacy() {
       <h2>Optional AI brief</h2>
       <p>
         AI starts off. Each person chooses whether to use it. OpenAI processes
-        one brief when you open Overview for the day. Invited members can
-        request one update if their data changes. The owner can refresh their
-        own brief at any time. Each refresh sends a new request.
+        one brief when you open Overview for the day. Invited members can retry
+        once if it fails. Only the owner can refresh a completed brief for their
+        own account.
       </p>
       <p>
-        <strong>90-day summary</strong> sends calculated totals and comparisons
-        for Hevy, habit counts, mood and work ratings, alertness and focus
-        tests. It excludes habit and exercise names, profile measurements and
-        journal details.
+        Turning on the full brief includes mood details and daily readings from
+        a connected, approved Oura ring. If you turned on a narrower brief
+        before, it stays that way until you choose the full brief.
       </p>
       <p>
         <strong>Full history</strong> lets OpenAI select comparisons across all
@@ -138,19 +137,23 @@ export default function Privacy() {
       </p>
       <p>
         <strong>Mood details</strong> include notes, patterns, symptoms, their
-        impact, medication changes and two-week check-in answers. The owner’s
-        full brief includes these by default. Invited members choose whether to
-        include them. Names and notes can identify you.
+        impact, medication changes and two-week check-in answers. Names and
+        notes can identify you.
       </p>
       <p>
-        <strong>Oura readings</strong> are included when the owner turns on the
-        full brief with a connected ring and Oura’s permission. OpenAI receives
-        selected daily sleep, recovery, heart, activity and stress measurements,
-        averages and comparisons. The encrypted brief can contain cited
-        readings, group averages and counts, including results from similar
-        mornings. The charts use your dashboard data. Changing the connection
-        clears the Oura brief. Choose <strong>Use all data</strong> to include a
-        new connection. Invited members’ Oura data stays out of AI requests.
+        <strong>Oura readings</strong> require approval for your account. OpenAI
+        receives selected daily sleep, recovery, heart, activity and stress
+        measurements, averages and comparisons. The encrypted brief can contain
+        cited readings, group averages and counts, including results from
+        similar mornings. The charts use your dashboard data. Changing the
+        connection clears the Oura brief. Choose <strong>Use all data</strong>{" "}
+        to include a new connection. When Oura is separate, your browser can
+        still compare similar mornings on your device.
+      </p>
+      <p>
+        Older 90-day summaries use totals and comparisons for training, habit
+        counts, mood and work ratings, alertness and focus tests. They exclude
+        habit and exercise names, profile measurements and journal details.
       </p>
       <p>
         Baseline excludes individual pulse samples, uploaded Oura files, sign-in
@@ -167,10 +170,10 @@ export default function Privacy() {
           data policy
         </a>
         . Baseline keeps one encrypted brief until it is replaced or cleared.
-        Changing access clears the saved brief. Turning it off in Settings stops
-        new requests. Requests already sent cannot be recalled. The last two
-        request times stay on file to prevent duplicate requests and enforce the
-        daily limit for invited members.
+        Turning it off in Settings clears your brief and stops new requests.
+        Requests already sent cannot be recalled. The last two request times
+        stay on file to prevent duplicate requests and enforce the daily limit
+        for invited members.
       </p>
       <h2>Storage and sharing</h2>
       <p>

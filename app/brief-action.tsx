@@ -1,5 +1,5 @@
 import { ArrowUpRight, Check, Smile, Sun } from "lucide-react";
-import type { BriefReport } from "../lib/brief";
+import type { Fact } from "../lib/brief-facts";
 import type { FocusTest } from "../lib/focus";
 import { format } from "../lib/metrics";
 import type { Controls } from "./client";
@@ -27,19 +27,18 @@ function goToRating(selector: string) {
 }
 
 export function BriefAction({
-  report,
+  primary,
   model,
   afternoon,
   open,
   trend,
 }: Pick<Controls, "model" | "afternoon" | "open" | "trend"> & {
-  report: BriefReport;
+  primary?: Fact;
 }) {
   const { today, data, metrics } = model;
-  const pattern = report.evidence.find((f) => f.morning);
-  const primary = pattern ?? report.evidence[0];
   if (!primary) return null;
-  const metric = pattern && !pattern.comparison ? "reaction" : primary.metric;
+  const metric =
+    primary.morning && !primary.comparison ? "reaction" : primary.metric;
   const test =
     tests[metric] ??
     (["sleep", "readiness", "hrv", "rhr", "alertness"].includes(metric)
@@ -109,7 +108,8 @@ export function BriefAction({
       </button>
     );
   }
-  if (primary.standalone && !pattern?.comparison) return null;
+  if (primary.standalone && !(primary.morning && primary.comparison))
+    return null;
   if (!metrics[metric]) return null;
   return (
     <button
