@@ -1,5 +1,5 @@
 {
-  "name": "recall",
+  "name": "baseline",
   "version": "1.0.0",
   "description": "Baseline · A private health and performance dashboard",
   "scripts": {
@@ -36,7 +36,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.3",
-    "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   },

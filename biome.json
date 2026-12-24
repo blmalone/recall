@@ -2,11 +2,6 @@
   "files": {
     "includes": ["app/**", "lib/**", "tests/**", "!!**/.local"]
   },
-  "css": {
-    "parser": {
-      "tailwindDirectives": true
-    }
-  },
   "linter": {
     "rules": {
       "style": {
