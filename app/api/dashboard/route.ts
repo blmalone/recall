@@ -17,6 +17,7 @@ import { validDay, validZone } from "../../../lib/calendar";
 import { journalSchema } from "../../../lib/journal";
 import { focusSchema, focusTests } from "../../../lib/focus";
 import { overviewSections } from "../../../lib/overview-order";
+import { dailyBrief, setBriefPreference } from "../../../lib/brief";
 import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
@@ -58,6 +59,14 @@ const day = z
   .length(10)
   .refine((d) => validDay(d) && d >= "2013-01-01");
 const action = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("briefPreference"),
+    enabled: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal("dailyBrief"),
+    refresh: z.boolean(),
+  }),
   z.strictObject({
     op: z.literal("journal"),
     day,
@@ -208,6 +217,11 @@ export async function POST(req: NextRequest) {
       );
     const a = await body(req);
     switch (a.op) {
+      case "briefPreference":
+        await setBriefPreference(owner, a.enabled);
+        break;
+      case "dailyBrief":
+        return json(await dailyBrief(owner, a.refresh));
       case "invite": {
         const account = accounts.find((m) => m.email === a.email);
         if (!account || user.member)

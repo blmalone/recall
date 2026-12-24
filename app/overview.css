@@ -138,6 +138,12 @@
   }
 }
 @media (max-height: 640px) {
+  dialog:has(.arrangeList) {
+    max-height: calc(100dvh - 24px);
+  }
+  .arrangeList li {
+    height: 44px;
+  }
   .modal:has(.arrangeList) {
     padding-block: 12px;
   }

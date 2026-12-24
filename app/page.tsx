@@ -33,6 +33,7 @@ import {
   names,
   type Panel,
   type Controls,
+  type TrendSelection,
 } from "./client";
 import { Brand, Orbit } from "./shared";
 import { MoodJournal } from "./journal";
@@ -160,7 +161,7 @@ export default function Home() {
   const checkedOnOpen = useRef(false);
   const loadedOura = useRef<string | undefined>(undefined);
   const latestRead = useRef(0);
-  const [selected, setSelected] = useState<{ id: string; date: string }>();
+  const [selected, setSelected] = useState<TrendSelection>();
   const [now, setNow] = useState(() => Date.now());
   const [notice, setNotice] = useState<{
     text: string;
@@ -669,8 +670,8 @@ export default function Home() {
     },
     busy,
     open: setPanel,
-    trend: (id, date) => {
-      setSelected({ id, date });
+    trend: (id, date, options) => {
+      setSelected({ id, date, ...options });
       location.hash = "trends";
     },
     sync,

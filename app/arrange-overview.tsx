@@ -5,6 +5,7 @@ import { message } from "./client";
 import { Modal } from "./shared";
 
 const labels: Record<OverviewSection, string> = {
+  brief: "Today’s brief",
   mood: "Mood",
   focus: "Daily focus",
   scores: "Oura scores",

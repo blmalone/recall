@@ -1,0 +1,207 @@
+.dailyBrief {
+  padding: 17px var(--pad) 14px;
+  border-color: #30423e;
+  background: linear-gradient(110deg, #182422, var(--panel) 58%);
+}
+.briefTop > h2,
+.briefStatus,
+.briefStatus span,
+.briefEvidence summary,
+.briefEvidence summary span,
+.briefOvernight,
+.briefEvidence button,
+.briefConsent a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.briefTop > h2 {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+.briefTop > h2 svg {
+  width: 18px;
+  height: 18px;
+}
+.briefTop .briefConfig,
+.briefTop .briefOpt {
+  margin-block: -6px;
+}
+.briefTop:has(.briefConfig) {
+  margin-right: -8px;
+}
+.briefConfig svg {
+  width: 16px;
+  height: 16px;
+}
+.briefCopy {
+  margin: 13px 0;
+  max-width: 74ch;
+}
+.briefCopy h3 {
+  font-size: clamp(19px, 2vw, 24px);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  font-weight: 560;
+  text-wrap: balance;
+}
+.briefCopy p {
+  color: var(--text);
+  margin-top: 7px;
+  font-size: 15px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.briefCopy .briefWatch {
+  color: var(--sub);
+  font-size: 14px;
+}
+.briefOvernight {
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 10px;
+}
+.briefCopy + .briefOvernight {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.briefOvernight span {
+  color: var(--lilac);
+  font-size: 12px;
+  font-weight: 550;
+}
+.briefOvernight p {
+  color: var(--sub);
+  line-height: 1.5;
+  font-size: 14px;
+}
+.briefHint {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.briefStatus {
+  justify-content: space-between;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.briefStatus:empty {
+  display: none;
+}
+.briefStatus svg,
+.briefEvidence svg,
+.briefConsent a svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.briefEvidence summary {
+  justify-content: space-between;
+  margin: 7px 0 -7px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 5px;
+}
+.briefEvidence summary span {
+  gap: 4px;
+}
+.briefEvidence summary::-webkit-details-marker {
+  display: none;
+}
+.briefEvidence summary small {
+  font-size: 11px;
+  font-weight: 400;
+  text-align: right;
+  color: var(--muted);
+}
+.briefEvidence[open] summary svg {
+  transform: rotate(180deg);
+}
+.briefEvidence[open] summary {
+  margin-bottom: 3px;
+}
+.briefEvidence button {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  width: 100%;
+  font-size: 13px;
+}
+.briefEvidence button:hover {
+  color: var(--green);
+}
+.briefEvidence button svg {
+  color: var(--muted);
+}
+.briefEvidence button small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.briefEvidence > small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 0;
+}
+.briefConsent {
+  display: grid;
+  gap: 14px;
+}
+.briefConsent p {
+  color: var(--sub);
+  font-size: 14px;
+}
+.briefConsent a {
+  display: inline-flex;
+  color: var(--green);
+  gap: 3px;
+}
+.briefConsent .button {
+  min-height: 46px;
+}
+@media (max-width: 760px) {
+  .dailyBrief {
+    padding-block: 14px 12px;
+  }
+  .briefCopy p {
+    font-size: 14px;
+  }
+  .briefOvernight p,
+  .briefCopy .briefWatch {
+    font-size: 13px;
+  }
+  .briefTop .briefOpt {
+    min-height: 40px;
+  }
+  .briefTop .briefConfig,
+  .briefStatus .link {
+    min-height: 44px;
+  }
+  .briefTop .briefConfig {
+    width: 44px;
+    margin-block: -10px;
+  }
+  .briefOvernight {
+    gap: 8px;
+  }
+  .briefStatus {
+    gap: 2px 10px;
+  }
+}
+@media (max-width: 359px) {
+  .briefTop > h2,
+  .briefTop .link {
+    font-size: 12px;
+  }
+  .briefEvidence summary small {
+    font-size: 10px;
+  }
+}

@@ -3,6 +3,7 @@ import "./style.css";
 import "./personal.css";
 import "./activities.css";
 import "./overview.css";
+import "./daily-brief.css";
 export const metadata: Metadata = {
   title: "Baseline",
   description: "Personal health and performance",

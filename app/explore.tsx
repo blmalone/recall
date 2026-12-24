@@ -34,7 +34,7 @@ import {
   MetricOptions,
   preset,
 } from "./shared";
-import type { Controls } from "./client";
+import type { Controls, TrendSelection } from "./client";
 
 function MetricControl({
   m,
@@ -167,17 +167,17 @@ export function Trends({
   sync,
   initial,
 }: Controls & {
-  initial?: { id: string; date: string };
+  initial?: TrendSelection;
 }) {
   const { available, first, today } = model;
   const [a, setA] = useState(initial?.id ?? "sleep");
-  const [b, setB] = useState("");
+  const [b, setB] = useState(initial?.overlay ?? "");
   const [measures, setMeasures] = useState<Record<string, string>>({});
   const [interval, setIntervalChoice] = useState<"day" | "week" | "month">();
   const [showCount, setShowCount] = useState(60);
   const [selection, setRange] = useState(() => {
     const selected = initial?.date ?? today;
-    const range = preset("30", selected, first);
+    const range = preset(initial?.period ?? "30", selected, first);
     return selected === today ? range : { ...range, period: "custom" };
   });
   const range =

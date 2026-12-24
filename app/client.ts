@@ -9,6 +9,8 @@ export type Panel =
   | "archive"
   | { remove: Provider }
   | { focus: string | null };
+export type TrendOptions = { period?: "30" | "90"; overlay?: string };
+export type TrendSelection = TrendOptions & { id: string; date: string };
 export type Controls = {
   model: Model;
   afternoon: boolean;
@@ -16,7 +18,7 @@ export type Controls = {
   recordJournal: (day: string, row: Journal[string] | null) => void;
   busy: string;
   open: (p: Panel) => void;
-  trend: (id: string, date: string) => void;
+  trend: (id: string, date: string, options?: TrendOptions) => void;
   sync: (p: Provider, full?: boolean, from?: string) => void;
 };
 // Tie this tab to its first successful dashboard read. A cookie can change

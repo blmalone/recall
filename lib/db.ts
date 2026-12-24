@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { dayAt, fromNoon, shift } from "./calendar";
 import type { FocusCheck, FocusResult, FocusTest } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
+import type { BriefReport } from "./brief";
 import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { workingSets } from "./training";
@@ -29,7 +30,7 @@ import {
 } from "./types";
 
 let pool: ReturnType<typeof postgres> | undefined;
-type Tx = postgres.TransactionSql;
+export type Tx = postgres.TransactionSql;
 export async function transaction<T>(
   owner: string,
   work: (sql: Tx) => Promise<T>,
@@ -75,9 +76,31 @@ async function preferences(sql: Tx): Promise<Settings> {
 }
 export async function dashboard(owner: string, email: string) {
   return transaction(owner, async (sql) => {
+    const settings = await preferences(sql);
+    const [brief] =
+      await sql`select enabled,report_day::text,report from health.daily_briefs`;
+    const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
+    // Show today's brief with the first paint. No fingerprint, past report
+    // or attempt timestamps need to leave the server.
+    const day = dayAt(new Date(), settings.zone);
+    const saved =
+      available && brief?.enabled && brief.report_day === day && brief.report
+        ? {
+            day,
+            report: unseal<{ report: BriefReport }>(
+              owner,
+              "brief/" + day,
+              brief.report,
+            ).report,
+          }
+        : undefined;
     const result: Dashboard = {
+      dailyBrief:
+        available || brief?.enabled
+          ? { available, enabled: !!brief?.enabled, saved }
+          : undefined,
       email,
-      settings: await preferences(sql),
+      settings,
       sources: {},
       secureSetup: keyReady(),
       delivery: deliveryOwners().includes(owner),
@@ -199,6 +222,15 @@ const focusConflict = () =>
     409,
   );
 
+// A deleted record must not be recoverable from a cached brief, and a
+// response still in flight must not be able to put it back.
+async function clearBrief(sql: Tx) {
+  // Lock even an apparently empty enabled row. Another tab may be
+  // reserving a generation in a transaction that hasn't committed yet.
+  await sql`update health.daily_briefs set request_id=null, report_day=null, report=null
+    where enabled`;
+}
+
 async function deleteTest(
   sql: Tx,
   day: string,
@@ -242,6 +274,7 @@ export function removeFocus(
   revisions?: Partial<Record<FocusTest, string>>,
 ) {
   return transaction(owner, async (sql) => {
+    await clearBrief(sql);
     if (day === null) {
       await sql`delete from health.focus_checks`;
       await sql`delete from health.work_ratings`;
@@ -276,7 +309,7 @@ export function saveWorkRating(
         where day=${day} and revision=${revision} returning day`;
       if (!removed.length) throw focusConflict();
     }
-    if (score === null) return;
+    if (score === null) return clearBrief(sql);
     const saved =
       await sql`insert into health.work_ratings(day,score) values(${day},${score})
       on conflict (owner,day) do nothing returning day`;
@@ -305,6 +338,7 @@ export function saveJournal(
         await sql`delete from health.journal where day=${day} and revision=${revision} returning content`;
       if (!removed) throw journalConflict();
       prior = unseal<JournalEntry>(owner, "journal/" + day, removed.content);
+      if (prior.mood != null && entry?.mood == null) await clearBrief(sql);
     }
     if (!entry) {
       if (!revision) throw journalConflict();
@@ -344,6 +378,7 @@ export function clearJournal(owner: string, revisions: string[]) {
     const deleted =
       await sql`delete from health.journal where revision in ${sql(revisions)} returning day`;
     if (deleted.length !== revisions.length) throw journalConflict();
+    await clearBrief(sql);
     const [newer] = await sql`select 1 from health.journal limit 1`;
     if (newer) throw journalConflict();
   });
@@ -419,6 +454,7 @@ export async function saveHabits(
       );
     if (row) {
       const { lost, removed } = habitChanges(row.snapshot, habits);
+      if (replace && (lost || removed)) await clearBrief(sql);
       if ((lost || removed) && !replace)
         throw new Problem(
           "This file removes habits or lowers daily totals. Review it in Settings before replacing history.",
@@ -669,7 +705,11 @@ export async function saveWorkouts(
     }
     const summary = items.map(({ detail: _, ...item }) => item);
     await snapshot(sql, "hevy", rev, summary, vault, now);
-    await sql`delete from health.sessions`;
+    const prior = await sql`delete from health.sessions returning id`;
+    if (prior.length) {
+      const ids = new Set(items.map((item) => item.id));
+      if (prior.some((row) => !ids.has(row.id))) await clearBrief(sql);
+    }
     if (items.length)
       await sql`insert into health.sessions(id,exercises) select id,detail from jsonb_to_recordset(${JSON.stringify(items.map(({ id, detail }) => ({ id, detail })))}::text::jsonb) as x(id text,detail jsonb)`;
   });
@@ -700,6 +740,7 @@ export async function details(owner: string, id: string) {
 export function remove(owner: string, name: Provider) {
   return transaction(owner, async (sql) => {
     await sql`delete from health.sources where provider=${name}`;
+    if (name !== "oura") await clearBrief(sql);
   });
 }
 
@@ -733,6 +774,7 @@ export async function updateHevy(owner: string, trigger?: string) {
     for (const [id, item] of changes) {
       if (!item) {
         if (summaries.delete(id)) {
+          await clearBrief(sql);
           await sql`delete from health.sessions where id=${id}`;
           changed = true;
         }

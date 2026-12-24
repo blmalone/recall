@@ -1,6 +1,6 @@
-// The first item is the default for a personal dashboard. Members start
-// with mood in that slot. After the first edit, the saved order takes over.
+// The daily brief leads. Each person's existing order is preserved below it.
 export const overviewSections = [
+  "brief",
   "focus",
   "scores",
   "pulse",
@@ -23,10 +23,11 @@ export function overviewOrder(
     return key;
   });
   if (!saved) return defaults;
-  // Ignore retired panels and include new ones without resetting an existing layout.
+  // An older layout predates the brief. Add it once, then respect every move.
   const known = saved.filter((key): key is OverviewSection =>
     overviewSections.some((section) => key === section),
   );
+  if (!known.includes("brief")) known.unshift("brief");
   return [...new Set([...known, ...defaults])];
 }
 

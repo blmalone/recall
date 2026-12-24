@@ -1,4 +1,5 @@
 import type { Journal } from "./journal";
+import type { BriefReport } from "./brief";
 import type { OverviewSection } from "./overview-order";
 import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
@@ -97,6 +98,11 @@ export type SourceStatus = {
   stressAvailable?: boolean;
 } & Coverage;
 export type Dashboard = {
+  dailyBrief?: {
+    available: boolean;
+    enabled: boolean;
+    saved?: { day: string; report: BriefReport };
+  };
   viewTag?: string;
   member?: boolean;
   googleLinked?: boolean;

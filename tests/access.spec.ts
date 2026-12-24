@@ -63,6 +63,7 @@ async function clean() {
   });
   for (const owner of [primary, ...accounts.map((m) => m.owner)]) {
     await db.transaction(owner, async (sql) => {
+      await sql`delete from health.daily_briefs`;
       await sql`delete from health.sources`;
       await sql`delete from health.preferences`;
       await sql`delete from health.journal`;
@@ -722,6 +723,209 @@ test("owner passkey opens the same dashboard, requires Google to change and revo
   } finally {
     process.env.GOOGLE_SUB = primary;
     process.env.MEMBER_EMAILS = previous;
+    await clean();
+  }
+});
+
+// Only synthetic data and a stubbed Responses API are used here.
+test("daily briefs require a matching session, minimize data, share a daily limit across tabs and honor deletion", async () => {
+  await clean();
+  const auth = await import("../lib/auth");
+  const dashboard = await import("../app/api/dashboard/route");
+  const { dailyBrief, setBriefPreference } = await import("../lib/brief");
+  const cookie =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(auth.sign(primaryEmail, primary, origin)));
+  const tag = auth.viewTag(primary);
+  const write = (body: unknown, session = cookie, view = tag) =>
+    dashboard.POST(request("/api/dashboard", body, session, view));
+  const enable = { op: "briefPreference", enabled: true };
+  const call = { op: "dailyBrief", refresh: false };
+  const prior = globalThis.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "synthetic-key";
+  const calls: string[] = [];
+  let release: (() => void) | undefined;
+  let slow = true;
+  let fail = false;
+  globalThis.fetch = async (url, init) => {
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    calls.push(String(init?.body));
+    if (slow)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    if (fail) return new Response("sensitive error text", { status: 500 });
+    const message = {
+      headline: "A day to compare",
+      insight: "Your mood rating gives you a starting point.",
+      watch: "Check in at a similar time tomorrow.",
+      evidence: [0],
+    };
+    return Response.json({
+      status: "completed",
+      model: "gpt-6.3-astra",
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(message) }],
+        },
+      ],
+    });
+  };
+  try {
+    expect((await write(enable, "")).status).toBe(401);
+    expect((await write(enable, cookie, "wrong")).status).toBe(409);
+    expect((await write({ ...enable, owner: accounts[0].owner })).status).toBe(
+      400,
+    );
+    expect((await write({ ...call, prompt: "custom" })).status).toBe(400);
+    expect((await write(call)).status).toBe(403);
+    expect((await write(enable)).status).toBe(200);
+    expect(await (await write(call)).json()).toMatchObject({ state: "empty" });
+    expect(calls).toHaveLength(0);
+    await db.saveJournal(primary, today, {
+      mood: 4,
+      note: "secret journal",
+      symptoms: ["anxious"],
+      medication: "missed",
+      pattern: "wave",
+      phq: [2, 1],
+    });
+    await db.saveHabits(primary, [
+      { id: "personal-id", name: "private-label", values: { [today]: 1 } },
+    ]);
+    await db.saveArchive(primary, { [today]: { sleep: 487, hrv: 1234 } });
+    const pending = write(call);
+    await expect.poll(() => calls.length).toBe(1);
+    expect(
+      await (await write({ ...call, refresh: true })).json(),
+    ).toMatchObject({ state: "working" });
+    slow = false;
+    release?.();
+    const first = await (await pending).json();
+    expect(first.state).toBe("ready");
+    const payload = JSON.parse(calls[0]);
+    expect(payload).toMatchObject({
+      model: "gpt-6.3-astra",
+      store: false,
+      reasoning: { effort: "high" },
+      max_output_tokens: 2048,
+    });
+    expect(payload.input).toContain("Mood");
+    expect(payload.input).toContain("Today 4/5");
+    expect(payload.input).not.toMatch(
+      /journal|secret|anxious|missed|wave|phq|personal-id|private-label|1234|487|sleep|oura|example.org|synthetic|owner|@|\d{4}-\d\d-/i,
+    );
+    const [stored] = await db.transaction(
+      primary,
+      (sql) => sql`select report from health.daily_briefs`,
+    );
+    expect(stored.report).not.toContain("starting point");
+    const dashboardBrief = (await db.dashboard(primary, primaryEmail))
+      .dailyBrief;
+    expect(dashboardBrief).toEqual({
+      enabled: true,
+      available: true,
+      saved: { day: today, report: first.report },
+    });
+    expect(
+      await db.transaction(
+        accounts[0].owner,
+        (sql) => sql`select report from health.daily_briefs`,
+      ),
+    ).toHaveLength(0);
+    await expect(dailyBrief(accounts[0].owner, false)).rejects.toThrow(
+      /Turn on/,
+    );
+    expect(await (await write({ ...call, refresh: true })).json()).toEqual(
+      first,
+    );
+    expect(calls).toHaveLength(1);
+    const revision = (await db.dashboard(primary, primaryEmail)).journal?.[
+      today
+    ].revision;
+    await db.saveJournal(
+      primary,
+      today,
+      { mood: 4, note: "changed private note" },
+      revision,
+    );
+    expect(await (await write(call)).json()).toEqual(first);
+    const newEdit = (await db.dashboard(primary, primaryEmail)).journal?.[today]
+      .revision;
+    await db.saveJournal(primary, today, { mood: 5 }, newEdit);
+    expect(await (await write(call)).json()).toMatchObject({
+      state: "changed",
+      canRefresh: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect((await (await write({ ...call, refresh: true })).json()).state).toBe(
+      "ready",
+    );
+    expect(calls).toHaveLength(2);
+    await db.remove(primary, "habitkit");
+    expect((await (await write({ ...call, refresh: true })).json()).state).toBe(
+      "limit",
+    );
+    await setBriefPreference(primary, false);
+    await setBriefPreference(primary, true);
+    expect((await (await write(call)).json()).state).toBe("limit");
+    expect(calls).toHaveLength(2);
+
+    const other = accounts[0].owner;
+    await setBriefPreference(other, true);
+    await db.saveJournal(other, today, { mood: 2 });
+    fail = true;
+    expect(await dailyBrief(other, false)).toMatchObject({
+      state: "failed",
+      canRefresh: true,
+    });
+    expect((await dailyBrief(other, false)).state).toBe("failed");
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toContain("Today 2/5");
+    expect(calls[2]).not.toContain("Today 5/5");
+    fail = false;
+    slow = true;
+    const late = dailyBrief(other, true);
+    await expect.poll(() => calls.length).toBe(4);
+    await setBriefPreference(other, false);
+    release?.();
+    await expect(late).rejects.toThrow(/settings changed/);
+    const [revoked] = await db.transaction(
+      other,
+      (sql) => sql`select enabled,report,request_id from health.daily_briefs`,
+    );
+    expect(revoked).toEqual({ enabled: false, report: null, request_id: null });
+    // A new local date restores the budget, even when the source facts
+    // haven't changed. No member setting can reset the owner's limit.
+    slow = false;
+    await db.transaction(primary, async (sql) => {
+      await sql`update health.daily_briefs set
+        previous_try=now()-interval '3 days',last_try=now()-interval '2 days'`;
+    });
+    expect((await dailyBrief(primary, false)).state).toBe("ready");
+    expect((await dailyBrief(primary, false)).state).toBe("ready");
+    expect(calls).toHaveLength(5);
+    expect(calls[4]).toContain("Today 5/5");
+    expect(calls[4]).not.toContain("Today 2/5");
+    const updated = (await db.dashboard(primary, primaryEmail)).journal?.[
+      today
+    ];
+    await db.saveJournal(primary, today, null, updated?.revision);
+    const [cleared] = await db.transaction(
+      primary,
+      (sql) => sql`select report from health.daily_briefs`,
+    );
+    expect(cleared.report).toBeNull();
+    expect((await dailyBrief(primary, false)).state).toBe("empty");
+    expect(calls).toHaveLength(5);
+  } finally {
+    release?.();
+    globalThis.fetch = prior;
+    if (oldKey == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
     await clean();
   }
 });

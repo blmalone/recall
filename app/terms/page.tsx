@@ -33,12 +33,13 @@ export default function Terms() {
       </p>
       <h2>Interpreting results</h2>
       <p>
-        Readings can be incomplete, delayed or inaccurate. Comparisons describe
-        associations and cannot establish what caused a change. This dashboard
-        is for personal information only. It does not provide medical advice,
-        diagnosis, treatment or emergency monitoring. Mood ratings and the
-        optional PHQ-2 check cannot establish the cause of symptoms. Discuss
-        medication changes and worsening symptoms with your prescriber.
+        Readings can be incomplete, delayed or inaccurate. AI briefs may be
+        wrong. Use See why to check the underlying figures. Comparisons cannot
+        establish what caused a change. This dashboard is for personal
+        information only. It does not provide medical advice, diagnosis,
+        treatment or emergency monitoring. Mood ratings and the optional PHQ-2
+        check cannot establish the cause of symptoms. Discuss medication changes
+        and worsening symptoms with your prescriber.
       </p>
       <h2>Stopping access</h2>
       <p>

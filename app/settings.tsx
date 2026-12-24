@@ -38,6 +38,7 @@ import {
 } from "./folder";
 import { Modal, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
+import { BriefSettings } from "./daily-brief";
 import { OwnerPasskey, UnlinkGoogle } from "./access";
 
 const desc = {
@@ -379,6 +380,9 @@ export function Settings({
         <p className="hint">Sync your ring in Oura before refreshing.</p>
       )}
       <h2>Preferences</h2>
+      {model.data.dailyBrief && (
+        <BriefSettings status={model.data.dailyBrief} reload={reload} />
+      )}
       <button
         type="button"
         className="panel prefs row"

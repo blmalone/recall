@@ -1,6 +1,6 @@
 # Baseline
 
-A private dashboard for mood, focus, recovery and training. Sign in with Google or a passkey. New members join by private invitation. Each person has their own records, settings and connections. Use [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data), and [Hevy](https://developers.hevy.com/) without sharing data with an AI service.
+A private dashboard for mood, focus, recovery and training. Sign in with Google or a passkey. New members join by private invitation. Each person has their own records, settings and connections. Use [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data), and [Hevy](https://developers.hevy.com/) with or without an AI brief. AI is off by default.
 
 - **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
 - **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
@@ -10,9 +10,20 @@ A private dashboard for mood, focus, recovery and training. Sign in with Google 
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
 
+## Today’s brief
+
+Open Overview for a short summary. **See why** shows the numbers behind each observation and links to Trends. Tap a sleep comparison to see both measurements on the same 90-day chart. On days with Oura readings, Baseline compares the night with your previous 30 days on your device. With enough history, it can also compare sleep with reaction time or mood, or Hevy workout days with next-morning HRV. The [Oura API agreement](https://cloud.ouraring.com/legal/api-agreement) requires a separate service for AI use. Baseline keeps all Oura readings, exports and derived comparisons out of model requests.
+
+Choose **Enable AI → Turn on for my account** to add a daily interpretation. This choice belongs to each person. **Settings → Daily brief** turns it off and clears the saved brief.
+
+- The server computes observations from up to 90 days of Hevy totals, HabitKit counts, mood and work ratings, alertness and focus results. It compares tests taken with the same input method. The alertness comparison uses the rating given with that reaction test. It compares ratings of 4 and 5 with ratings of 1 through 3. Weekly averages use completed days with at least three observations per week. A 30-day comparison in the AI brief needs five readings. Overnight comparisons on the device require seven readings and use at least fourteen to flag unusually high or low values. For paired comparisons the brief requires at least seven dates in each group and drops differences that depend on one day.
+- Only fixed labels and summary figures go to [GPT‑6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) with high reasoning. Account details, source names entered by users, notes, symptoms, medication and PHQ-2 answers stay out. The app checks the response and shows the original observations cited by the model. Verify the interpretation, especially with sparse data.
+- The first visit with usable data generates one brief per account per local day. New readings can unlock one manual update. Reopening the app reuses the encrypted brief. Simultaneous visits share a request. Failed attempts count toward the two-attempt limit and never retry automatically. Turning AI off leaves the last two attempt times intact.
+- Each request uses at most 20 observations, 3,600 characters of facts and 2,048 output tokens including reasoning. Billing uses the host’s OpenAI API account. Response storage is disabled with `store: false`. [OpenAI’s abuse monitoring policy](https://developers.openai.com/api/docs/guides/your-data) allows up to 30 days of retention by default.
+
 ## Arrange Overview
 
-Choose **Arrange** beside the Overview title. Drag a handle or tap the arrows, then **Save**. Your order follows your account across devices. **Reset order** restores the starting layout. The owner starts with Daily focus first and invited members with Mood first. Both are available to everyone. Sections without data keep their place for when they return.
+Choose **Arrange** beside the Overview title. Drag a handle or tap the arrows, then **Save**. Your order follows your account across devices. **Reset order** restores the starting layout. Today’s brief appears first when available. Daily focus follows for the owner and Mood follows for invited members. Both are available to everyone. Sections without data keep their place for when they return.
 
 ## Daily mood
 
@@ -171,13 +182,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/011_owner_passkey.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/012_strava.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/013_oura_activities.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/014_overview_order.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/015_daily_briefs.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 014. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 015. Apply 015 before deploying the daily brief, even if you leave AI off. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 
@@ -219,6 +231,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
 | OURA_API_STORAGE_APPROVED | Leave false unless Oura has given prior written permission for API storage. Independent of personal file imports. |
+| OPENAI_API_KEY | Optional server key with Responses API write access to GPT‑6.3 Astra. Leave blank to disable AI. |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 
 Keep the encryption key stable and backed up securely. Losing it makes journals, saved passkeys and provider credentials unreadable. The public source code contains no production data or login credentials.
@@ -245,8 +258,8 @@ To suspend a member, remove the address from the production configuration and re
 
 ## Architecture and privacy
 
-Next.js serves a static interface and authenticated route handlers. A signed, HTTP-only secure session identifies the owner. State-changing dashboard requests require a matching origin. Server responses containing health data are marked private and uncacheable. Charts use local SVG with keyboard, touch and pointer interaction. No analytics, inference services or external font requests are needed.
+Next.js serves a static interface and authenticated route handlers. A signed, HTTP-only secure session identifies the owner. State-changing dashboard requests require a matching origin. Server responses containing health data are marked private and uncacheable. Charts use local SVG with keyboard, touch and pointer interaction. Only the optional daily brief calls OpenAI. Charts and the rest of the dashboard work without it.
 
-Postgres enforces per-account access for sources, workout details, focus, journal entries, sign-in records and preferences. Journal content is encrypted on the server and bound to the account and date. Dates and edit timestamps remain visible. The host controls the keys and can technically read the contents. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. The authenticated dashboard receives a compact top set and rep total per exercise and session. Opening an individual workout loads the full set list separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
+Postgres enforces per-account access for sources, workout details, focus, journal entries, daily briefs, sign-in records and preferences. Journal content is encrypted on the server and bound to the account and date. Dates and edit timestamps remain visible. The host controls the keys and can technically read the contents. The restricted role sets the owner only within each transaction. Habit and workout summaries are small per-user JSON snapshots with revision checks. Oura readings are fetched into the active view and the Oura connection stores encrypted credentials. The authenticated dashboard receives a compact top set and rep total per exercise and session. Opening an individual workout loads the full set list separately. Stored measurements in Postgres are readable to database administrators. Provider credentials and tokens are additionally encrypted using AES-256-GCM and bound to their owner and purpose. Removing a source deletes its stored credentials, snapshot and related workout details from the active database. Provider-side grants can be revoked at the provider. Database backup retention is controlled by your host.
 
 Licensed under [MIT](LICENSE).

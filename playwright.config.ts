@@ -32,6 +32,7 @@ export default defineConfig({
     env: {
       APP_URL: baseURL,
       RECALL_LOCAL: "true",
+      OPENAI_API_KEY: "",
       DATABASE_URL: url.href,
       HEALTH_ENCRYPTION_KEY: "aa".repeat(32),
     },

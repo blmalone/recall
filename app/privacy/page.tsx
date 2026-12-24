@@ -97,9 +97,9 @@ export default function Privacy() {
       </p>
       <p>
         From noon you can separately rate your focus at work. Baseline saves the
-        date, time and rating. Comparisons run in your browser. No work
-        description is collected. Use Edit or Details on Overview to remove a
-        rating. Clear focus history in Settings removes both checks and ratings.
+        date, time and rating. No work description is collected. Use Edit or
+        Details on Overview to remove a rating. Clear focus history in Settings
+        removes both checks and ratings.
       </p>
 
       <h2>Mood history</h2>
@@ -117,6 +117,34 @@ export default function Privacy() {
         excluded by default, or erase all journal entries. Keep downloaded
         copies private. Clearing the journal does not erase those copies.
       </p>
+      <h2>Optional AI brief</h2>
+      <p>
+        AI is off by default. If you turn it on, Baseline sends OpenAI summaries
+        from up to 90 days of Hevy workout totals, HabitKit counts, mood and
+        work ratings, alertness and focus tests. This happens when you open
+        Overview for the day and if you request an update. Everyone decides
+        separately.
+      </p>
+      <p>
+        The request excludes names, email addresses, notes, habit and exercise
+        names, symptoms, medication details and PHQ-2 answers. Baseline
+        calculates Oura comparisons on your device and excludes them and all
+        Oura readings from AI requests.
+      </p>
+      <p>
+        Baseline asks OpenAI to disable response storage. OpenAI may keep
+        request and response content for up to 30 days for abuse monitoring
+        under its{" "}
+        <a
+          href="https://developers.openai.com/api/docs/guides/your-data"
+          rel="noreferrer"
+        >
+          data policy
+        </a>
+        . Baseline keeps one encrypted brief until it is replaced or cleared.
+        Turning it off in Settings clears the brief and stops new requests. The
+        last two request times stay on file to enforce the daily limit.
+      </p>
       <h2>Storage and sharing</h2>
       <p>
         Vercel runs the application and Supabase hosts its private database.
@@ -128,10 +156,9 @@ export default function Privacy() {
         logs and backups according to their retention settings.
       </p>
       <p>
-        Baseline uses no advertising, third-party tracking or AI services. It
-        does not sell health data, publish it, or send one source’s readings to
-        another. The connected services apply their own privacy policies to
-        their accounts.
+        Baseline uses no advertising or third-party tracking. It does not sell
+        or publish health data. Connected services apply their own privacy
+        policies.
       </p>
 
       <h2>Control and deletion</h2>

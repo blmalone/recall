@@ -22,6 +22,7 @@ const origin = "http://127.0.0.1:3128";
 const owner = "local";
 async function clear() {
   await db.transaction(owner, async (sql) => {
+    await sql`delete from health.daily_briefs`;
     await sql`delete from health.sources`;
     await sql`delete from health.preferences`;
     await sql`delete from health.focus_checks`;
@@ -2755,16 +2756,17 @@ test("Arrange overview supports dragging past multiple sections with missing sou
   const grip = items.filter({ hasText: "Mood" }).locator(".arrangeGrip");
   const target = items.filter({ hasText: "Oura scores" });
   await grip.dragTo(target, { targetPosition: { x: 22, y: 22 } });
-  await expect(items.nth(1)).toHaveText("Mood");
+  await expect(items.nth(2)).toHaveText("Mood");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".scores")).toBeVisible();
   await expect(
-    page.locator(".overviewStack > :nth-child(2)"),
+    page.locator(".overviewStack > :nth-child(3)"),
   ).toHaveAccessibleName("Mood check-in");
   const { settings } = await db.dashboard(owner, "owner@example.org");
   expect(settings.overviewOrder).toEqual([
+    "brief",
     "focus",
     "mood",
     "pulse",
@@ -2795,4 +2797,162 @@ test("Overview rejects invalid orders and cannot be used to edit another account
   expect(
     (await db.dashboard(owner, "owner@example.org")).settings.overviewOrder,
   ).toBeUndefined();
+});
+test("phone brief waits for consent, opens evidence and updates only on request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const data = sample();
+  for (const s of Object.values(data.sources)) s.connected = false;
+  let enabled = false,
+    changed = false;
+  const requests: unknown[] = [];
+  await page.route("**/api/dashboard", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          viewTag: "fixture",
+          dailyBrief: { enabled, available: true },
+        },
+      });
+    const payload = route.request().postDataJSON();
+    requests.push(payload);
+    if (payload.op === "briefPreference") {
+      enabled = payload.enabled;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (payload.op !== "dailyBrief" || !enabled) return route.abort();
+    changed = !payload.refresh;
+    return route.fulfill({
+      json: {
+        day: dayAt(new Date(), data.settings.zone),
+        state: changed ? "changed" : "ready",
+        canRefresh: changed,
+        report: {
+          at: new Date().toISOString(),
+          headline: changed ? "Your weekly training" : "A new workout log",
+          insight: "Your recorded sessions averaged more sets this week.",
+          watch: "See how today’s focus compares.",
+          evidence: [
+            {
+              metric: "training",
+              label: "Hevy session",
+              detail: "Yesterday 40 min · 12 sets logged",
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  await expect(card).toBeInViewport();
+  await expect(card.locator(".briefOvernight")).toContainText("Oura");
+  await card.getByRole("button", { name: "Enable AI" }).click();
+  const dialog = page.getByRole("dialog", { name: "Daily brief" });
+  await expect(dialog).toContainText("OpenAI");
+  expect(requests).toEqual([]);
+  await dialog.getByRole("button", { name: "Turn on for my account" }).click();
+  await expect(card).toContainText("Your weekly training");
+  expect(requests).toEqual([
+    { op: "briefPreference", enabled: true },
+    { op: "dailyBrief", refresh: false },
+  ]);
+  await card.getByText("See why").click();
+  await expect(
+    card.getByText("Yesterday 40 min · 12 sets logged"),
+  ).toBeVisible();
+  await noOverflow(page);
+  await card.getByRole("button", { name: "Update brief" }).click();
+  await expect(card).toContainText("A new workout log");
+  expect(requests.at(-1)).toEqual({ op: "dailyBrief", refresh: true });
+  await card.getByRole("button", { name: /Hevy session/ }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("training");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: /Daily brief/ }).click();
+  await dialog
+    .getByRole("button", { name: "Turn off and clear brief" })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(card.getByText("Enable AI")).toBeVisible();
+  expect(requests.at(-1)).toEqual({ op: "briefPreference", enabled: false });
+  await page.getByLabel("Previous day").click();
+  await expect(card).toHaveCount(0);
+});
+
+test("a saved brief opens immediately and its sleep comparison opens both 90-day charts", async ({
+  page,
+}) => {
+  const data = sample();
+  for (const source of Object.values(data.sources)) source.connected = false;
+  const day = dayAt(new Date(), data.settings.zone);
+  data.journal = {};
+  data.ring = { [day]: { sleep: 440 } };
+  for (let i = 1; i <= 30; i++) {
+    const date = shift(day, -i);
+    data.ring[date] = { sleep: i % 2 === 0 ? 410 : 470 };
+    data.journal[date] = {
+      entry: { mood: i % 2 === 0 ? 3 : 4 },
+      recorded: date + "T17:00:00Z",
+      revision: "example",
+    };
+  }
+  const saved = {
+    day,
+    report: {
+      headline: "Your recent training",
+      insight: "Your logged workouts were longer this week.",
+      watch: "Notice how your focus feels this afternoon.",
+      at: new Date().toISOString(),
+      evidence: [
+        { metric: "training", label: "Hevy", detail: "Yesterday 55 min" },
+      ],
+    },
+  };
+  // A background tab should render what is already saved without
+  // starting a request. Returning to it checks for new measurements.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", {
+      value: "hidden",
+      configurable: true,
+    });
+  });
+  let checks = 0;
+  await page.route("**/api/dashboard", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          dailyBrief: { enabled: true, available: true, saved },
+        },
+      });
+    expect(route.request().postDataJSON()).toEqual({
+      op: "dailyBrief",
+      refresh: false,
+    });
+    checks++;
+    return route.fulfill({ json: { state: "ready", ...saved } });
+  });
+  await page.goto("/");
+  await expect(page.getByText(saved.report.headline)).toBeVisible();
+  await expect(page.getByText("Preparing your brief…")).toHaveCount(0);
+  await page.waitForTimeout(900);
+  expect(checks).toBe(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => checks).toBe(1);
+  await page.getByText("See why").click();
+  await page.getByRole("button", { name: /Sleep and mood/ }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("mood");
+  await expect(page.getByLabel("Comparison metric")).toHaveValue("sleep");
+  await expect(
+    page.getByRole("button", { name: "90D", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

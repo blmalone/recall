@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -15,6 +15,8 @@ import { prettyDate, shift, days } from "../lib/calendar";
 import { type Metric, type Model, format, baseline } from "../lib/metrics";
 import { overviewOrder, type OverviewSection } from "../lib/overview-order";
 import { ArrangeOverview } from "./arrange-overview";
+import { DailyBrief } from "./daily-brief";
+import { overnight } from "../lib/overnight";
 import type { Controls } from "./client";
 import { Training } from "./training";
 import { OuraActivities } from "./activities";
@@ -239,8 +241,16 @@ export function Overview({
     .sort();
 
   const latestRing = ringDays.at(-1);
+  const ringNote = useMemo(() => overnight(model), [model]);
   const order = overviewOrder(data.member, data.settings.overviewOrder);
   const sections: Record<OverviewSection, ReactNode> = {
+    brief: date === today && (data.dailyBrief || ringNote) && (
+      <DailyBrief
+        key={today + "/" + data.viewTag + "/" + data.dailyBrief?.enabled}
+        {...controls}
+        ring={ringNote}
+      />
+    ),
     focus: (date === today ||
       data.focus?.[date] ||
       data.workRatings?.[date]) && <FocusStrip {...controls} date={date} />,
