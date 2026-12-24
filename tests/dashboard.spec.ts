@@ -37,6 +37,10 @@ test.afterAll(async () => {
   await db.close();
 });
 
+function sourceSummary(page: Page, name: string) {
+  return page.locator(".sourceSettings > summary").filter({ hasText: name });
+}
+
 async function populate() {
   const data = sample();
   const secret = seal(owner, "hevy", "sample-api-key");
@@ -195,6 +199,14 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   );
   await dialog.getByText("Import habits").click();
   expect((await send).postData()).not.toContain("discard this");
+  const habitSummary = sourceSummary(page, "HabitKit");
+  await expect(habitSummary).toContainText("2 habits");
+  await expect(page.getByLabel("Remove HabitKit")).toBeHidden();
+  await habitSummary.press("Enter");
+  await expect(page.getByLabel("Remove HabitKit")).toBeVisible();
+  await habitSummary.press("Space");
+  await expect(page.getByLabel("Remove HabitKit")).toBeHidden();
+  await habitSummary.click();
   await page.getByText("Update import").click();
   await upload(file);
   await dialog.getByText("Import habits").click();
@@ -220,6 +232,11 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   await expect(
     dialog.getByRole("button", { name: "Import habits" }),
   ).toHaveCount(0);
+  await dialog.getByRole("checkbox").check();
+  await expect(dialog.getByText("Import habits")).toBeVisible();
+  await upload(older);
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await expect(dialog.getByText("Import habits")).toHaveCount(0);
   await dialog.getByLabel("Close").click();
   await page.getByLabel("Remove HabitKit").click();
   await dialog.getByText("Remove data").click();
@@ -250,7 +267,14 @@ for (const width of [320, 390, 1280]) {
       await expect(page.locator(".trainingWeek")).toContainText("days logged");
       await expect(page.locator(".habitRow")).toHaveCount(0);
       await noOverflow(page);
-      await page.getByLabel("Previous day").click();
+      const previous = page.getByLabel("Previous day");
+      const header = page.locator(".overviewTitle");
+      const height = await header.evaluate((el) => el.clientHeight);
+      await previous.click();
+      await expect(
+        page.getByRole("button", { name: "Today", exact: true }),
+      ).toBeVisible();
+      expect(await header.evaluate((el) => el.clientHeight)).toBe(height);
       const priorDay = shift(dayAt(new Date(), "America/New_York"), -1);
       await page.locator(".signals button").first().click();
       await expect(page.getByLabel("To", { exact: true })).toHaveValue(
@@ -288,7 +312,7 @@ for (const width of [320, 390, 1280]) {
       await expect(page.locator(".axisTitle")).toContainText("% days");
       await page.getByRole("button", { name: "30D" }).click();
       await page.getByLabel("Primary metric").selectOption("sleep");
-      await page.getByText("Overlay metric").click();
+      await page.getByRole("button", { name: "Overlay metric" }).click();
       await expect(page.getByLabel("Comparison metric")).toHaveValue("hrv");
       await page.getByRole("button", { name: "7D" }).click();
       await expect(page.getByText("6 of 7 days")).toHaveCount(2);
@@ -324,6 +348,16 @@ for (const width of [320, 390, 1280]) {
       await expect(page.locator(".bars")).toContainText("Lower body");
       await expect(page.locator(".bars")).toContainText("Upper body");
       await expect(page.locator(".bars")).toContainText("Middle 50%");
+      const other = page.locator(".breakdown");
+      await expect(other.getByRole("table")).toBeHidden();
+      await other.locator("summary").click();
+      await other
+        .getByRole("button", { name: "Sleep duration", exact: true })
+        .click();
+      await expect(page.getByLabel("Health outcome")).toHaveValue("sleep");
+      await expect(page.locator(".compare")).toBeFocused();
+      await expect(page.getByLabel("Health outcome")).toBeInViewport();
+      await page.getByLabel("Health outcome").selectOption("hrv");
       await page.getByText("How days are counted").click();
       await expect(page.locator(".caveat")).toContainText("skip mixed days");
       await page.getByRole("button", { name: "7D" }).click();
@@ -396,6 +430,7 @@ test("Oura follows the requested date range and lives only in the current page",
   await page.reload();
   await expect(page.getByText(/90 days · Latest/)).toBeVisible();
   expect(reads).toEqual([false, true, false]);
+  await sourceSummary(page, "Oura Ring").click();
   await page.getByLabel("Remove Oura Ring").click();
   await page.getByRole("button", { name: "Remove data" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -513,6 +548,7 @@ test("a linked folder updates on open and during use, skips repeats and refuses 
     ...file,
     completions: file.completions.slice(1),
   });
+  await sourceSummary(page, "HabitKit").click();
   await page.getByText("Update import").click();
   await page.getByRole("button", { name: "Link backup folder" }).click();
   await expect(page.getByText(/This backup would remove/)).toBeVisible();
@@ -540,6 +576,7 @@ test("a linked folder updates on open and during use, skips repeats and refuses 
   expect(current.habits[1].values["2026-03-03"]).toBe(2);
   const before = current.sources.habitkit?.revision;
   expect(before).not.toBe(revision);
+  await sourceSummary(page, "HabitKit").click();
   await expect(page.getByText(/Backup from/)).toBeVisible();
   await writeBackup(1788542000000, {
     ...file,
@@ -955,7 +992,11 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page.getByText(/2 days · Latest/)).toBeVisible();
     await expect(page.getByText(/Loading heart rate/)).toHaveCount(0);
-    await expect(page.getByText("Last notification 1m ago")).toHaveCount(2);
+    await sourceSummary(page, "Oura Ring").click();
+    await sourceSummary(page, "Hevy").click();
+    await expect(
+      page.getByText("Last notification 1m ago").filter({ visible: true }),
+    ).toHaveCount(2);
     expect(dashboardReads).toBe(1);
   } finally {
     release();
@@ -1041,11 +1082,14 @@ test("a personal Oura file previews locally, imports once per day, survives a re
     expect(uploads).toBe(label.startsWith("Import") ? 0 : 1);
     await page.getByRole("button", { name: "Save history" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (label.startsWith("Import"))
+      await sourceSummary(page, "Oura Ring").click();
     await expect(page.getByText(/2 days from files/)).toBeVisible();
   }
   expect(rawSent).toBe(false);
   expect(uploads).toBe(2);
   await page.reload();
+  await sourceSummary(page, "Oura Ring").click();
   await expect(page.getByText(/2 days from files/)).toBeVisible();
   await expect(page.getByText("Load full history")).toHaveCount(0);
   const existing = await db.dashboard(owner, "test@example.org");
@@ -1921,7 +1965,7 @@ test("memory charts and work comparisons exclude older checks with no memory sco
   await expect(modal.locator(".focusRows")).toContainText("7 digits");
   await modal.getByRole("button", { name: /Digit span/ }).click();
   await expect(page.getByLabel("Primary metric")).toHaveValue("digitSpan");
-  await page.getByText("Overlay metric").click();
+  await page.getByRole("button", { name: "Overlay metric" }).click();
   await page.getByLabel("Comparison metric").selectOption("recallAccuracy");
   const chart = page.getByLabel("Explore chart by date");
   await expect(chart).toHaveAttribute(
@@ -2181,7 +2225,8 @@ test("Hevy CSV imports on mobile are repeatable and cannot replace a connected a
     await dialog.getByRole("button", { name: "Import workouts" }).click();
     expect((await request).postData()).not.toContain("private");
     await expect(dialog).toHaveCount(0);
-    await expect(hevy).toContainText("File imported");
+    if (round === 1) await sourceSummary(page, "Hevy").click();
+    await expect(hevy.getByText(/File imported/)).toBeVisible();
     const data = await db.dashboard(owner, "test@example.org");
     expect(data.workouts).toHaveLength(1);
     expect(data.sources.hevy?.connected).toBe(false);
@@ -2806,7 +2851,7 @@ test("member phone brief waits for consent, opens evidence and has no refresh co
   const data = sample();
   for (const s of Object.values(data.sources)) s.connected = false;
   let enabled = false;
-  let scope = "summary";
+  let scope: string | undefined;
   const requests: unknown[] = [];
   await page.route("**/api/dashboard", (route) => {
     if (route.request().method() === "GET")
@@ -2822,7 +2867,7 @@ test("member phone brief waits for consent, opens evidence and has no refresh co
     requests.push(payload);
     if (payload.op === "briefPreference") {
       enabled = payload.enabled;
-      scope = payload.scope ?? "summary";
+      scope = payload.scope;
       return route.fulfill({ json: { ok: true } });
     }
     if (payload.op !== "dailyBrief" || !enabled) return route.abort();
@@ -2885,7 +2930,11 @@ test("member phone brief waits for consent, opens evidence and has no refresh co
   await expect(
     dialog.getByRole("button", { name: "Use all data" }),
   ).toHaveCount(0);
-  await expect(dialog).toContainText("OpenAI uses your full history");
+  await expect(dialog).toContainText("Full history");
+  await expect(dialog).not.toContainText(
+    /OpenAI|API credit|mood notes|Oura readings/,
+  );
+  await expect(dialog).toContainText("Once a day");
   await dialog
     .getByRole("button", { name: "Turn off and clear brief" })
     .click();
@@ -2916,7 +2965,6 @@ test("a member with a connected ring can switch to a full brief once on a small 
   };
   const changes: unknown[] = [];
   let upgraded = false;
-  let dismissed = false;
   await page.route("**/api/dashboard", (route) => {
     if (route.request().method() === "GET")
       return route.fulfill({
@@ -2928,7 +2976,6 @@ test("a member with a connected ring can switch to a full brief once on a small 
             scope: upgraded ? "journal" : "history",
             oura: upgraded,
             ouraRevision: revision,
-            showUpgrade: !upgraded && !dismissed,
             saved: { day, report },
           },
         },
@@ -2950,28 +2997,31 @@ test("a member with a connected ring can switch to a full brief once on a small 
       });
     }
     changes.push(body);
-    if (body.op === "dismissBriefUpgrade") dismissed = true;
     if (body.op === "briefPreference") upgraded = true;
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto("/");
   const card = page.getByRole("region", { name: "Today’s brief" });
-  const useFull = card.getByRole("button", { name: "Use full brief" });
-  await expect(card).toContainText("Oura readings and mood notes");
+  const openBrief = card.getByRole("button", { name: "Daily brief settings" });
+  const useFull = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Use all data" });
+  await expect(card).toContainText(report.headline);
+  await expect(card).not.toContainText(
+    /OpenAI|API credit|mood notes|Oura readings/,
+  );
+  await openBrief.click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Oura readings and mood notes",
+  );
   await expect(useFull).toBeVisible();
-  expect(changes).toEqual([]);
   await noOverflow(page);
-  await card
-    .getByRole("button", { name: "Dismiss full brief suggestion" })
-    .click();
-  await expect(useFull).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(card).toContainText(report.headline);
   await expect(useFull).toHaveCount(0);
-  expect(changes).toEqual([{ op: "dismissBriefUpgrade" }]);
-  // A fresh eligible account can enable everything in one tap on Overview.
-  dismissed = false;
-  await page.reload();
+  expect(changes).toEqual([]);
+  await openBrief.click();
   await useFull.click();
   await expect(card).toContainText("Oura joins your next brief.");
   await expect(card).toContainText(report.headline);
@@ -2985,14 +3035,16 @@ test("a member with a connected ring can switch to a full brief once on a small 
   ).toHaveCount(0);
   await card.getByRole("button", { name: "Daily brief settings" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Oura readings and mood notes");
+  await expect(dialog).toContainText("Full history");
+  await expect(dialog).not.toContainText(
+    /OpenAI|API credit|mood notes|Oura readings/,
+  );
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: /Save changes|Use all data/ }),
   ).toHaveCount(0);
   await noOverflow(page);
   expect(changes).toEqual([
-    { op: "dismissBriefUpgrade" },
     {
       op: "briefPreference",
       enabled: true,
@@ -3035,7 +3087,6 @@ test("a member can refresh an older brief with their ring and refresh again from
             scope: "journal",
             unlimited: true,
             oura: full,
-            showUpgrade: !full,
             ouraRevision: revision,
             saved: { day, report: report() },
           },
@@ -3075,15 +3126,23 @@ test("a member can refresh an older brief with their ring and refresh again from
     name: "Refresh brief",
     exact: true,
   });
-  const upgrade = card.getByRole("button", { name: "Refresh full brief" });
+  const upgrade = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Refresh full brief" });
   await expect(card).toContainText("Earlier today");
   await expect(refresh).toBeEnabled();
   expect(inputs).toEqual([]);
+  await card.getByRole("button", { name: "Daily brief settings" }).click();
   await upgrade.click();
   await expect.poll(() => !!finish).toBe(true);
-  await expect(refresh).toBeDisabled();
-  await expect(upgrade).toBeDisabled();
-  await expect(card).toContainText("Updating…");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Updating…" }),
+  ).toBeDisabled();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Turn off and clear brief" }),
+  ).toBeDisabled();
   finish?.();
   await expect(card).toContainText("Fresh brief 1");
   await expect(upgrade).toHaveCount(0);
@@ -3470,7 +3529,7 @@ test("a brief can take you to the mood or work scale without choosing a rating",
           dailyBrief: {
             enabled: true,
             available: true,
-            scope: "summary",
+            scope: "journal",
             saved,
           },
         },
@@ -3536,7 +3595,7 @@ test("owner phone brief shows which sources were used and handles repeated refre
           dailyBrief: {
             enabled,
             available: true,
-            scope: enabled ? "journal" : "summary",
+            scope: enabled ? "journal" : undefined,
             unlimited: true,
             oura: include,
             saved: include ? { day, report: report() } : undefined,
@@ -3598,17 +3657,16 @@ test("owner phone brief shows which sources were used and handles repeated refre
   expect(calls).toEqual([false, true, true, true]);
   await card.getByRole("button", { name: "Daily brief settings" }).click();
   const dialog = page.getByRole("dialog", { name: "Daily brief" });
-  await expect(dialog).toContainText("Each refresh uses API credit");
-  await expect(dialog).toContainText("Oura readings and mood notes");
+  await expect(dialog).toContainText("Refresh anytime");
+  await expect(dialog).toContainText("Full history");
+  await expect(dialog).not.toContainText(
+    /OpenAI|API credit|mood notes|Oura readings/,
+  );
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Use all data" }),
   ).toHaveCount(0);
   await expect(dialog.getByRole("group")).toHaveCount(0);
-  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute(
-    "href",
-    "/privacy",
-  );
   await noOverflow(page);
   await dialog
     .getByRole("button", { name: "Turn off and clear brief" })
@@ -3620,6 +3678,10 @@ test("owner phone brief shows which sources were used and handles repeated refre
   expect(calls).toEqual([false, true, true, true]);
   await card.getByRole("button", { name: "Enable AI" }).click();
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
   await expect(dialog).toContainText("full history");
   await expect(dialog).toContainText("Oura readings and mood notes");
   await expect(dialog).toContainText("medication changes");
@@ -3644,7 +3706,7 @@ test("owner keeps narrower brief settings until choosing all data, including aft
 }) => {
   const data = sample();
   for (const source of Object.values(data.sources)) source.connected = false;
-  let scope = "summary";
+  let scope = "history";
   let oura: boolean | undefined;
   const preferences: unknown[] = [];
   await page.route("**/api/dashboard", async (route) => {

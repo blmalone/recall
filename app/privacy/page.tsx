@@ -124,8 +124,8 @@ export default function Privacy() {
       </p>
       <p>
         Turning on the full brief includes mood details and daily readings from
-        a connected, approved Oura ring. If you turned on a narrower brief
-        before, it stays that way until you choose the full brief.
+        a connected, approved Oura ring. If your existing full-history brief
+        excludes mood details or Oura, only you can add them.
       </p>
       <p>
         <strong>Full history</strong> lets OpenAI select comparisons across all
@@ -151,9 +151,8 @@ export default function Privacy() {
         still compare similar mornings on your device.
       </p>
       <p>
-        Older 90-day summaries use totals and comparisons for training, habit
-        counts, mood and work ratings, alertness and focus tests. They exclude
-        habit and exercise names, profile measurements and journal details.
+        Earlier 90-day summaries are paused. In Settings, you can clear the
+        previous brief or opt in to full history.
       </p>
       <p>
         Baseline excludes individual pulse samples, uploaded Oura files, sign-in

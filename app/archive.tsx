@@ -1,23 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Upload } from "lucide-react";
 import { prettyDate } from "../lib/calendar";
-import type { Dashboard, Ring } from "../lib/types";
-import { message } from "./client";
+import type { Ring } from "../lib/types";
+import { message, type SetupProps } from "./client";
 import { Modal } from "./shared";
-import type { Submit } from "./settings";
 
 type Preview = { ring: Ring; skipped: number };
-export function ArchiveImport({
-  data,
-  busy,
-  close,
-  submit,
-}: {
-  data: Dashboard;
-  busy: boolean;
-  close: () => void;
-  submit: Submit;
-}) {
+export function ArchiveImport({ data, busy, close, submit }: SetupProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const worker = useRef<Worker | undefined>(undefined);
   const [reading, setReading] = useState(false);

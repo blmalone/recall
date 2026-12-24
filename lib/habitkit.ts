@@ -194,3 +194,13 @@ export function parseExport(text: string): Habit[] {
     );
   return result.data;
 }
+
+export function latestHabitDay(habits: Habit[]) {
+  let latest: string | undefined;
+  for (const habit of habits) {
+    for (const date of Object.keys(habit.values)) {
+      if (!latest || date > latest) latest = date;
+    }
+  }
+  return latest;
+}

@@ -19,6 +19,7 @@ import { apiStorageApproved } from "./storage";
 import { keyReady, seal, unseal } from "./vault";
 import {
   Problem,
+  isBriefScope,
   type Dashboard,
   type Provider,
   type Settings,
@@ -101,9 +102,11 @@ export async function dashboard(
   return transaction(owner, async (sql) => {
     const settings = await preferences(sql);
     const [brief] =
-      await sql`select enabled,scope,oura_enabled,upgrade_dismissed,report_day::text,report from health.daily_briefs`;
+      await sql`select enabled,scope,oura_enabled,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
-    const member = owner.startsWith("member:");
+    // An old numeric summary did not authorize sending names or individual logs.
+    // Pause it until this account explicitly enables a full-history brief.
+    const enabled = !!brief?.enabled && isBriefScope(brief.scope);
     const { ring: canUseRing, unlimited } = await briefAccess(
       sql,
       owner,
@@ -114,7 +117,7 @@ export async function dashboard(
     const day = dayAt(new Date(), settings.zone);
     const saved =
       available &&
-      brief?.enabled &&
+      enabled &&
       (!brief.oura_enabled || canUseRing) &&
       brief.report_day === day &&
       brief.report
@@ -133,8 +136,9 @@ export async function dashboard(
           ? {
               available,
               ...(unlimited && { unlimited }),
-              enabled: !!brief?.enabled,
-              scope: brief?.scope ?? "summary",
+              enabled,
+              ...(enabled && { scope: brief.scope }),
+              ...(brief?.enabled && !enabled && { paused: true }),
               saved,
             }
           : undefined,
@@ -171,16 +175,8 @@ export async function dashboard(
         }));
       if (name === "oura" && result.sources.oura) {
         if (result.dailyBrief && row.connected && canUseRing) {
-          result.dailyBrief.oura = !!(brief?.enabled && brief.oura_enabled);
+          result.dailyBrief.oura = enabled && brief.oura_enabled;
           result.dailyBrief.ouraRevision = row.revision;
-          if (
-            member &&
-            available &&
-            brief?.enabled &&
-            !brief.oura_enabled &&
-            !brief.upgrade_dismissed
-          )
-            result.dailyBrief.showUpgrade = true;
         }
         const archive = row.snapshot.archive ?? {};
         const saved = result.storeApi ? (row.snapshot.saved ?? {}) : {};
@@ -286,11 +282,11 @@ const focusConflict = () =>
 
 // A deleted record must not be recoverable from a cached brief, and a
 // response still in flight must not be able to put it back.
-async function clearBrief(sql: Tx, scope?: "journal" | "expanded") {
+async function clearBrief(sql: Tx, scope?: "journal") {
   // Lock even an apparently empty enabled row. Another tab may be
   // reserving a generation in a transaction that hasn't committed yet.
   await sql`update health.daily_briefs set request_id=null, report_day=null, report=null
-    where enabled and (${scope == null} or scope='journal' or (${scope === "expanded"} and scope='history'))`;
+    where enabled and (${scope == null} or scope='journal')`;
 }
 
 // Connecting a different ring must never carry permission over from
@@ -483,7 +479,7 @@ export function saveSettings(
       previous.heightCm !== heightCm ||
       previous.weightKg !== weightKg
     )
-      await clearBrief(sql, "expanded");
+      await clearBrief(sql);
     await sql`insert into health.preferences(zone,weight,height_cm,weight_kg)
       values(${zone},${weight},${heightCm ?? null},${weightKg ?? null})
       on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight,
@@ -698,12 +694,11 @@ function ouraAccess(owner: string) {
 // Run only for a reserved brief. No wearable data comes from the caller.
 // Use daily measurements, including overnight HR, without retrieving pulse
 // traces or activity descriptions. The readings live for this request only.
-export async function briefRing(owner: string, today: string, full: boolean) {
+export async function briefRing(owner: string, today: string) {
   const source = await ouraAccess(owner);
-  const start = full ? "2013-01-01" : shift(today, -90);
   const result = await history(
     source.access,
-    start,
+    "2013-01-01",
     today,
     source.scopes,
     true,

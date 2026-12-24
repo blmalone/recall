@@ -1,11 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
-import { dayAt, shift } from "./calendar";
-import {
-  briefFacts,
-  summarySources,
-  type BriefInput,
-  type Fact,
-} from "./brief-facts";
+import { randomUUID } from "node:crypto";
+import { dayAt } from "./calendar";
+import type { Fact } from "./brief-facts";
 import { interpret, planHistory } from "./brief-model";
 import { prepareHistory, type History } from "./brief-history";
 import {
@@ -18,9 +13,8 @@ import {
   type Tx,
 } from "./db";
 import { keyReady, seal, unseal } from "./vault";
-import { Problem } from "./types";
+import { isBriefScope, Problem } from "./types";
 import type { BriefScope, Ring, Settings, Workout, Exercise } from "./types";
-import type { JournalEntry } from "./journal";
 
 export type BriefReport = Awaited<ReturnType<typeof interpret>> & {
   at: string;
@@ -42,16 +36,11 @@ export type BriefView = {
   canRefresh?: boolean;
 };
 type Stored = { report: BriefReport; fingerprint: string };
-type Material = {
-  facts: Fact[];
-  history?: History;
-  fingerprint: string;
-};
 type Claim = {
   id: string;
   day: string;
   scope: BriefScope;
-  prepared?: Material;
+  prepared?: History;
   prior?: BriefReport;
   unlimited: boolean;
   canRetry: boolean;
@@ -62,47 +51,45 @@ function configured() {
     throw new Problem("Daily briefs aren’t configured.", 503);
 }
 
+type Preference =
+  | { enabled: false }
+  | { enabled: true; scope: BriefScope; oura?: boolean; ouraRevision?: string };
+
 export async function setBriefPreference(
   owner: string,
-  enabled: boolean,
-  scope: BriefScope = "summary",
-  oura = false,
-  ouraRevision?: string,
+  preference: Preference,
 ) {
-  if (enabled) configured();
+  if (preference.enabled) configured();
   await transaction(owner, async (sql) => {
-    if (enabled) {
-      if (oura) {
-        const member = owner.startsWith("member:");
-        if (!(await briefAccess(sql, owner)).ring)
-          throw new Problem(
-            "Oura briefs are unavailable for this account.",
-            403,
-          );
-        const [connected] =
-          await sql`select revision from health.sources where provider='oura' and vault is not null for share`;
-        if (!connected) throw new Problem("Connect Oura first.");
-        if ((member || ouraRevision) && connected.revision !== ouraRevision)
-          throw new Problem("Oura changed. Please refresh.", 409);
-        if (member) {
-          if (scope !== "journal")
-            throw new Problem("Use the full daily brief.");
-          // Keep today's brief until a new one is ready.
-          const [existing] = await sql`update health.daily_briefs
-            set scope='journal',oura_enabled=true,upgrade_dismissed=true
-            where enabled returning owner`;
-          if (existing) return;
-        }
+    if (!preference.enabled) {
+      await sql`update health.daily_briefs set enabled=false, scope='summary', oura_enabled=false, request_id=null,
+        report=null, report_day=null`;
+      return;
+    }
+    const { scope, oura = false, ouraRevision } = preference;
+    if (oura) {
+      const member = owner.startsWith("member:");
+      if (!(await briefAccess(sql, owner)).ring)
+        throw new Problem("Oura briefs are unavailable for this account.", 403);
+      const [connected] =
+        await sql`select revision from health.sources where provider='oura' and vault is not null for share`;
+      if (!connected) throw new Problem("Connect Oura first.");
+      if ((member || ouraRevision) && connected.revision !== ouraRevision)
+        throw new Problem("Oura changed. Please refresh.", 409);
+      if (member) {
+        if (scope !== "journal") throw new Problem("Use the full daily brief.");
+        // Keep today's brief until a new one is ready.
+        const [existing] = await sql`update health.daily_briefs
+            set scope='journal',oura_enabled=true,request_id=null
+            where enabled and scope in ('history','journal') and not oura_enabled returning owner`;
+        if (existing) return;
       }
-      await sql`insert into health.daily_briefs (enabled,scope,oura_enabled) values (true,${scope},${oura})
+    }
+    await sql`insert into health.daily_briefs (enabled,scope,oura_enabled) values (true,${scope},${oura})
         on conflict (owner) do update set enabled=true,scope=excluded.scope,
         oura_enabled=excluded.oura_enabled,
         request_id=null, report=null, report_day=null
         where not daily_briefs.enabled or daily_briefs.scope<>excluded.scope or daily_briefs.oura_enabled<>excluded.oura_enabled`;
-    } else {
-      await sql`update health.daily_briefs set enabled=false, scope='summary', oura_enabled=false, request_id=null,
-        report=null, report_day=null`;
-    }
   });
 }
 
@@ -142,75 +129,6 @@ async function historyFor(
   );
 }
 
-async function observations(
-  sql: Tx,
-  owner: string,
-  today: string,
-  zone: string,
-  ring?: Ring,
-) {
-  const from = shift(today, -90);
-  // No uploaded archive, credentials, text or caller-supplied observations.
-  const sources =
-    await sql`select provider, snapshot, synced_at, vault is not null as connected
-    from health.sources where provider in ('hevy','habitkit')`;
-  const hevy = sources.find((s) => s.provider === "hevy");
-  const work =
-    await sql`select day::text, score from health.work_ratings where day between ${from} and ${today}`;
-  const tests = await sql<
-    BriefInput["tests"]
-  >`select day::text, input, alertness, reaction, matches, digit_span
-    from health.focus_checks where day between ${from} and ${today} order by day,recorded,test`;
-  const journal =
-    await sql`select day::text,content from health.journal where day between ${from} and ${today}`;
-  const mood: Record<string, number> = {};
-  for (const row of journal) {
-    const rating = unseal<JournalEntry>(
-      owner,
-      "journal/" + row.day,
-      row.content,
-    ).mood;
-    if (rating != null) mood[row.day] = rating;
-  }
-  return briefFacts(
-    {
-      today,
-      zone,
-      mood,
-      tests,
-      work: Object.fromEntries(work.map((row) => [row.day, row.score])),
-      hevyThrough:
-        hevy?.connected && hevy.synced_at
-          ? shift(dayAt(hevy.synced_at, zone), -1)
-          : undefined,
-      workouts: hevy?.snapshot ?? [],
-      habits: sources.find((s) => s.provider === "habitkit")?.snapshot ?? [],
-    },
-    ring,
-  );
-}
-
-async function material(
-  sql: Tx,
-  owner: string,
-  day: string,
-  settings: Settings,
-  scope: BriefScope,
-  ring?: Ring,
-): Promise<Material> {
-  const history =
-    scope === "history" || scope === "journal"
-      ? await historyFor(sql, owner, day, settings, scope, ring)
-      : undefined;
-  const facts =
-    history?.facts ??
-    (await observations(sql, owner, day, settings.zone, ring));
-  const fingerprint =
-    history?.fingerprint ??
-    createHash("sha256").update(JSON.stringify(facts)).digest("hex");
-  return { history, facts, fingerprint };
-}
-
 // Reserve the call before contacting OpenAI. A simultaneous request on a
 // second device sees the reservation. No database lock spans a network call.
 async function reserve(
@@ -222,7 +140,8 @@ async function reserve(
     const [row] =
       await sql`select enabled,scope,oura_enabled,report_day::text,report,request_id,last_try,previous_try,retry_allowed
       from health.daily_briefs for update`;
-    if (!row?.enabled) throw new Problem("Turn on daily briefs first.", 403);
+    if (!row?.enabled || !isBriefScope(row.scope))
+      throw new Problem("Turn on daily briefs first.", 403);
     configured();
     // Refresh privileges and ring access are independent. If provider
     // approval is withdrawn, forget the ring result before serving the cache.
@@ -264,7 +183,7 @@ async function reserve(
     // copy of the ring history nor trigger another paid generation.
     const prepared = useRing
       ? undefined
-      : await material(sql, owner, day, settings, row.scope);
+      : await historyFor(sql, owner, day, settings, row.scope);
     if (prepared && !prepared.facts.length) return { day, state: "empty" };
     // Visiting Overview, polling and syncing must never spend another
     // request. Only a deliberate refresh may reuse identical inputs.
@@ -308,7 +227,7 @@ export async function dailyBrief(
   let prepared = reservation.prepared;
   try {
     if (!prepared) {
-      const ring = await briefRing(owner, day, scope !== "summary");
+      const ring = await briefRing(owner, day);
       prepared = await transaction(owner, async (sql) => {
         const [active] =
           await sql`select 1 from health.daily_briefs where enabled and oura_enabled and request_id=${id} for update`;
@@ -319,30 +238,23 @@ export async function dailyBrief(
           dayAt(new Date(), settings.zone) !== day
         )
           throw invalidated;
-        const input = await material(sql, owner, day, settings, scope, ring);
+        const input = await historyFor(sql, owner, day, settings, scope, ring);
         if (!input.facts.some((f) => f.oura))
           throw new Error("No recent Oura readings");
         return input;
       });
     }
-    const { history, facts } = prepared;
-    let evidence: ReturnType<History["investigate"]> | undefined;
-    if (history) {
-      const plan = await planHistory(history.catalog);
-      // A user can withdraw or narrow consent while the planner is working.
-      // Narrower access, deletion or a newer attempt invalidates this ID.
-      const active = await transaction(owner, async (sql) => {
-        const [row] = await sql`select oura_enabled from health.daily_briefs
-          where enabled and scope in ('history','journal') and request_id=${id}`;
-        return (
-          row && (!row.oura_enabled || (await briefAccess(sql, owner)).ring)
-        );
-      });
-      if (!active) throw invalidated;
-      evidence = history.investigate(plan);
-    }
-    const reviewed = evidence?.facts ?? facts;
-    const result = await interpret(reviewed, evidence?.context);
+    const plan = await planHistory(prepared.catalog);
+    // Recheck the reservation between requests. Deletion, a change in
+    // permission or a newer attempt must win over a slow plan.
+    const active = await transaction(owner, async (sql) => {
+      const [row] = await sql`select oura_enabled from health.daily_briefs
+        where enabled and scope=${scope} and request_id=${id}`;
+      return row && (!row.oura_enabled || (await briefAccess(sql, owner)).ring);
+    });
+    if (!active) throw invalidated;
+    const { facts: reviewed, context, sources } = prepared.investigate(plan);
+    const result = await interpret(reviewed, context);
     // The personal comparison and its supporting readings are computed
     // here. Keep them visible even when the writer cites another detail.
     const morning = reviewed.find((f) => f.morning);
@@ -365,7 +277,7 @@ export async function dailyBrief(
       evidence: [...cited],
       comparisons: reviewed.filter((f) => f.paired && !cited.has(f)),
       at: new Date().toISOString(),
-      sources: evidence?.sources ?? summarySources(facts),
+      sources,
     };
   } catch {
     const released = await transaction(

@@ -6,7 +6,7 @@ A private dashboard for mood, focus, recovery and training. Sign in with Google 
 - **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
 - **Trends** plots one or two metrics on separate labelled scales. Pick a date range, then touch, hover or use the arrow keys to see each reading and how many days contributed. The table always shows daily values.
 - **Insights** compares mood with sleep and workout days and shows how morning readings relate to focus at work. Explore training or a specific habit alongside recovery. See averages, group sizes and missing dates.
-- **Settings** manages connections, imports, time zone, weight units and data removal.
+- **Settings** shows the latest date for each data source. Open a source for refresh, import and removal. Manage the daily brief, profile, sign-in and privacy here.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
 
@@ -18,21 +18,20 @@ Open Overview for a short observation about today and one next step. You can ope
 
 **Oura** works without AI. Your browser compares last night with the previous 30 days and can pair sleep with mood or reaction time, workout logs with next-morning HRV, and a regularly logged habit with that night’s sleep. It chooses a habit logged yesterday by the number of days with and without a positive log, before checking the outcome. These browser calculations are independent of the optional brief.
 
-**AI is optional.** Choose **Enable AI** on Overview or **Settings → Daily brief**. The full brief automatically includes mood details and daily readings from a connected, approved Oura ring. There are no separate data switches. Earlier choices stay in effect until that person expands their brief. Members with manual refresh can choose **Refresh full brief** on Overview to include their ring and generate a new brief immediately. For others, **Use full brief** applies to the next generation. Dismissing the suggestion hides it across devices. **Use all data** stays available in Settings.
+**AI is optional.** Choose **Enable AI** on Overview or **Settings → Daily brief**. The full brief includes mood details and daily readings from a connected, approved Oura ring. A change in access requires an explicit choice from that account. Open **Daily brief** to include a new ring, or to turn off AI and clear the saved brief.
 
-- **Earlier 90-day summaries** use one request with fixed labels and up to 20 numeric observations plus up to 21 optional Oura observations. This includes Hevy totals, habit counts, mood and work ratings, alertness and cognitive tests. Habit and exercise names and journal details stay private.
 - **Oura readings** require specific permission for this use. The [standard Oura agreement, section 4(d)](https://cloud.ouraring.com/legal/api-agreement) requires Oura’s MCP server for language models. Check that your deployment has permission before enabling a connected ring. For each covered member, an administrator can set `health.member_access.oura_brief_allowed` to true on that enrolled account only. This makes the full brief available. It does not turn it on or grant extra refreshes. Other members get morning comparisons in their browser.
-- When enabled, Baseline fetches daily readings directly for the selected window. It sends recent measurements and 30-day comparisons for sleep, overnight heart rate, HRV, readiness, temperature, respiration, blood oxygen, activity, stress and recovery where available. The 90-day brief can also compare training with next-morning HRV and sleep with mood and reaction time. Full history can investigate other daily series. Open daytime totals wait until tomorrow. Individual pulse samples, uploaded archives, provider commentary and access tokens are excluded. If recent readings are missing, the previous brief stays in place. Changing the connection clears the Oura brief and resets permission.
+- When enabled, Baseline fetches daily readings directly from the available history. It sends recent measurements and 30-day comparisons for sleep, overnight heart rate, HRV, readiness, temperature, respiration, blood oxygen, activity, stress and recovery where available. Comparisons can include training with next-morning HRV and sleep with mood or reaction time. Open daytime totals wait until tomorrow. Individual pulse samples, uploaded archives, provider commentary and access tokens are excluded. If recent readings are missing, the previous brief stays in place. Changing the connection clears the Oura brief and resets permission.
 - **Full history** uses two requests. First, [GPT‑6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) sees an index of measurements, names, counts, recent readings and averages. It can request up to eight distinct comparisons and three example dates. A given question gets one time window. Baseline checks those comparisons against your own records over 30, 90, 365 or all available days. A factor and outcome can be up to seven calendar days apart. The second request gets selected evidence, recent results, selected daily details such as exercises and sets, and any saved height and weight. Each request uses high reasoning. The model cannot run SQL or call providers.
 - **Mood details** include notes, patterns, symptoms, impact, medication markers and screening answers. Every full brief includes them. The brief can use the latest details from the last week and entries on selected dates. Otherwise only the mood rating contributes. Turning off AI or narrowing access clears the cached report and cancels pending work. An already submitted request cannot be recalled.
 - **Mornings like this** checks up to a year of prior mornings. If Oura is separate from the AI brief, the browser runs the same comparison using loaded readings, even with AI off. With full-history AI enabled and Oura separate, the initial sync includes the preceding year plus 30 days for the earliest reference period. Each date is compared with its own previous 30 days, with at least 14 readings per measure. A match means HRV and resting heart rate are in opposite outer thirds in the same direction as today. Otherwise Baseline checks the most unusual single reading among HRV, resting heart rate, sleep duration, deep sleep and readiness, only if it falls in the outer tenth. Ties do not count as higher or lower. At least 14 prior mornings must be comparable. Slide across the past 30 mornings to inspect matches and gaps.
 - **Performance** uses the first outcome with enough paired dates, in order of reaction time, work focus, symbol matching, digit span and mood. Cognitive tests must match both the input method and the half of the local day. Until you test today, Baseline uses your last recorded method and the more common half of the day. Today’s score is always separate from both historical groups.
 - **Evidence** excludes missing pairs and comparisons with fewer than seven days per group or differences that can reverse when one day is removed. For a directional takeaway, each chronological half also needs three dates per group and the same direction of difference. Otherwise you can still see the averages with their limitations. These are descriptive checks. They do not establish cause, predict an individual result or diagnose a condition. A missing log does not establish inactivity.
-- **Usage** begins with one automatic brief on the first visit with recent data each local day. The owner and individually approved members can refresh their own brief at any time, even with unchanged data. Each refresh uses API credit. An administrator grants or revokes this by setting `health.member_access.brief_refresh_allowed` on the enrolled member’s row. This setting is independent of ring access. Other members and local development get one automatic brief per day and one retry if it fails or times out. The server reuses a completed brief until the next day or an explicit refresh. Clearing the brief or changing settings does not reset the daily limit. On-device comparisons can still update throughout the day. Tabs share an encrypted result. Reopening Overview and syncing sources never trigger another paid request that day. Only the server uses the host’s OpenAI API key. Each request allows up to 2,048 output tokens including reasoning. Summary input is capped at 3,600 characters or 8,000 with Oura. The planner accepts 14,000 characters. The full-history writer accepts 14,000. If needed, example records are trimmed before observations. These limits exclude instructions and schemas. Large catalogs prioritize core and recent measures. Response storage is disabled with `store: false`. [OpenAI’s data policy](https://developers.openai.com/api/docs/guides/your-data) allows up to 30 days of retention for abuse monitoring by default.
+- **Usage** begins with one automatic brief on the first visit with recent data each local day. The owner and individually approved members can refresh their own brief at any time, even with unchanged data. Each refresh uses API credit. An administrator grants or revokes this by setting `health.member_access.brief_refresh_allowed` on the enrolled member’s row. This setting is independent of ring access. Other members and local development get one automatic brief per day and one retry if it fails or times out. The server reuses a completed brief until the next day or an explicit refresh. Clearing the brief or changing settings does not reset the daily limit. On-device comparisons can still update throughout the day. Tabs share an encrypted result. Reopening Overview and syncing sources never trigger another paid request that day. Only the server uses the host’s OpenAI API key. Each request allows up to 2,048 output tokens including reasoning. Each request accepts 14,000 input characters. If needed, example records are trimmed before observations. These limits exclude instructions and schemas. Large catalogs prioritize core and recent measures. Response storage is disabled with `store: false`. [OpenAI’s data policy](https://developers.openai.com/api/docs/guides/your-data) allows up to 30 days of retention for abuse monitoring by default.
 
 ## Arrange Overview
 
-Choose **Arrange** beside the Overview title. Drag a handle or tap the arrows, then **Save**. Your order follows your account across devices. **Reset order** restores the starting layout. Today’s brief appears first when available. Daily focus follows for the owner and Mood follows for invited members. Both are available to everyone. Sections without data keep their place for when they return.
+Choose **Arrange** beside the Overview title. On phones, tap the sliders icon. Drag a handle or tap the arrows, then **Save**. Your order follows your account across devices. **Reset order** restores the starting layout. Today’s brief appears first when available. Daily focus follows for the owner and Mood follows for invited members. Both are available to everyone. Sections without data keep their place for when they return.
 
 ## Daily mood
 
@@ -171,38 +170,33 @@ Each series is calculated independently. For example, overlaying running distanc
 
 ## Local development
 
-Use Node.js 24, npm and Postgres 18. The existing project name, cookie name, database role and migration history are retained for deployments upgrading from Recall.
+Use Node.js 24, npm and PostgreSQL 18. Run these commands from the project root. The setup script creates only the health dashboard tables.
 
 ```sh
 npm ci
 cp .env.example .env.local
 createdb recall
-psql recall -v ON_ERROR_STOP=1 -f migrations/001_recall.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/002_tutor.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/003_health.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/004_profile.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/005_updates.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/006_focus.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/007_work_focus.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/008_memory.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/009_independent_focus.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/010_private_journal.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/011_owner_passkey.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/012_strava.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/013_oura_activities.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/014_overview_order.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/015_daily_briefs.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/016_brief_scope.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/017_brief_oura.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/018_brief_retry.sql
-psql recall -v ON_ERROR_STOP=1 -f migrations/019_brief_refresh.sql
+psql -X recall -f setup.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 019. Apply 015 through 019 before deploying the daily brief, even if you leave AI off. Migration 019 adds per-member manual refresh access, off by default. Migration 018 adds member ring eligibility, one-time upgrade dismissal and retry tracking without storing extra health data. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+The restricted login is shared across databases in the same PostgreSQL cluster. If it already exists, keep its password and skip the password command. Changing it also affects other databases using that login.
+
+### Upgrading an existing database
+
+The database login, connection settings and sign-in cookies retain their original names for existing installations. Apply only missing numbered migrations in order, through 019. Skip `setup.sql` on an existing Baseline database.
+
+- **Upgrading from Recall** starts at 003. The dashboard never reads the old learning tables.
+- **009** separates previously combined focus tests. Pause test submissions while applying it as an administrator with access to all rows. Missing results stay empty.
+- **010–011** add encrypted journals, member access and owner passkeys.
+- **012–013** are a pair. Skip both if neither has run. If you applied 012, remove any direct Strava imports in that version before applying 013. It stops if those imports still exist.
+- **014** saves each person’s Overview order.
+- **015–019** are needed even with AI off. The last two migrations grant Oura eligibility and manual refresh separately per member. Both default to off.
+
+Older numeric briefs are paused. An account can enable the current full-history brief or clear the old one in Settings. Existing full-history permissions stay unchanged.
 
 ### Verification
 
@@ -213,7 +207,7 @@ npm test
 npm run build
 ```
 
-The browser suite requires a disposable, migrated local database called `recall_test`. It clears the test owner’s health data. Stop the development server before running it.
+The browser suite requires a disposable, migrated local database called `recall_test`. It clears the test owner’s health data. Stop the development server before running it. For a new test database run `createdb recall_test` and `psql -X recall_test -f setup.sql` first.
 
 ```sh
 npx playwright install chromium
@@ -224,7 +218,7 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 
 ## Self-hosting
 
-1. Create a Postgres database, for example a Supabase project. Apply migrations as an administrator, then set a strong login password for `recall_app`. Use only this restricted role in the runtime. The health schema must remain outside Supabase's exposed schemas.
+1. Create a Postgres database, for example a Supabase project. For a fresh install, run `psql -X -f setup.sql` with your administrator connection, then set a strong password for the new `recall_app` login. Use only this restricted role in the runtime. The health schema must remain outside Supabase's exposed schemas.
 2. Create a Google OAuth web application with `https://your-domain/auth/callback` as redirect URI. Only identity and email are requested. Set `ALLOWED_EMAIL` to the verified Google account. Pin `GOOGLE_SUB` to the account's stable Google identifier for third-party email domains or an additional identity restriction.
 3. Import your repository into Vercel as a Next.js project, select Node 24 and connect your HTTPS domain. Set the following private server variables before deploying. Keep health credentials out of previews. Do not use a `NEXT_PUBLIC_` prefix.
 4. Sign in, set your time zone and connect each source in Settings. Default preferences are America/New_York and kilograms. Invited accounts start with their device time zone when available.

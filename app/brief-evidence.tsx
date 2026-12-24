@@ -113,7 +113,7 @@ function Observation({
   reading: Reading;
 }) {
   const { avg, n, unit, value } = reading;
-  const day = fact.through ?? shift(model.today, -(reading.ago ?? 0));
+  const day = fact.through ?? model.today;
   const when =
     day === model.today
       ? "Today"
@@ -313,7 +313,7 @@ function Similar({
         </h4>
         <p>{describeMorning(conditions)}.</p>
         <MorningTimeline morning={morning} model={model} />
-        <small>Up to a year · Each morning uses its own 30-day baseline.</small>
+        <small>Past year · Compared with each morning’s prior 30 days.</small>
       </div>
       {comparison ? (
         <div>
@@ -364,14 +364,10 @@ function Finding({ fact, model, trend }: Props & { fact: Fact }) {
       type="button"
       className="briefFinding"
       onClick={() =>
-        trend(
-          metric,
-          fact.through ?? shift(model.today, -(reading?.ago ?? 0)),
-          {
-            period: period ?? (paired ? "90" : "30"),
-            overlay: fact.overlay,
-          },
-        )
+        trend(metric, fact.through ?? model.today, {
+          period: period ?? (paired ? "90" : "30"),
+          overlay: fact.overlay,
+        })
       }
     >
       {content}
@@ -434,28 +430,16 @@ export function BriefEvidence({
           <div className="briefFacts">{local.evidence.map(show)}</div>
         </>
       )}
-      <footer>
-        {report && (
-          <span>
-            GPT‑6.3 Astra ·{" "}
-            {new Date(report.at).toLocaleTimeString("en-US", {
-              timeZone: model.data.settings.zone,
-              hour: "numeric",
-              minute: "2-digit",
-            })}
-            {!!report.sources?.length && (
-              <span className="briefSources">
-                Reviewed · {report.sources.join(" · ")}
-              </span>
-            )}
-          </span>
-        )}
-        <span>
-          {report && "AI can make mistakes. "}
-          {local && !report && "Calculated on this device. "}
-          {!!paired && "Patterns don’t establish cause."}
-        </span>
-      </footer>
+      {(!!report?.sources?.length || !!paired) && (
+        <footer>
+          {!!report?.sources?.length && (
+            <span className="briefSources">
+              Reviewed · {report.sources.join(" · ")}
+            </span>
+          )}
+          {!!paired && <span>Patterns don’t establish cause.</span>}
+        </footer>
+      )}
     </div>
   );
 }

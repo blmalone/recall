@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
 import { morningReading, ringFacts, ringTracks } from "./brief-oura";
@@ -10,16 +11,21 @@ import type { Habit, Ring, Settings, WorkoutDetail } from "./types";
 
 // No general-purpose query language, external tools or access to a database.
 // The planner may reference only numbered series in this account's snapshot.
-export type HistoryPlan = {
-  checks: {
-    factor: number;
-    outcome: number;
-    lag: number;
-    window: "30" | "90" | "365" | "all";
-    split: "logged" | "median";
-  }[];
-  daysAgo: number[];
-};
+export const planner = z.strictObject({
+  checks: z
+    .array(
+      z.strictObject({
+        factor: z.int().min(0).max(512),
+        outcome: z.int().min(0).max(512),
+        lag: z.int().min(0).max(7),
+        window: z.enum(["30", "90", "365", "all"]),
+        split: z.enum(["logged", "median"]),
+      }),
+    )
+    .max(8),
+  daysAgo: z.array(z.int().min(0).max(40000)).max(3),
+});
+export type HistoryPlan = z.infer<typeof planner>;
 export type HistoryInput = {
   today: string;
   settings: Settings;
@@ -596,7 +602,6 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
             .concat(journalAges.length ? ["Mood"] : []),
         ),
       ],
-      checked: comparisons.length,
       context: {
         details: detail,
         heightCm: settings.heightCm,

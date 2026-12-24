@@ -1,18 +1,9 @@
 import { ArrowUpRight, Check, Smile, Sun } from "lucide-react";
 import type { Fact } from "../lib/brief-facts";
-import type { FocusTest } from "../lib/focus";
+import { testForMetric } from "../lib/focus";
 import { format } from "../lib/metrics";
 import type { Controls } from "./client";
-import { tasks } from "./focus";
-
-const tests: Record<string, FocusTest> = {
-  reaction: "reaction",
-  slowRate: "reaction",
-  matches: "matching",
-  errors: "matching",
-  digitSpan: "memory",
-  recallAccuracy: "memory",
-};
+import { tasks } from "./focus-options";
 
 function goToRating(selector: string) {
   const target = document.querySelector<HTMLButtonElement>(selector);
@@ -40,12 +31,12 @@ export function BriefAction({
   const metric =
     primary.morning && !primary.comparison ? "reaction" : primary.metric;
   const test =
-    tests[metric] ??
+    testForMetric(metric) ??
     (["sleep", "readiness", "hrv", "rhr", "alertness"].includes(metric)
       ? "reaction"
       : undefined);
   if (test) {
-    const { icon: Icon, duration } = tasks[test];
+    const { icon: Icon, duration, action, metric: key } = tasks[test];
     const result = data.focus?.[today]?.[test];
     if (!result) {
       return (
@@ -55,23 +46,13 @@ export function BriefAction({
           onClick={() => open({ focus: today, test })}
         >
           <Icon />
-          {test === "reaction"
-            ? "Test reactions"
-            : test === "memory"
-              ? "Test memory"
-              : "Try matching"}
+          {action}
           <span>{duration}</span>
         </button>
       );
     }
     // A saved test closes the loop immediately, even if the AI brief was
     // generated before it. See why compares only like-for-like results.
-    const key =
-      test === "reaction"
-        ? "reaction"
-        : test === "memory"
-          ? "digitSpan"
-          : "matches";
     const m = metrics[key];
     const value = m.values[today];
     return (

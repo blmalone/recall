@@ -47,18 +47,13 @@
     gap: 3px;
   }
   .arrangeButton {
-    font-size: 12px;
-    gap: 5px;
-    margin-block: -4px;
+    width: 44px;
+    height: 44px;
+    margin-block: -5px;
   }
   .arrangeButton svg {
     width: 16px;
     height: 16px;
-  }
-}
-@media (max-width: 369px) {
-  .arrangeButton {
-    width: 40px;
   }
   .arrangeButton span {
     display: none;
@@ -132,7 +127,35 @@
 .arrangeActions .link:disabled {
   color: var(--muted);
 }
+/* The full date is already under the title. Keep the arrows still when
+   the Today shortcut appears on narrow phones. */
+@media (max-width: 480px) {
+  .overviewTitle .datefield {
+    min-width: 40px;
+  }
+  .overviewTitle .datefield span {
+    display: none;
+  }
+  .overviewTitle .datefield svg {
+    display: block;
+    width: 16px;
+    color: var(--sub);
+  }
+}
 @media (max-width: 359px) {
+  .overviewHeading h1 {
+    font-size: 22px;
+  }
+  .overviewHeading .arrangeButton {
+    width: 40px;
+    margin-inline: -4px;
+  }
+  .overviewTitle .datefield {
+    min-width: 38px;
+  }
+  .overviewTitle .goToday {
+    font-size: 12px;
+  }
   .arrangeList {
     font-size: 13px;
   }
@@ -153,5 +176,35 @@
   .arrangeActions {
     margin-top: 6px;
     padding-top: 8px;
+  }
+}
+
+/* Pair a short brief with the next check-in, preserving the saved order. */
+@media (min-width: 960px) {
+  .overviewStack
+    > .dailyBrief[data-summary]:has(+ .quickMood, + .focusPanel .focusScale) {
+    flex: 1.4 0 52%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .dailyBrief[data-summary] + :is(.quickMood, .focusPanel:has(.focusScale)) {
+    flex: 1 0 42%;
+  }
+  .dailyBrief[data-summary] + .quickMood {
+    padding: 12px 20px;
+  }
+  .dailyBrief[data-summary] + .quickMood .moodFaces {
+    gap: 7px;
+    margin-block: 9px 2px;
+  }
+  .dailyBrief[data-summary] + .quickMood .moodFaces button {
+    min-height: 72px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .dailyBrief[data-summary] + .quickMood .moodWeek {
+    margin-top: 2px;
+    padding-top: 7px;
   }
 }

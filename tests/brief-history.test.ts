@@ -334,10 +334,11 @@ test("full history combines opt-in ring measurements with habits beyond 90 days"
     /121212|confidential|hidden-revision/,
   );
   assert.notEqual(h.fingerprint, prepareHistory(data).fingerprint);
-  assert.ok(
-    !h.investigate({ checks: [{ ...query, window: "90" }], daysAgo: [] })
-      .checked,
-  );
+  const shorter = h.investigate({
+    checks: [{ ...query, window: "90" }],
+    daysAgo: [],
+  });
+  assert.deepEqual(shorter.facts, h.facts);
 });
 
 test("a full day of training and tests leaves room for every source and the last detailed mood entry", () => {

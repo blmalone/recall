@@ -22,7 +22,7 @@ import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
-import { Problem } from "../../../lib/types";
+import { briefScopes, Problem } from "../../../lib/types";
 import { keyReady, seal } from "../../../lib/vault";
 
 export const maxDuration = 180;
@@ -59,14 +59,19 @@ const day = z
   .length(10)
   .refine((d) => validDay(d) && d >= "2013-01-01");
 const action = z.discriminatedUnion("op", [
-  z.strictObject({
-    op: z.literal("briefPreference"),
-    enabled: z.boolean(),
-    scope: z.enum(["summary", "history", "journal"]).optional(),
-    oura: z.boolean().optional(),
-    ouraRevision: z.uuid().optional(),
-  }),
-  z.strictObject({ op: z.literal("dismissBriefUpgrade") }),
+  z.discriminatedUnion("enabled", [
+    z.strictObject({
+      op: z.literal("briefPreference"),
+      enabled: z.literal(false),
+    }),
+    z.strictObject({
+      op: z.literal("briefPreference"),
+      enabled: z.literal(true),
+      scope: z.enum(briefScopes),
+      oura: z.boolean().optional(),
+      ouraRevision: z.uuid().optional(),
+    }),
+  ]),
   z.strictObject({
     op: z.literal("dailyBrief"),
     refresh: z.boolean(),
@@ -230,20 +235,7 @@ export async function POST(req: NextRequest) {
     const a = await body(req);
     switch (a.op) {
       case "briefPreference":
-        await setBriefPreference(
-          owner,
-          a.enabled,
-          a.scope,
-          a.oura,
-          a.ouraRevision,
-        );
-        break;
-      case "dismissBriefUpgrade":
-        await db.transaction(
-          owner,
-          (sql) => sql`update health.daily_briefs
-          set upgrade_dismissed=true where enabled and not oura_enabled`,
-        );
+        await setBriefPreference(owner, a);
         break;
       case "dailyBrief":
         return json(await dailyBrief(owner, a.refresh, briefOwner(user)));

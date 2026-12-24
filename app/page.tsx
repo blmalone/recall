@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowRight,
   ChartNoAxesCombined,
@@ -8,7 +9,6 @@ import {
   CircleAlert,
   LayoutGrid,
   LoaderCircle,
-  LockKeyhole,
   RefreshCw,
   Settings2,
   X,
@@ -23,7 +23,6 @@ import {
 import { buildModel } from "../lib/metrics";
 import { mergeRing, replaceReadings } from "../lib/ring";
 import { replaceActivities } from "../lib/activities";
-import { ArchiveImport } from "./archive";
 import { Passkey, SetupLink } from "./access";
 import {
   SignInRequired,
@@ -32,15 +31,16 @@ import {
   message,
   names,
   type Panel,
+  type SetupProps,
   type Controls,
   type TrendSelection,
 } from "./client";
 import { Brand, Orbit } from "./shared";
 import { MoodJournal } from "./journal";
 import { Overview } from "./overview";
-import { FocusDialog } from "./focus";
-import { Settings, Setup, type Submit } from "./settings";
-import { Insights, Trends } from "./explore";
+import { Settings } from "./settings";
+import { Insights } from "./insights";
+import { Trends } from "./trends";
 import {
   FolderAccess,
   newest,
@@ -51,6 +51,11 @@ import {
 } from "./folder";
 import { habitChanges } from "../lib/habitkit";
 import { LiveChecks } from "./live";
+
+const FocusDialog = dynamic(() =>
+  import("./focus").then((module) => module.FocusDialog),
+);
+const Setup = dynamic(() => import("./setup").then((module) => module.Setup));
 
 const pages = [
   ["overview", "Overview", LayoutGrid],
@@ -104,12 +109,7 @@ function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
                   : "Try a different Google account."
                 : "Google sign-in didn’t finish. Try again."}
             </small>
-          ) : (
-            <small>
-              <LockKeyhole />
-              Private access
-            </small>
-          )}
+          ) : null}
         </>
       )}
       <div className="policyLinks">
@@ -351,7 +351,7 @@ export default function Home() {
       );
     }
   }
-  const submit: Submit = async (payload, label, link) => {
+  const submit: SetupProps["submit"] = async (payload, label, link) => {
     if (!data || pending.current) return;
     pending.current = true;
     setBusy(String(payload?.op ?? "link"));
@@ -575,8 +575,7 @@ export default function Home() {
       // Local comparisons need the same year of daily readings, plus
       // the prior month for the earliest morning's reference range.
       const brief = data.dailyBrief;
-      const localHistory =
-        brief?.enabled && brief.scope !== "summary" && !brief.oura;
+      const localHistory = brief?.enabled && !brief.oura;
       void sync(
         "oura",
         afterAuth.current,
@@ -751,12 +750,7 @@ export default function Home() {
                       ? "Last entry " + prettyDate(model.latest)
                       : "HabitKit " + ago(last)}
               </small>
-            ) : (
-              <small>
-                <LockKeyhole />
-                Private
-              </small>
-            )}
+            ) : null}
             {!!(busy || syncable || data.sources.habitkit) && (
               <button
                 className="icon"
@@ -870,19 +864,12 @@ export default function Home() {
             setPanel(undefined);
           }}
         />
-      ) : panel === "archive" ? (
-        <ArchiveImport
-          data={data}
-          busy={!!busy}
-          close={() => setPanel(undefined)}
-          submit={submit}
-        />
       ) : (
         panel && (
           <Setup
-            model={model}
+            data={data}
             panel={panel}
-            busy={busy}
+            busy={!!busy}
             close={() => setPanel(undefined)}
             submit={submit}
           />

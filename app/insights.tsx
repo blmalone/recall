@@ -1,29 +1,14 @@
-import { useState } from "react";
-import {
-  ArrowLeftRight,
-  ArrowUpRight,
-  HeartPulse,
-  Moon,
-  Info,
-  Plus,
-  X,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowUpRight, HeartPulse, Moon, Info } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
-import { activityMeasures } from "../lib/activities";
 import {
   format,
-  missingMeasurement,
-  summary,
   compare,
   trainingPatterns,
-  trainingTotal,
-  groupTrend,
-  type Metric,
   focusKeys,
   focusPattern,
   type Model,
 } from "../lib/metrics";
-import { Chart, secondColor } from "./chart";
 import { WorkInsights } from "./work-insights";
 import { MoodInsights } from "./mood-insights";
 import {
@@ -34,413 +19,7 @@ import {
   MetricOptions,
   preset,
 } from "./shared";
-import type { Controls, TrendSelection } from "./client";
-
-function MetricControl({
-  m,
-  measures,
-  selected,
-  measure,
-  color,
-  list,
-  change,
-  overlay,
-  remove,
-}: {
-  m: Metric;
-  measures: ReturnType<typeof activityMeasures>;
-  selected: Metric;
-  measure: (id: string) => void;
-  color: string;
-  list: Metric[];
-  change: (id: string) => void;
-  overlay?: boolean;
-  remove?: () => void;
-}) {
-  return (
-    <div className="metricControl">
-      <span className="dot" style={{ background: color }} />
-      <Picker
-        label={overlay ? "Comparison metric" : "Primary metric"}
-        value={m.id}
-        display={measures.length > 1 ? m.name : undefined}
-        change={change}
-      >
-        <MetricOptions list={list} />
-      </Picker>
-      {measures.length > 1 && (
-        <div className="sportMeasure">
-          <Picker
-            label={
-              overlay
-                ? "Comparison activity measure"
-                : "Primary activity measure"
-            }
-            value={selected.id}
-            change={measure}
-          >
-            {measures.map(({ label, metric }) => (
-              <option key={metric.id} value={metric.id}>
-                {label}
-              </option>
-            ))}
-          </Picker>
-        </div>
-      )}
-      {remove && (
-        <button
-          className="icon"
-          type="button"
-          aria-label="Remove overlay"
-          onClick={remove}
-        >
-          <X />
-        </button>
-      )}
-    </div>
-  );
-}
-function Stats({
-  m,
-  dates,
-  color,
-  latest,
-}: {
-  m: Metric;
-  dates: string[];
-  color: string;
-  latest?: { label: string; value?: number };
-}) {
-  const { n, avg, min, max } = summary(m, dates);
-  const logged = dates.filter((day) => m.values[day] === 1).length;
-  const totals = m.total && trainingTotal(m, dates);
-  const values = totals
-    ? [
-        ["Range total", format(m, totals.value)],
-        latest
-          ? [latest.label, format(m, latest.value)]
-          : ["Daily avg", format(m, totals.value == null ? undefined : avg)],
-        ["Daily high", format(m, totals.value == null ? undefined : max)],
-      ]
-    : m.id === "workoutDays"
-      ? [
-          ["Logged", logged],
-          ["No log", n - logged],
-          ["Unknown", dates.length - n],
-        ]
-      : [
-          ["Average", format(m, avg)],
-          ["Lowest", format(m, min)],
-          ["Highest", format(m, max)],
-        ];
-  return (
-    <section className="panel stats">
-      <div className="row">
-        <h3>
-          <span className="dot" style={{ background: color }} />
-          {m.name}
-        </h3>
-        <small>
-          {n} of {dates.length} days
-        </small>
-      </div>
-      <div className="statValues">
-        {values.map(([key, val]) => (
-          <div key={key}>
-            <small>{key}</small>
-            <strong>{val}</strong>
-          </div>
-        ))}
-      </div>
-      {totals && totals.omitted > 0 && (
-        <p className="missingMeasure">
-          {missingMeasurement(m, totals.omitted)}. Only recorded values count.
-        </p>
-      )}
-      {m.note && <p>{m.note}</p>}
-    </section>
-  );
-}
-export function Trends({
-  model,
-  busy,
-  sync,
-  initial,
-}: Controls & {
-  initial?: TrendSelection;
-}) {
-  const { available, first, today } = model;
-  const [a, setA] = useState(initial?.id ?? "sleep");
-  const [b, setB] = useState(initial?.overlay ?? "");
-  const [measures, setMeasures] = useState<Record<string, string>>({});
-  const [interval, setIntervalChoice] = useState<"day" | "week" | "month">();
-  const [showCount, setShowCount] = useState(60);
-  const [selection, setRange] = useState(() => {
-    const selected = initial?.date ?? today;
-    const range = preset(initial?.period ?? "30", selected, first);
-    return selected === today ? range : { ...range, period: "custom" };
-  });
-  const range =
-    selection.period === "all" ? preset("all", today, first) : selection;
-  const dates = days(range.from, range.to);
-  const primary = available.find((m) => m.id === a) ?? available[0];
-  if (!primary)
-    return (
-      <>
-        <h1>Trends</h1>
-        <Empty
-          title="Explore your history"
-          description="Connect a source in Settings to see trends."
-        />
-      </>
-    );
-  function selectionFor(m: Metric) {
-    const list = activityMeasures(
-      m,
-      model.data.sources.oura?.activities ?? [],
-      model.data.settings.weight,
-    );
-    const selected =
-      list.find(({ metric }) => metric.id === measures[m.id])?.metric ?? m;
-    return {
-      m,
-      measures: list,
-      selected,
-      measure: (id: string) =>
-        setMeasures((current) => ({ ...current, [m.id]: id })),
-    };
-  }
-  const options = available.filter((m) => m.id !== primary.id);
-  const secondary = options.find((m) => m.id === b);
-  const left = selectionFor(primary);
-  const right = secondary && selectionFor(secondary);
-  const main = left.selected;
-  const overlay = right?.selected;
-  const other = overlay && secondColor(main, overlay);
-  const hasTotal = main.total || overlay?.total;
-  const mixed = !!overlay && !!main.total !== !!overlay.total;
-  const intervalLabel = mixed ? "" : hasTotal ? " totals" : " averages";
-  const chooseInterval = dates.length > 90 || (hasTotal && dates.length > 7);
-  const scale = chooseInterval
-    ? (interval ?? (dates.length > 548 ? "month" : "week"))
-    : "day";
-  const plot =
-    scale === "day"
-      ? undefined
-      : groupTrend(dates, overlay ? [main, overlay] : [main], scale);
-  const partialBars = plot?.series.some(
-    (metric) =>
-      metric.total &&
-      plot.dates.some(
-        (date) => plot.periods[date].partial && metric.values[date] > 0,
-      ),
-  );
-  const workouts = main.id === "workoutDays" || overlay?.id === "workoutDays";
-  function latestPeriod(index: number) {
-    const from = plot?.dates.at(-1);
-    if (!plot || !from) return;
-    const label =
-      range.to === today &&
-      (scale === "week"
-        ? new Date(from).getUTCDay() === 1
-        : from.endsWith("-01"))
-        ? scale === "week"
-          ? "This week"
-          : "This month"
-        : from === range.to
-          ? prettyDate(from)
-          : prettyDate(from) + " – " + prettyDate(range.to);
-    return { label, value: plot.series[index].values[from] };
-  }
-  function axisLabel(metric: Metric) {
-    if (metric.id === "workoutDays") return plot ? "% days" : "Logged";
-    const unit =
-      metric.unit === "min" || metric.unit === "clock"
-        ? "hh:mm"
-        : metric.unit || "Quantity";
-    return mixed && plot ? (metric.total ? "Total · " : "Avg · ") + unit : unit;
-  }
-  return (
-    <>
-      <div className="pageTitle">
-        <h1>Trends</h1>
-        <RangeSelect
-          range={range}
-          change={(range) => {
-            setRange(range);
-            setIntervalChoice(undefined);
-          }}
-          first={first}
-          end={today}
-        />
-      </div>
-      <EarlierReadings
-        model={model}
-        busy={busy}
-        sync={sync}
-        from={range.period === "all" ? "2013-01-01" : range.from}
-      />
-      <section className="panel wideChart">
-        <div className="metricControls">
-          <MetricControl
-            {...left}
-            color={main.color}
-            list={available}
-            change={(id) => {
-              if (id === b) setB(primary.id);
-              setA(id);
-            }}
-          />
-          {right && other ? (
-            <>
-              <button
-                type="button"
-                aria-label="Swap axes"
-                className="icon swap"
-                onClick={() => {
-                  setA(right.m.id);
-                  setB(primary.id);
-                }}
-              >
-                <ArrowLeftRight />
-              </button>
-              <MetricControl
-                {...right}
-                overlay
-                color={other}
-                list={options}
-                change={setB}
-                remove={() => setB("")}
-              />
-            </>
-          ) : options.length ? (
-            <button
-              className="addOverlay"
-              type="button"
-              onClick={() =>
-                setB((options.find((m) => m.id === "hrv") ?? options[0]).id)
-              }
-            >
-              <Plus />
-              Overlay metric
-            </button>
-          ) : null}
-        </div>
-        <div className={chooseInterval ? "axisTitle longRange" : "axisTitle"}>
-          <span style={{ color: main.color }}>{axisLabel(main)}</span>
-          <div className="plotDates">
-            {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}
-            {chooseInterval && (
-              <Picker
-                label="Chart interval"
-                value={scale}
-                change={(value) => {
-                  if (value === "day" || value === "week" || value === "month")
-                    setIntervalChoice(value);
-                }}
-              >
-                <option value="day">Daily values</option>
-                <option value="week">Weekly{intervalLabel}</option>
-                {dates.length > 30 && (
-                  <option value="month">Monthly{intervalLabel}</option>
-                )}
-              </Picker>
-            )}
-          </div>
-          {overlay ? (
-            <span style={{ color: other }}>{axisLabel(overlay)}</span>
-          ) : (
-            <span />
-          )}
-        </div>
-        <Chart
-          key={range.from + range.to + main.id + overlay?.id + scale}
-          primary={plot?.series[0] ?? main}
-          secondary={plot?.series[1] ?? overlay}
-          dates={plot?.dates ?? dates}
-          periods={plot?.periods}
-        />
-        <div className="chartCaption">
-          {overlay ? "Each line or bar uses its own scale. " : ""}
-          {workouts &&
-            (plot
-              ? "Workout days show the share of observed days with a workout. "
-              : "Bar · Workout logged. Dot · No log on a tracked day. ")}
-          {plot && hasTotal
-            ? (scale === "week" ? "Weeks start Monday. " : "") +
-              (partialBars
-                ? "Striped bars cover part of a " + scale + "."
-                : "Totals use recorded days only.")
-            : plot
-              ? "Averages use recorded days only. Touch or hover for day counts."
-              : "Gaps indicate missing data. Touch or hover for daily values."}
-        </div>
-      </section>
-      <div className="pair">
-        <Stats
-          m={main}
-          dates={dates}
-          color={main.color}
-          latest={latestPeriod(0)}
-        />
-        {overlay && other && (
-          <Stats
-            m={overlay}
-            dates={dates}
-            color={other}
-            latest={latestPeriod(1)}
-          />
-        )}
-      </div>
-      <details className="panel tablePanel">
-        <summary>Daily values</summary>
-        <div className="scrollTable">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>{main.name}</th>
-                {overlay && <th>{overlay.name}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {dates
-                .slice(-showCount)
-                .reverse()
-                .map((day) => (
-                  <tr key={day}>
-                    <td>{prettyDate(day, "long")}</td>
-                    {[main, overlay].map(
-                      (m) =>
-                        m && (
-                          <td key={m.id}>
-                            {format(m, m.values[day])}
-                            {!!m.omitted?.[day] && (
-                              <small>
-                                {missingMeasurement(m, m.omitted[day])}
-                              </small>
-                            )}
-                          </td>
-                        ),
-                    )}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          {dates.length > showCount && (
-            <button
-              type="button"
-              className="link loadDates"
-              onClick={() => setShowCount(showCount + 90)}
-            >
-              Show earlier days
-            </button>
-          )}
-        </div>
-      </details>
-    </>
-  );
-}
+import type { Controls } from "./client";
 
 const morning = [
   "sleep",
@@ -531,7 +110,12 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
       <div className="focusHeading">
         <h2>Focus &amp; recovery</h2>
         <div className="focusFilters">
-          <Picker label="Focus result" value={outcome.id} change={setMeasure}>
+          <Picker
+            label="Focus result"
+            display={outcome.name}
+            value={outcome.id}
+            change={setMeasure}
+          >
             {measures.map((id) => (
               <option key={id} value={id}>
                 {model.metrics[id].name}
@@ -539,7 +123,12 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
             ))}
           </Picker>
           <span>by</span>
-          <Picker label="Focus factor" value={predictor.id} change={setFactor}>
+          <Picker
+            label="Focus factor"
+            display={predictor.name}
+            value={predictor.id}
+            change={setFactor}
+          >
             {predictors.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -554,15 +143,18 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
             <strong>{differenceText(difference)}</strong>
             <span>{label}</span>
           </div>
-          <p>
-            {format(outcome, yes.avg)} across {yes.n} days at or above your
-            median of {format(predictor, threshold)}, versus{" "}
-            {format(outcome, no.avg)} across {no.n} days below it.
-            {outcome.unit === "%" &&
-              " The difference is in percentage points (pp)."}
-            {outcome.id === "recallAccuracy" &&
-              " Check digit span too. The sequences adapt to your answers."}
-          </p>
+          <div className="focusGroups">
+            {[yes, no].map((group, i) => (
+              <div key={i}>
+                <span>
+                  {i ? "Under " : ""}
+                  {format(predictor, threshold)}
+                  {!i && " or more"} <small>· {group.n} days</small>
+                </span>
+                <b>{format(outcome, group.avg)}</b>
+              </div>
+            ))}
+          </div>
           {sensitive && (
             <small className="sensitivity">
               One day can erase or reverse this difference.
@@ -575,10 +167,7 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
             <b>
               {total} paired {total === 1 ? "check" : "checks"}.
             </b>{" "}
-            {total < 10
-              ? "Keep checking around the same time each day."
-              : "Try another factor or a wider date range."}{" "}
-            Comparisons need five days on each side of your usual level.
+            Need 5 days per group.
           </p>
           {total > 0 && (
             <small>
@@ -591,8 +180,12 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
       <details className="focusMore">
         <summary>How focus is compared</summary>
         <p>
-          We compare the next day’s test with that morning’s Oura readings and
-          your alertness at test time.
+          Tests are grouped by that morning’s Oura readings or alertness at test
+          time.
+          {outcome.unit === "%" &&
+            " Differences are in percentage points (pp)."}
+          {outcome.id === "recallAccuracy" &&
+            " Sequences adapt to your answers. Check digit span too."}
         </p>
         <p>
           Only the latest input method
@@ -608,6 +201,7 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
 const focusOutcomes = [...focusKeys, "workFocus"];
 export function Insights({ model, busy, sync, trend }: Controls) {
   const { today, metrics, exposures } = model;
+  const comparisonPanel = useRef<HTMLElement>(null);
   // The filter selects activity dates. A check on the very first day
   // needs the preceding night included when the user chooses All.
   const first =
@@ -660,8 +254,10 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         from={range.period === "all" ? "2013-01-01" : range.from}
       />
       {hasMoodComparison && <MoodInsights model={model} dates={dates} />}
-      <WorkInsights model={model} dates={dates} trend={trend} />
-      <FocusInsights model={model} dates={dates} />
+      <div className="focusComparisons">
+        <WorkInsights model={model} dates={dates} trend={trend} />
+        <FocusInsights model={model} dates={dates} />
+      </div>
     </>
   );
   if (
@@ -674,7 +270,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
       <>
         <h1>Insights</h1>
         <Empty
-          title="Compare what you do with how you recover"
+          title="Compare activity and recovery"
           description={
             !outcome && model.data.sources.oura
               ? "No Oura readings yet. Sync your ring, then refresh."
@@ -727,17 +323,6 @@ export function Insights({ model, busy, sync, trend }: Controls) {
           : goal
             ? ["Target met", "Below target"]
             : ["Positive entry", "No positive entry"];
-  const comparison = activity
-    ? "days with and without a " + exposure.name.toLowerCase() + " log"
-    : split
-      ? "lower-body and upper-body training days"
-      : meditation
-        ? "days with a recorded session and days without one"
-        : workout
-          ? "days with a logged workout and days without one"
-          : goal
-            ? "days you met your target and days you fell short"
-            : "days with a positive entry and days without one";
   const timing = focus ? "Next day" : lag ? "Next morning" : "Same day";
   const rows = (focus ? focusOutcomes : lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
@@ -788,12 +373,18 @@ export function Insights({ model, busy, sync, trend }: Controls) {
           })}
         </section>
       )}
-      <section className="panel compare">
+      <section
+        className="panel compare"
+        ref={comparisonPanel}
+        tabIndex={-1}
+        aria-label="Compare days"
+      >
         <div className="compareFilters">
           <div>
             <small>Compare days by</small>
             <Picker
               label="Activity or habit"
+              display={exposure.name}
               value={exposure.id}
               change={(subject) => setChoice({ subject, target: outcome.id })}
             >
@@ -804,6 +395,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
             <small>Measure</small>
             <Picker
               label="Health outcome"
+              display={outcome.name}
               value={outcome.id}
               change={(target) => setChoice({ subject: exposure.id, target })}
             >
@@ -840,17 +432,13 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         )}
         <div className="compareBody">
           <div>
-            <small className="eyebrow">
-              {timing} · {outcome.name}
-            </small>
+            <small className="eyebrow">{timing} · Average difference</small>
             {valid ? (
               <>
                 <div className="diff">{format(outcome, difference, true)}</div>
-                <p>Average difference between {comparison}.</p>
-                {focus && <small>{outcome.note}</small>}
                 {sensitive && (
                   <small className="sensitivity">
-                    Leaving out one day can erase or reverse this difference.
+                    One day could reverse this difference.
                   </small>
                 )}
               </>
@@ -901,17 +489,21 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         </div>
         <div className="sample">
           <span>{total} paired days</span>
-          <span>
-            {unknown}{" "}
-            {split
-              ? "other or unclassified"
-              : combined
-                ? "without coverage"
-                : "outside tracking or skipped"}
-          </span>
-          <span>
-            {missing} missing {missing === 1 ? "outcome" : "outcomes"}
-          </span>
+          {unknown > 0 && (
+            <span>
+              {unknown}{" "}
+              {split
+                ? "other or unclassified"
+                : combined
+                  ? "without coverage"
+                  : "outside tracking or skipped"}
+            </span>
+          )}
+          {missing > 0 && (
+            <span>
+              {missing} missing {missing === 1 ? "outcome" : "outcomes"}
+            </span>
+          )}
         </div>
       </section>
       <div className="caveat">
@@ -920,10 +512,11 @@ export function Insights({ model, busy, sync, trend }: Controls) {
           <b>
             {low && valid ? "Small sample. " : ""}This comparison can’t
             establish cause.
-          </b>{" "}
-          Timing, illness or travel may affect both groups.
+          </b>
           <details>
             <summary>How days are counted</summary>
+            {focus && outcome.note && <p>{outcome.note}</p>}
+            <p>Timing, illness or travel may affect both groups.</p>
             <p>
               {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}{" "}
               covers the activity dates.{" "}
@@ -967,11 +560,12 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         </div>
       </div>
       {!!rows.length && (
-        <section className="panel breakdown">
-          <h2>
+        <details className="panel breakdown">
+          <summary>
             Other {focus ? "next-day focus" : lag ? "next-morning" : "same-day"}{" "}
             outcomes
-          </h2>
+            <small>{rows.length}</small>
+          </summary>
           <div className="scrollTable">
             <table>
               <thead>
@@ -993,7 +587,16 @@ export function Insights({ model, busy, sync, trend }: Controls) {
                           type="button"
                           onClick={() => {
                             setChoice({ subject: exposure.id, target: key });
-                            window.scrollTo({ top: 0 });
+                            const panel = comparisonPanel.current;
+                            panel?.focus({ preventScroll: true });
+                            panel?.scrollIntoView({
+                              block: "start",
+                              behavior: matchMedia(
+                                "(prefers-reduced-motion: reduce)",
+                              ).matches
+                                ? "instant"
+                                : "smooth",
+                            });
                           }}
                         >
                           {m.name}
@@ -1013,7 +616,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
               </tbody>
             </table>
           </div>
-        </section>
+        </details>
       )}
     </>
   );

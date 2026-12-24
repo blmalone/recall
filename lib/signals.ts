@@ -2,8 +2,8 @@
 export const mint = "#81e3c1",
   lilac = "#b6adff",
   peach = "#ffb78b",
-  sky = "#84caff",
-  pink = "#f39fba";
+  sky = "#84caff";
+const pink = "#f39fba";
 
 const core = {
   readiness: ["Readiness", "pts", mint],
@@ -206,7 +206,7 @@ const activityContributors = {
   trainingVolume: ["Training volume score", "pts", peach],
 };
 
-export const groups = {
+const groups = {
   "Oura · Daily": core,
   "Sleep & breathing": sleep,
   "Heart & fitness": heart,

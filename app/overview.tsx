@@ -214,10 +214,10 @@ function Preview({
         <strong>{format(m, m.values[date])}</strong>{" "}
         <small>
           30-day avg <b>{format(m, avg)}</b>
+          {n < 30 && n > 0 && ` · ${n} ${n === 1 ? "reading" : "readings"}`}
         </small>
       </div>
       <Chart key={date + m.id} dates={dates} primary={m} small />
-      <small>Average based on {n} of the previous 30 days</small>
     </section>
   );
 }
@@ -403,7 +403,7 @@ export function Overview({
           <a className="panel connectOptional" href="#settings">
             <span>
               <b>Connect your data</b>
-              <small>Oura, Hevy &amp; HabitKit · Optional</small>
+              <small>Oura, Hevy &amp; HabitKit</small>
             </span>
             <ChevronRight />
           </a>
@@ -411,10 +411,7 @@ export function Overview({
           <section className="panel nudge">
             <ZoomIn />
             <div>
-              <h3>See your recovery alongside your routine</h3>
-              <p>
-                Oura provides sleep, activity, stress and overnight readings.
-              </p>
+              <h3>Add sleep and recovery</h3>
             </div>
             <button
               className="button"
@@ -425,11 +422,6 @@ export function Overview({
             </button>
           </section>
         ))}
-      {hasRing && (
-        <p className="afterword">
-          Averages use the previous 30 days. Missing readings are excluded.
-        </p>
-      )}
     </>
   );
 }

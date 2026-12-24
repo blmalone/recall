@@ -51,7 +51,7 @@ export function morningReading(id: string) {
   return morning.has(id);
 }
 
-// The short brief has room for these measurements alongside other sources.
+// Include these daily readings alongside the other sources.
 // The history planner can also select from the other daily measurements.
 const core: Signal[] = [
   "sleep",

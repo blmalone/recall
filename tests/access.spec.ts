@@ -740,7 +740,7 @@ test("daily briefs require a matching session, minimize data, share work across 
   const tag = auth.viewTag(primary);
   const write = (body: unknown, session = cookie, view = tag) =>
     dashboard.POST(request("/api/dashboard", body, session, view));
-  const enable = { op: "briefPreference", enabled: true };
+  const enable = { op: "briefPreference", enabled: true, scope: "history" };
   const call = { op: "dailyBrief", refresh: false };
   const prior = globalThis.fetch;
   const oldKey = process.env.OPENAI_API_KEY;
@@ -751,17 +751,21 @@ test("daily briefs require a matching session, minimize data, share work across 
   let fail = false;
   globalThis.fetch = async (url, init) => {
     expect(url).toBe("https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(init?.body));
+    const planning = body.text.format.name === "history_plan";
     calls.push(String(init?.body));
     if (slow)
       await new Promise<void>((resolve) => {
         release = resolve;
       });
     if (fail) return new Response("sensitive error text", { status: 500 });
-    const message = {
-      headline: "A day to compare",
-      insight: "Your mood rating gives you a starting point.",
-      evidence: [0],
-    };
+    const message = planning
+      ? { checks: [], daysAgo: [0] }
+      : {
+          headline: "A day to compare",
+          insight: "Your mood rating gives you a starting point.",
+          evidence: [0],
+        };
     return Response.json({
       status: "completed",
       model: "gpt-6.3-astra",
@@ -781,6 +785,29 @@ test("daily briefs require a matching session, minimize data, share work across 
     );
     expect((await write({ ...call, prompt: "custom" })).status).toBe(400);
     expect((await write(call)).status).toBe(403);
+    // A retired numeric brief never authorizes the richer history request.
+    await db.transaction(
+      primary,
+      (sql) =>
+        sql`insert into health.daily_briefs(enabled,scope) values (true,'summary')`,
+    );
+    expect((await db.dashboard(primary, primaryEmail)).dailyBrief).toEqual({
+      enabled: false,
+      available: true,
+      paused: true,
+    });
+    expect((await write({ ...call, refresh: true })).status).toBe(403);
+    expect((await write({ ...enable, scope: "summary" })).status).toBe(400);
+    expect((await write({ op: "briefPreference", enabled: true })).status).toBe(
+      400,
+    );
+    expect(calls).toEqual([]);
+    expect(
+      (await write({ op: "briefPreference", enabled: false })).status,
+    ).toBe(200);
+    expect(
+      (await db.dashboard(primary, primaryEmail)).dailyBrief?.paused,
+    ).toBeUndefined();
     expect((await write(enable)).status).toBe(200);
     expect(await (await write(call)).json()).toMatchObject({ state: "empty" });
     expect(calls).toHaveLength(0);
@@ -806,18 +833,22 @@ test("daily briefs require a matching session, minimize data, share work across 
     const first = await (await pending).json();
     expect(first.state).toBe("ready");
     expect(first.canRefresh).toBe(true);
-    const payload = JSON.parse(calls[0]);
+    expect(calls).toHaveLength(2);
+    const plan = JSON.parse(calls[0]);
+    expect(plan.input).toContain("private-label");
+    const payload = JSON.parse(calls[1]);
     expect(payload).toMatchObject({
       model: "gpt-6.3-astra",
       store: false,
       reasoning: { effort: "high" },
       max_output_tokens: 2048,
     });
-    expect(payload.input).toContain("Mood");
-    expect(payload.input).toContain("Today 4/5");
-    expect(payload.input).not.toMatch(
-      /journal|secret|anxious|missed|wave|phq|personal-id|private-label|1234|487|sleep|oura|example.org|synthetic|owner|@|\d{4}-\d\d-/i,
-    );
+    expect(payload.input).toContain("Daily mood");
+    expect(payload.input).toContain("Today · 4/5");
+    for (const input of [plan.input, payload.input])
+      expect(input).not.toMatch(
+        /journal|secret|anxious|missed|wave|phq|personal-id|1234|487|sleep|oura|example.org|synthetic|owner|@|\d{4}-\d\d-/i,
+      );
     const [stored] = await db.transaction(
       primary,
       (sql) => sql`select report from health.daily_briefs`,
@@ -828,7 +859,7 @@ test("daily briefs require a matching session, minimize data, share work across 
     expect(dashboardBrief).toEqual({
       enabled: true,
       available: true,
-      scope: "summary",
+      scope: "history",
       saved: { day: today, report: first.report },
     });
     expect(
@@ -841,7 +872,7 @@ test("daily briefs require a matching session, minimize data, share work across 
       /Turn on/,
     );
     expect(await (await write(call)).json()).toEqual(first);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     const revision = (await db.dashboard(primary, primaryEmail)).journal?.[
       today
     ].revision;
@@ -859,23 +890,23 @@ test("daily briefs require a matching session, minimize data, share work across 
       state: "changed",
       canRefresh: true,
     });
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect((await (await write({ ...call, refresh: true })).json()).state).toBe(
       "ready",
     );
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
     await db.remove(primary, "habitkit");
     expect(await (await write(call)).json()).toMatchObject({
       state: "available",
       canRefresh: true,
     });
-    await setBriefPreference(primary, false);
-    await setBriefPreference(primary, true);
+    await setBriefPreference(primary, { enabled: false });
+    await setBriefPreference(primary, { enabled: true, scope: "history" });
     expect((await (await write(call)).json()).state).toBe("available");
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
 
     const other = accounts[0].owner;
-    await setBriefPreference(other, true);
+    await setBriefPreference(other, { enabled: true, scope: "history" });
     await db.saveJournal(other, today, { mood: 2 });
     fail = true;
     expect(await dailyBrief(other, false)).toMatchObject({
@@ -883,14 +914,14 @@ test("daily briefs require a matching session, minimize data, share work across 
       canRefresh: true,
     });
     expect((await dailyBrief(other, false)).state).toBe("failed");
-    expect(calls).toHaveLength(3);
-    expect(calls[2]).toContain("Today 2/5");
-    expect(calls[2]).not.toContain("Today 5/5");
+    expect(calls).toHaveLength(5);
+    expect(JSON.parse(calls[4]).input).toContain("Daily mood");
+    expect(calls[4]).not.toContain("private-label");
     fail = false;
     slow = true;
     const late = dailyBrief(other, true);
-    await expect.poll(() => calls.length).toBe(4);
-    await setBriefPreference(other, false);
+    await expect.poll(() => calls.length).toBe(6);
+    await setBriefPreference(other, { enabled: false });
     release?.();
     await expect(late).rejects.toThrow(/settings changed/);
     const [revoked] = await db.transaction(
@@ -907,9 +938,9 @@ test("daily briefs require a matching session, minimize data, share work across 
     });
     expect((await dailyBrief(primary, false)).state).toBe("ready");
     expect((await dailyBrief(primary, false)).state).toBe("ready");
-    expect(calls).toHaveLength(5);
-    expect(calls[4]).toContain("Today 5/5");
-    expect(calls[4]).not.toContain("Today 2/5");
+    expect(calls).toHaveLength(8);
+    expect(calls[7]).toContain("Today · 5/5");
+    expect(calls[7]).not.toContain("Today · 2/5");
     const updated = (await db.dashboard(primary, primaryEmail)).journal?.[
       today
     ];
@@ -920,7 +951,7 @@ test("daily briefs require a matching session, minimize data, share work across 
     );
     expect(cleared.report).toBeNull();
     expect((await dailyBrief(primary, false, true)).state).toBe("empty");
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(8);
   } finally {
     release?.();
     globalThis.fetch = prior;
@@ -1002,11 +1033,10 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
         null,
         new Date(),
       );
-      await setBriefPreference(
-        owner,
-        true,
-        owner === primary ? "history" : "journal",
-      );
+      await setBriefPreference(owner, {
+        enabled: true,
+        scope: owner === primary ? "history" : "journal",
+      });
     }
     const brief = await dailyBrief(primary, false);
     expect(brief.state).toBe("ready");
@@ -1041,7 +1071,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     ).toBeUndefined();
     // Switching scope must drop the less restrictive output and the previous claim.
     // It cannot reset today's attempt cap or restore a withdrawn permission.
-    await setBriefPreference(primary, true, "journal");
+    await setBriefPreference(primary, { enabled: true, scope: "journal" });
     expect(
       (await db.dashboard(primary, primaryEmail)).dailyBrief?.saved,
     ).toBeUndefined();
@@ -1049,7 +1079,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     const pending = dailyBrief(primary, true, true);
     await expect.poll(() => !!resume).toBe(true);
     expect((await dailyBrief(primary, false)).state).toBe("working");
-    await setBriefPreference(primary, true, "history");
+    await setBriefPreference(primary, { enabled: true, scope: "history" });
     resume?.();
     await expect(pending).rejects.toMatchObject({ status: 409 });
     expect(calls).toHaveLength(5);
@@ -1059,10 +1089,11 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     const prior = (await db.dashboard(primary, primaryEmail)).dailyBrief;
     expect(prior).toMatchObject({ enabled: true, scope: "history" });
     expect(prior?.saved).toBeUndefined();
-    await setBriefPreference(primary, false);
-    expect(
-      (await db.dashboard(primary, primaryEmail)).dailyBrief,
-    ).toMatchObject({ enabled: false, scope: "summary" });
+    await setBriefPreference(primary, { enabled: false });
+    expect((await db.dashboard(primary, primaryEmail)).dailyBrief).toEqual({
+      enabled: false,
+      available: true,
+    });
     expect((await db.dashboard(other, memberEmail)).dailyBrief).toMatchObject({
       enabled: true,
       scope: "journal",
@@ -1122,7 +1153,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
         auth.viewTag(invited ? member.owner : primary),
       ),
     );
-  const enable = { op: "briefPreference", enabled: true, scope: "summary" };
+  const enable = { op: "briefPreference", enabled: true, scope: "history" };
   const read = { op: "dailyBrief", refresh: false };
   const update = { ...read, refresh: true };
   const oldFetch = globalThis.fetch;
@@ -1247,59 +1278,56 @@ test("the owner can refresh the brief and members without a grant stay limited",
     const memberBrief = await (await post(read, true)).json();
     expect(memberBrief).toMatchObject({ state: "ready", canRefresh: false });
     expect(await (await post(update, true)).json()).toEqual(memberBrief);
-    expect(requests).toHaveLength(1);
-    expect(requests[0].input).not.toMatch(/oura|HRV|hidden|5\/5/i);
+    expect(requests).toHaveLength(2);
+    for (const request of requests)
+      expect(request.input).not.toMatch(/oura|HRV|hidden|5\/5/i);
     for (const mood of [3, 4] as const) {
       const revision = (await get(true)).journal[today].revision;
       await db.saveJournal(member.owner, today, { mood }, revision);
       expect(await (await post(update, true)).json()).toEqual(memberBrief);
       expect(await (await post(read, true)).json()).toEqual(memberBrief);
     }
-    expect(requests).toHaveLength(1);
-    // Resetting access or switching scopes cannot bypass the daily cap.
+    expect(requests).toHaveLength(2);
+    // Resetting access cannot bypass the daily cap.
     expect((await post({ ...enable, enabled: false }, true)).status).toBe(200);
-    expect((await post({ ...enable, scope: "history" }, true)).status).toBe(
-      200,
-    );
+    expect((await post(enable, true)).status).toBe(200);
     expect((await (await post(update, true)).json()).state).toBe("limit");
     expect((await (await post(read, true)).json()).state).toBe("limit");
-    expect(requests).toHaveLength(1);
+    expect(requests).toHaveLength(2);
     // On a new day, the member can generate one ordinary brief again.
     await db.transaction(member.owner, async (sql) => {
       await sql`update health.daily_briefs set last_try=now()-interval '2 days'`;
     });
     expect((await post(enable, true)).status).toBe(200);
     expect((await (await post(read, true)).json()).state).toBe("ready");
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(4);
     expect(providerCalls).toHaveLength(0);
     expect((await post({ ...enable, oura: true })).status).toBe(200);
     expect((await get()).dailyBrief.oura).toBe(true);
     const first = await (await post(read)).json();
-    expect(first).toMatchObject({
-      state: "ready",
-      canRefresh: true,
-      report: {
-        sources: ["Mood", "Oura"],
-        evidence: [{ metric: "hrv", oura: true }],
-      },
-    });
-    expect(requests[2].input).toContain("82 ms");
-    expect(requests[2].input).toContain("448 min");
-    expect(requests[2].input).toContain("48 bpm");
-    expect(requests[2].input).toContain("5/5");
+    expect(first).toMatchObject({ state: "ready", canRefresh: true });
+    expect(first.report.sources).toContain("Mood");
+    expect(first.report.sources).toContain("Oura");
+    expect(first.report.evidence).toContainEqual(
+      expect.objectContaining({ metric: "hrv", oura: true }),
+    );
+    expect(requests[5].input).toContain("82 ms");
+    expect(requests[5].input).toContain("448 min");
+    expect(requests[5].input).toContain("48 bpm");
+    expect(requests[5].input).toContain("5/5");
     expect(providerCalls.length).toBeGreaterThan(0);
-    expect(new Set(providerCalls)).toEqual(new Set([shift(today, -90)]));
+    expect(new Set(providerCalls)).toEqual(new Set(["2013-01-01"]));
     const count = providerCalls.length;
     expect(await (await post(read)).json()).toEqual(first);
     expect(providerCalls).toHaveLength(count);
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(6);
     for (let i = 0; i < 3; i++) {
       expect(await (await post(update)).json()).toMatchObject({
         state: "ready",
         canRefresh: true,
       });
     }
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(12);
     expect((await (await post(update, true)).json()).canRefresh).toBe(false);
     const last = (await get()).dailyBrief.saved.report;
     outage = true;
@@ -1308,7 +1336,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
       report: last,
       canRefresh: true,
     });
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(12);
     outage = false;
     fail = true;
     expect(await (await post(update)).json()).toMatchObject({
@@ -1317,13 +1345,6 @@ test("the owner can refresh the brief and members without a grant stay limited",
       canRefresh: true,
     });
     fail = false;
-    expect((await (await post(update)).json()).state).toBe("ready");
-    expect(requests).toHaveLength(8);
-    expect(
-      (await post({ ...enable, scope: "history", oura: true })).status,
-    ).toBe(200);
-    expect((await (await post(read)).json()).state).toBe("available");
-    expect(requests).toHaveLength(8);
     const expanded = await (await post(update)).json();
     expect(expanded.state).toBe("ready");
     expect(expanded.report.sources).toContain("Oura");
@@ -1355,7 +1376,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
     ]);
     expect(requests.at(-2)?.input).toContain('"Oura","HRV"');
     expect(requests.at(-1)?.input).toContain("82 ms");
-    for (const call of requests.slice(2))
+    for (const call of requests.slice(4))
       expect(call.input).not.toMatch(
         /hidden|other-access|owner-access|example\.org|2\/5|synthetic|journal/i,
       );
@@ -1381,7 +1402,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
       oura: true,
     });
     expect((await (await post(read)).json()).state).toBe("ready");
-    expect(requests).toHaveLength(12);
+    expect(requests).toHaveLength(17);
 
     hold = true;
     const paused = post(update);
@@ -1391,7 +1412,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
     hold = false;
     resume?.();
     expect((await paused).status).toBe(409);
-    expect(requests).toHaveLength(12);
+    expect(requests).toHaveLength(17);
     expect((await get()).dailyBrief.saved).toBeUndefined();
     expect((await get()).dailyBrief.oura).toBeUndefined();
   } finally {
@@ -1526,7 +1547,6 @@ async function checkMemberBrief(unlimited: boolean) {
     const before = await get();
     const revision = before.sources.oura.revision;
     expect(before.dailyBrief).toMatchObject({
-      showUpgrade: true,
       oura: false,
       ouraRevision: revision,
     });
@@ -1545,8 +1565,6 @@ async function checkMemberBrief(unlimited: boolean) {
       (await post({ ...full, ouraRevision: crypto.randomUUID() })).status,
     ).toBe(409);
     expect((await post({ ...full, scope: "history" })).status).toBe(400);
-    expect((await post({ op: "dismissBriefUpgrade" })).status).toBe(200);
-    expect((await get()).dailyBrief.showUpgrade).toBeUndefined();
     const old = await (await post(read)).json();
     expect(old.state).toBe("ready");
     expect(calls).toHaveLength(2);
@@ -1560,7 +1578,6 @@ async function checkMemberBrief(unlimited: boolean) {
       scope: "journal",
       oura: true,
     });
-    expect((await get()).dailyBrief.showUpgrade).toBeUndefined();
     expect(await (await post(read)).json()).toEqual(old);
     if (!unlimited) {
       expect(await (await post(manual)).json()).toEqual(old);

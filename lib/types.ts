@@ -5,7 +5,11 @@ import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
 export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
-export type BriefScope = "summary" | "history" | "journal";
+export const briefScopes = ["history", "journal"] as const;
+export type BriefScope = (typeof briefScopes)[number];
+export function isBriefScope(value: unknown): value is BriefScope {
+  return briefScopes.some((scope) => scope === value);
+}
 export type Settings = {
   zone: string;
   weight: Weight;
@@ -29,7 +33,7 @@ export type PulseTrace = {
   day: string;
   points: [time: number, bpm: number][];
 };
-export type Coverage = {
+type Coverage = {
   activities?: RingActivity[];
   trace?: PulseTrace;
   loaded?: string[];
@@ -46,7 +50,7 @@ export type OuraView = {
   full: boolean;
   stressAvailable: boolean;
 } & Coverage;
-export type SetLog = {
+type SetLog = {
   type: string;
   kg?: number;
   reps?: number;
@@ -105,8 +109,8 @@ export type Dashboard = {
     unlimited?: boolean;
     oura?: boolean;
     ouraRevision?: string;
-    showUpgrade?: boolean;
-    scope: BriefScope;
+    paused?: boolean;
+    scope?: BriefScope;
     saved?: { day: string; report: BriefReport };
   };
   viewTag?: string;

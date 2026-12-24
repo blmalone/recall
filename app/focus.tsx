@@ -5,10 +5,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
-  Grid2X2,
-  ListOrdered,
   LoaderCircle,
-  Timer,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import {
@@ -26,35 +23,7 @@ import { Modal } from "./shared";
 import { MatchingTask, ReactionTask } from "./focus-tasks";
 import { MemoryTask } from "./memory-task";
 import { RatingScale, timestamp } from "./focus-strip";
-
-export const tasks = {
-  matching: {
-    name: "Symbol matching",
-    duration: "90 sec",
-    icon: Grid2X2,
-    hint: "Match symbols to numbers",
-    description:
-      "Tap or type the number that matches each symbol. Errors count.",
-    start: "Start matching",
-  },
-  memory: {
-    name: "Working memory",
-    duration: "~90 sec",
-    icon: ListOrdered,
-    hint: "Recall digits in reverse",
-    description: "Watch one digit at a time. Enter them in reverse.",
-    start: "Start memory",
-  },
-  reaction: {
-    name: "Reaction time",
-    duration: "3 min",
-    icon: Timer,
-    hint: "Respond to a visual cue",
-    description:
-      "Tap the box or press Space as soon as the circle fills. Repeat for each cue.",
-    start: "Start reaction",
-  },
-};
+import { tasks } from "./focus-options";
 
 function TestList({
   model,

@@ -140,7 +140,7 @@ function WorkRating({ model, date, reload, afternoon, trend }: Props) {
         <>
           {editable && (
             <RatingScale
-              question="How sharp did you feel during your most demanding work today?"
+              question="How sharp were you during your most demanding work?"
               value={rating?.score}
               choose={save}
               disabled={busy}
@@ -207,7 +207,7 @@ export function FocusStrip(props: Props) {
             <small>
               {count
                 ? count + " of " + focusTests.length + " complete"
-                : "90 sec to 3 min per test"}
+                : "90 sec – 3 min"}
             </small>
           </span>
           {complete && check?.reaction ? (

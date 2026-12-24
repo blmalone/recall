@@ -5,7 +5,7 @@ import type { Grant } from "./oura";
 import { members } from "./household";
 import { endpoints, scopeFor } from "./ring";
 
-export function deliveryOwner() {
+function deliveryOwner() {
   return process.env.HEALTH_WEBHOOK_OWNER || process.env.GOOGLE_SUB;
 }
 export function deliveryOwners() {

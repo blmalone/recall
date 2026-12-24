@@ -1,16 +1,22 @@
-import { Problem, type Provider } from "../lib/types";
+import { Problem, type Dashboard, type Provider } from "../lib/types";
+import type { FolderLink } from "./folder";
 import type { Journal } from "../lib/journal";
 import type { FocusTest } from "../lib/focus";
 import type { Model } from "../lib/metrics";
-export type Panel =
-  | "oura"
-  | "hevy"
-  | "habitkit"
-  | "settings"
-  | "archive"
-  | { remove: Provider }
-  | { focus: string | null; test?: FocusTest };
-export type TrendOptions = {
+export type SetupPanel =
+  Provider | "settings" | "archive" | { remove: Provider };
+export type SetupProps = {
+  data: Dashboard;
+  busy: boolean;
+  close: () => void;
+  submit: (
+    op: Record<string, unknown> | undefined,
+    label: string,
+    folder?: FolderLink,
+  ) => Promise<void>;
+};
+export type Panel = SetupPanel | { focus: string | null; test?: FocusTest };
+type TrendOptions = {
   period?: "30" | "90" | "365" | "all";
   overlay?: string;
 };

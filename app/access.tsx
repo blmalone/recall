@@ -344,7 +344,8 @@ export function OwnerPasskey({ tag }: { tag: string }) {
   const active = status?.key;
   const creating = busy && !active;
   useEffect(() => {
-    if (creating) return () => WebAuthnAbortService.cancelCeremony();
+    if (!creating) return;
+    return () => WebAuthnAbortService.cancelCeremony();
   }, [creating]);
   const title = active ? "Passkey" : "Add a passkey";
   function close() {

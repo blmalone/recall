@@ -1,0 +1,277 @@
+.settingsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 28px;
+  margin-top: 30px;
+}
+.settingsGrid > div:first-child {
+  grid-row: span 2;
+}
+.settingsGrid h2 {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.settingsGrid .panel {
+  padding-inline: var(--pad);
+}
+.settingsGrid .button {
+  min-height: 44px;
+}
+.source,
+.preferenceRow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+}
+.source {
+  padding-block: 17px;
+}
+.sourceSettings + .sourceSettings,
+.preferenceRow + .preferenceRow {
+  border-top: 1px solid var(--line);
+}
+.source > svg,
+.preferenceRow > svg:last-child {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.source > svg {
+  transition: transform 0.2s;
+}
+.sourceSettings[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.sourceMark {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.sourceMark svg {
+  width: 23px;
+  height: 23px;
+}
+.oura {
+  color: var(--lilac);
+  background: #29263f;
+}
+.hevy {
+  color: #ffb78b;
+  background: #382b24;
+}
+.habitkit {
+  color: var(--green);
+  background: var(--weak);
+}
+
+.sourceTitle {
+  font-size: 15px;
+  font-weight: 530;
+  letter-spacing: -0.02em;
+  min-width: 0;
+  flex: 1;
+}
+.connected {
+  font-size: 11px;
+  color: var(--green);
+  font-weight: 480;
+  gap: 3px;
+  letter-spacing: -0.008em;
+  margin-left: 10px;
+  vertical-align: 1px;
+}
+.connected svg {
+  width: 13px;
+  height: 13px;
+}
+.sourceDetails {
+  padding: 0 0 16px;
+}
+.sourceDetails > small {
+  display: block;
+  margin-block: 6px;
+}
+.sourceWarning {
+  color: #ffb78b;
+}
+.sourceActions,
+.updatesLine {
+  display: flex;
+  gap: 0 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sourceActions {
+  margin: 10px 0;
+}
+.sourceActions .button {
+  flex: 1;
+  padding-inline: 10px;
+}
+.sourceActions .icon {
+  width: 44px;
+  height: 44px;
+}
+.sourceDetails > .link,
+.updatesLine .link {
+  min-height: 44px;
+  font-size: 13px;
+}
+.sourceSettings > .archiveAction {
+  margin: -16px 0 7px 58px;
+}
+.updatesLine > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  min-height: 36px;
+  font-size: 13px;
+}
+.updatesLine svg {
+  width: 14px;
+  height: 14px;
+}
+.sourceCoverage summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.sourceCoverage summary:hover,
+.sourceCoverage button:hover {
+  color: var(--green);
+}
+.sourceCoverage > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+.sourceCoverage button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text);
+  text-align: left;
+  min-height: 43px;
+  border-top: 1px solid var(--edge);
+  gap: 12px;
+}
+.sourceCoverage button span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.sourceCoverage button svg {
+  width: 14px;
+}
+@media (max-width: 700px) {
+  .sourceCoverage > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+.prefs span {
+  overflow-wrap: anywhere;
+}
+.preferenceRow {
+  min-height: 56px;
+  padding-block: 13px;
+  font-weight: 480;
+  text-align: left;
+}
+.preferenceRow > svg:first-child {
+  width: 19px;
+  height: 19px;
+  color: var(--sub);
+}
+.preferenceRow > span {
+  flex: 1;
+}
+.accountPrefs {
+  padding-block: 15px;
+}
+.accountPrefs .ownerKey > svg:last-child {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  summary.source:hover .sourceTitle,
+  .preferenceRow:hover,
+  .ownerKey:hover {
+    color: var(--green);
+  }
+  .clearFocus:hover,
+  .clearFocus:hover > svg:first-child {
+    color: var(--red);
+  }
+}
+@media (max-width: 850px) {
+  .settingsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 23px;
+    margin-top: 22px;
+  }
+  .settingsGrid > div:first-child {
+    grid-row: auto;
+  }
+  .settingsGrid h2 {
+    font-size: 15px;
+    margin-bottom: 9px;
+  }
+  .source {
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .sourceSettings > .archiveAction {
+    margin-left: 50px;
+  }
+  .sourceMark {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+  }
+  .sourceMark svg {
+    width: 21px;
+    height: 21px;
+  }
+  .sourceTitle {
+    font-size: 14.5px;
+  }
+  .sourceTitle small {
+    font-size: 12px;
+  }
+  .sourceActions {
+    gap: 5px;
+  }
+  .settingsGrid .button {
+    padding-inline: 10px;
+  }
+  .preferenceRow {
+    min-height: 52px;
+    gap: 12px;
+    padding-block: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .settingsGrid .button {
+    gap: 5px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .source {
+    gap: 8px;
+  }
+  .sourceSettings > .archiveAction {
+    margin-left: 46px;
+  }
+  .connected {
+    margin-left: 6px;
+  }
+}

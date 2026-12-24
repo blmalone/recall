@@ -91,25 +91,32 @@ export function reactionSummary(
   };
 }
 
+export function testForMetric(metric: string): FocusTest | undefined {
+  switch (metric) {
+    case "reaction":
+    case "slowRate":
+      return "reaction";
+    case "matches":
+    case "errors":
+      return "matching";
+    case "digitSpan":
+    case "recallAccuracy":
+      return "memory";
+    default:
+      return undefined;
+  }
+}
+
 // The day's alertness trend uses the earliest saved test. Comparisons with
 // one test use the rating and input from that specific attempt.
 export function readingFor(check: FocusCheck | undefined, metric: string) {
   if (!check) return;
-  switch (metric) {
-    case "reaction":
-    case "slowRate":
-      return check.reaction;
-    case "matches":
-    case "errors":
-      return check.matching;
-    case "digitSpan":
-    case "recallAccuracy":
-      return check.memory;
-    case "alertness":
-      return Object.values(check).sort((a, b) =>
-        a.recorded.localeCompare(b.recorded),
-      )[0];
-  }
+  if (metric === "alertness")
+    return Object.values(check).sort((a, b) =>
+      a.recorded.localeCompare(b.recorded),
+    )[0];
+  const test = testForMetric(metric);
+  return test && check[test];
 }
 
 export function slowRate(

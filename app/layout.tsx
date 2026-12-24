@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./style.css";
+import "./focus.css";
 import "./personal.css";
 import "./activities.css";
+import "./settings.css";
 import "./overview.css";
 import "./daily-brief.css";
 export const metadata: Metadata = {

@@ -20,7 +20,7 @@ export type Metric = {
   note?: string;
   section?: string;
 };
-export { mint, lilac, sky, peach, pink } from "./signals";
+export { mint, lilac, peach } from "./signals";
 import { signals, signalKeys, peach, mint, sky, lilac } from "./signals";
 const focusMetrics = {
   slowRate: [
@@ -494,7 +494,7 @@ export function groupTrend(
   });
   return { dates: labels, series, periods };
 }
-export function dailyGoal(habit: Habit, date: string) {
+function dailyGoal(habit: Habit, date: string) {
   return (
     habit.targets?.find((t) => date >= t.start && (!t.end || date <= t.end))
       ?.amount ?? 1

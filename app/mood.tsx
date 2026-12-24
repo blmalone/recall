@@ -206,7 +206,7 @@ export function QuickMood({
               <Check /> Saved
             </>
           ) : (
-            "Tap once to save"
+            <span className="srOnly">Tap once to save</span>
           )}
         </span>
         {undo && undo.after === saved && (

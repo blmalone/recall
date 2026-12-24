@@ -7,54 +7,53 @@ type Patterns = ReturnType<typeof workPatterns>;
 type Comparison = Patterns["rows"][number];
 const enough = (row: Comparison) => Math.min(row.yes.n, row.no.n) >= 5;
 
-function TestResult({
-  test,
-  rows,
-}: {
-  test: NonNullable<Patterns["test"]>;
-  rows: Comparison[];
-}) {
+function workResult(test: Patterns["test"], rows: Comparison[]) {
+  if (!test)
+    return {
+      summary: rows.some(enough)
+        ? "Estimates start after 20 paired days."
+        : "Comparisons need 5 days per group.",
+    };
   const { n, ordinary, ranked } = test;
   const [best, second] = ranked;
   const usual = ordinary.toFixed(1);
   const closest = best.error.toFixed(1);
+  const accuracy = (
+    <p>
+      Over {n} later days, average error was {closest} points with the best
+      signal and {usual} using only past ratings.
+    </p>
+  );
   if (Number(closest) >= Number(usual))
-    return (
-      <p>
-        Across {n} later days, your usual rating was off by {usual} points on
-        average. No measurement gave a closer estimate.
-      </p>
-    );
+    return {
+      summary: "Your past ratings alone were as useful as any signal.",
+      accuracy,
+    };
   if (second?.error.toFixed(1) === closest)
-    return (
-      <p>
-        Several measurements tied. Across {n} later days, their average error
-        was {closest} points, compared with {usual} using your usual rating.
-      </p>
-    );
+    return {
+      summary: "Several measures tied for the closest estimate.",
+      accuracy,
+    };
   const row = rows.find((r) => r.id === best.id);
   const gap = row?.difference;
   const showGap =
     row && enough(row) && !row.sensitive && gap != null && Math.abs(gap) >= 0.1;
-  return (
-    <p>
-      {showGap ? (
-        <>
-          You rated your focus{" "}
-          <b>
-            {Math.abs(gap).toFixed(1)} points {gap > 0 ? "higher" : "lower"}
-          </b>{" "}
-          on days with {row.label[0].toLowerCase() + row.label.slice(1)}.
-        </>
-      ) : (
-        <>
-          <b>{best.name}</b> helped estimate your work rating.
-        </>
-      )}{" "}
-      Across {n} later days, estimates using this measure were off by {closest}{" "}
-      points on average, compared with {usual} using your past ratings alone.
-    </p>
-  );
+  return {
+    summary: showGap ? (
+      <>
+        You rated your focus{" "}
+        <b>
+          {Math.abs(gap).toFixed(1)} points {gap > 0 ? "higher" : "lower"}
+        </b>{" "}
+        on days with {row.label[0].toLowerCase() + row.label.slice(1)}.
+      </>
+    ) : (
+      <>
+        <b>{best.name}</b> helped estimate your work rating.
+      </>
+    ),
+    accuracy,
+  };
 }
 
 function SignalRow({
@@ -134,6 +133,7 @@ export function WorkInsights({
   const metric = model.metrics.workFocus;
   if (!Object.keys(metric.values).length) return null;
   const { total, average, rows, test } = workPatterns(model, dates);
+  const result = workResult(test, rows);
   return (
     <section className="panel workInsights">
       <div className="row">
@@ -158,20 +158,13 @@ export function WorkInsights({
                 : "Average across " + total + " afternoons"}
             </span>
           </div>
-          {test ? (
-            <TestResult test={test} rows={rows} />
-          ) : (
-            <p>
-              {rows.some(enough)
-                ? "We can test estimates after 20 paired days."
-                : "Rate focus after noon. Comparisons need 5 days per group."}
-            </p>
-          )}
+          <p>{result.summary}</p>
           {!!rows.length && (
             <details className="focusMore">
               <summary>
                 Compare {rows.length} {rows.length === 1 ? "signal" : "signals"}
               </summary>
+              {result.accuracy}
               <ul>
                 {rows.map((row) => (
                   <SignalRow

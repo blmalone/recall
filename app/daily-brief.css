@@ -1,7 +1,7 @@
 .dailyBrief {
-  padding: 17px var(--pad) 14px;
-  border-color: #30423e;
-  background: linear-gradient(110deg, #182422, var(--panel) 58%);
+  padding: 21px var(--pad) 19px;
+  border-color: #31433f;
+  background: linear-gradient(116deg, #192924, var(--panel) 64%);
 }
 .briefTop > h2,
 .briefActions,
@@ -27,40 +27,62 @@
   width: 18px;
   height: 18px;
 }
-.briefTop .briefConfig,
+.briefActions {
+  gap: 0;
+}
+.briefActions :is(time, .briefUpdating) {
+  margin-right: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .briefTop .briefOpt {
-  margin-block: -6px;
+  min-height: 44px;
+  margin-block: -10px;
 }
 .briefTop:has(.briefConfig) {
-  margin-right: -8px;
+  margin-right: -10px;
+}
+.briefActions .icon {
+  width: 44px;
+  height: 44px;
+  margin-block: -10px;
+  color: var(--sub);
 }
 .briefConfig svg {
+  width: 20px;
+  height: 20px;
+}
+.briefRefresh svg {
   width: 16px;
   height: 16px;
 }
-.briefRefresh {
-  min-height: 44px;
-  margin-block: -10px;
-  font-size: 13px;
+.briefEnabled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 5px;
 }
-.briefRefresh svg {
-  width: 14px;
-  height: 14px;
+.briefEnabled svg {
+  color: var(--green);
+}
+.briefEnabled small {
+  margin-left: auto;
 }
 .briefCopy {
-  margin: 13px 0;
-  max-width: 74ch;
+  margin: 14px 0;
+  max-width: 65ch;
 }
 .briefCopy h3 {
-  font-size: clamp(19px, 2vw, 24px);
+  font-size: clamp(20px, 2vw, 26px);
   letter-spacing: -0.035em;
   line-height: 1.2;
   font-weight: 560;
   text-wrap: balance;
 }
 .briefCopy p {
-  color: var(--text);
-  margin-top: 7px;
+  color: #d8dfdd;
+  margin-top: 8px;
   font-size: 15px;
   line-height: 1.55;
   text-wrap: pretty;
@@ -381,48 +403,6 @@ button.briefFinding:hover .lucide {
 .briefConsent .button {
   min-height: 46px;
 }
-.briefUpgrade {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 0 16px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  color: var(--sub);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.briefUpgrade a {
-  color: var(--green);
-}
-.briefUpgrade button {
-  min-height: 44px;
-}
-.briefUpgrade .icon {
-  width: 44px;
-  margin-right: -10px;
-}
-.briefUpgrade .icon svg {
-  width: 16px;
-}
-.briefUpgrade [role="alert"] {
-  grid-column: 1 / -1;
-}
-@media (max-width: 650px) {
-  .briefUpgrade {
-    grid-template-columns: 1fr auto;
-    gap: 0 6px;
-    align-items: start;
-  }
-  .briefUpgrade .icon {
-    margin-top: -11px;
-    grid-area: 1 / 2;
-  }
-  .briefUpgrade .link {
-    justify-self: start;
-  }
-}
 @media (max-height: 680px) {
   dialog:has(.briefConsent) {
     max-height: calc(100dvh - 16px);
@@ -461,12 +441,15 @@ button.briefFinding:hover .lucide {
     padding: 14px 0;
   }
   .briefEvidence footer {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @media (max-width: 760px) {
   .dailyBrief {
     padding-block: 14px 12px;
+  }
+  .briefCopy {
+    margin-block: 11px;
   }
   .briefCopy p {
     font-size: 14px;
@@ -475,16 +458,8 @@ button.briefFinding:hover .lucide {
   .briefCopy p + p {
     font-size: 13px;
   }
-  .briefTop .briefOpt {
-    min-height: 40px;
-  }
-  .briefTop .briefConfig,
   .briefStatus .link {
     min-height: 44px;
-  }
-  .briefTop .briefConfig {
-    width: 44px;
-    margin-block: -10px;
   }
   .briefOvernight {
     gap: 8px;
@@ -494,11 +469,12 @@ button.briefFinding:hover .lucide {
   }
 }
 @media (max-width: 359px) {
-  .briefActions {
-    gap: 4px;
+  .briefActions :is(time, .briefUpdating) {
+    font-size: 11px;
+    margin-right: 0;
   }
-  .briefRefresh {
-    font-size: 12px;
+  .briefCopy h3 {
+    font-size: 19px;
   }
   .briefTop > h2,
   .briefTop .link {

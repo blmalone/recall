@@ -136,7 +136,7 @@ export function workPatterns(model: Model, activityDates: string[]) {
             ];
       })
       .sort((a, b) => a.error - b.error);
-    if (ranked.length) return { n: indices.length, ordinary, ranked };
+    return ranked.length ? { n: indices.length, ordinary, ranked } : undefined;
   }
   return {
     total: dates.length,

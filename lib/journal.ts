@@ -9,7 +9,7 @@ export const patterns = {
   mixed: { label: "Both", hint: "Relief and a flare", color: "#b6adff" },
   steady: { label: "Neither", hint: "No clear shift", color: "#8794a6" },
 } as const;
-export type Pattern = keyof typeof patterns;
+type Pattern = keyof typeof patterns;
 export const patternKeys = Object.keys(patterns) as Pattern[];
 export const moods = ["Very low", "Low", "Okay", "Good", "Very good"];
 export const impactLabels = [

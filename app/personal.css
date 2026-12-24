@@ -76,7 +76,7 @@
 
 /* Journal */
 .moodPatterns {
-  padding: 20px var(--pad);
+  padding: 18px var(--pad) 10px;
   margin-bottom: var(--gap);
 }
 .moodPatterns > .row {
@@ -415,15 +415,12 @@
   color: var(--muted);
   margin-top: 2px;
 }
-.journalSafety h3 {
+.journalSafety summary {
   font-size: 14px;
   color: var(--sub);
 }
 .journalSafety p {
   font-size: 13px;
-  margin-top: 6px;
-}
-.journalSafety details {
   margin-top: 6px;
 }
 .journalSafety a {

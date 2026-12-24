@@ -441,21 +441,17 @@ function Guidance() {
     <aside className="journalSafety">
       <ShieldCheck />
       <div>
-        <h3>About this journal</h3>
-        <p>
-          Windows mean relief. Waves mean flares. Neither tells you whether
-          symptoms are returning or caused by withdrawal. Plan medication
-          changes with your prescriber and contact them promptly if symptoms
-          worsen.
-        </p>
         <p>
           No one monitors this journal. If you feel unsafe or might harm
           yourself, seek urgent help from local emergency services now.
         </p>
         <details>
-          <summary>About the measures</summary>
+          <summary>About this journal</summary>
           <p>
-            The optional labels are personal observations.{" "}
+            Windows mean relief. Waves mean flares. Neither tells you whether
+            symptoms are returning or caused by withdrawal. Plan medication
+            changes with your prescriber and contact them promptly if symptoms
+            worsen.{" "}
             <a
               target="_blank"
               rel="noreferrer"

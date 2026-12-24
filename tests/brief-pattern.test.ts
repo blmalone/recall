@@ -282,7 +282,9 @@ test("planner questions cannot run backwards through sleep, reuse a check with a
     split: "logged",
   }));
   const checked = (q: HistoryPlan["checks"]) =>
-    history.investigate({ checks: q, daysAgo: [] }).checked;
+    history
+      .investigate({ checks: q, daysAgo: [] })
+      .facts.filter((f) => f.factor != null).length;
   assert.equal(checked(checks), 8);
   assert.equal(checked([checks[0], { ...checks[0], window: "all" }]), 1);
   assert.equal(checked([{ ...checks[0], lag: 0 }]), 0);
@@ -333,7 +335,7 @@ test("the writer sees the approved observation and uncertainty, never chart arra
     "fetch",
     async (_url: unknown, init: { body: string }) => {
       const body = JSON.parse(init.body);
-      const observations = JSON.parse(body.input);
+      const { observations } = JSON.parse(body.input);
       assert.equal(observations[0].followUp, present(morning.morning).takeaway);
       assert.equal(observations[1].support, "mixed");
       assert.doesNotMatch(
@@ -355,11 +357,18 @@ test("the writer sees the approved observation and uncertainty, never chart arra
       });
     },
   );
-  assert.equal((await interpret([morning, mixed])).evidence[0], morning);
+  const context = { details: [], heightCm: undefined, weightKg: undefined };
+  assert.equal(
+    (await interpret([morning, mixed], context)).evidence[0],
+    morning,
+  );
   copy = {
     headline: "Higher HRV",
     insight: "Your HRV averaged 52 ms.",
     evidence: [1],
   };
-  await assert.rejects(interpret([morning, mixed]), /Unsupported value/);
+  await assert.rejects(
+    interpret([morning, mixed], context),
+    /Unsupported value/,
+  );
 });

@@ -182,6 +182,7 @@ function related(model: Model): { summary: string; fact: Fact } | undefined {
       },
     };
   }
+  return undefined;
 }
 
 // Choose yesterday's exposures by tracking coverage before inspecting

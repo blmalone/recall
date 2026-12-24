@@ -253,12 +253,14 @@ export function DateNav({
       </button>
       <label className="datefield">
         <CalendarDays />
-        {value === today
-          ? "Today"
-          : prettyDate(
-              value,
-              value.slice(0, 4) === today.slice(0, 4) ? "short" : "long",
-            )}
+        <span>
+          {value === today
+            ? "Today"
+            : prettyDate(
+                value,
+                value.slice(0, 4) === today.slice(0, 4) ? "short" : "long",
+              )}
+        </span>
         <input
           aria-label={label}
           type="date"
@@ -306,7 +308,7 @@ export function Empty({
     </section>
   );
 }
-export type Range = { from: string; to: string; period: string };
+type Range = { from: string; to: string; period: string };
 export function preset(period: string, end: string, first: string): Range {
   const from = period === "all" ? first : shift(end, 1 - Number(period));
   return { from: from > end ? end : from, to: end, period };
