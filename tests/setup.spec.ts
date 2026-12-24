@@ -100,3 +100,21 @@ test("without server encryption, setup permits files but never asks for credenti
   await expect(dialog.locator("input")).toHaveCount(0);
   expect(submitted).toEqual([]);
 });
+
+test("a paused brief can be cleared without granting more access", async ({
+  page,
+}) => {
+  const { dialog, submitted } = await start(page, {
+    dailyBrief: { available: true, enabled: false, paused: true },
+  });
+  await page.getByRole("button", { name: /Daily brief.*Paused/ }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Turn on daily brief" }),
+  ).toBeVisible();
+  expect(submitted).toEqual([]);
+  await dialog
+    .getByRole("button", { name: "Turn off and clear brief" })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(submitted).toEqual([{ op: "briefPreference", enabled: false }]);
+});
