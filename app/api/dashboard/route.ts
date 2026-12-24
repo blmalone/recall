@@ -58,19 +58,18 @@ const day = z
   .string()
   .length(10)
   .refine((d) => validDay(d) && d >= "2013-01-01");
+const briefPreference = z.strictObject({
+  op: z.literal("briefPreference"),
+  scope: z.enum(briefScopes),
+  oura: z.boolean().optional(),
+  ouraRevision: z.uuid().optional(),
+});
 const action = z.discriminatedUnion("op", [
   z.discriminatedUnion("enabled", [
-    z.strictObject({
-      op: z.literal("briefPreference"),
-      enabled: z.literal(false),
-    }),
-    z.strictObject({
-      op: z.literal("briefPreference"),
-      enabled: z.literal(true),
-      scope: z.enum(briefScopes),
-      oura: z.boolean().optional(),
-      ouraRevision: z.uuid().optional(),
-    }),
+    briefPreference
+      .partial({ scope: true })
+      .extend({ enabled: z.literal(false) }),
+    briefPreference.extend({ enabled: z.literal(true) }),
   ]),
   z.strictObject({
     op: z.literal("dailyBrief"),
