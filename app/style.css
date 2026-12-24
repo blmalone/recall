@@ -112,6 +112,7 @@ select,
 summary,
 a,
 input[type="date"],
+input[type="radio"],
 input[type="checkbox"] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -1015,7 +1016,7 @@ dialog:has(.liftHistory, .exerciseSearch) {
   min-width: 0;
 }
 .picker select,
-input:not([type="range"], [type="checkbox"]) {
+input:not([type="range"], [type="checkbox"], [type="radio"]) {
   background: #111317;
   border: 1px solid var(--edge);
   border-radius: 10px;

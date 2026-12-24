@@ -234,10 +234,6 @@ function Screen({
           ))}
         </fieldset>
       ))}
-      <small>
-        The PHQ-2 screens for symptoms. It can’t tell you the cause or guide
-        medication changes. No one monitors your answers.
-      </small>
     </>
   );
 }

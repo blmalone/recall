@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Download,
   Pencil,
-  ShieldCheck,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import {
@@ -213,7 +212,7 @@ function TwoWeek({
         <h2>Two-week check</h2>
         <span className="journalTag">PHQ-2</span>
       </div>
-      {score !== undefined && last && (
+      {score !== undefined && last ? (
         <>
           <div className="screenScore">
             <strong>
@@ -224,18 +223,11 @@ function TwoWeek({
               Last check<small>{prettyDate(last, "long")}</small>
             </span>
           </div>
-          {score >= 3 && (
-            <p className="checkAdvice">
-              At 3 or above, discuss your symptoms with a clinician. This isn’t
-              a diagnosis.
-            </p>
-          )}
+          <p>Higher scores mean more frequent symptoms.</p>
         </>
+      ) : (
+        <p>Two questions on low mood and loss of interest.</p>
       )}
-      <p>
-        Two questions on low mood and loss of interest. Higher scores mean more
-        frequent symptoms.
-      </p>
       {due ? (
         <button
           className="button subtle"
@@ -432,58 +424,6 @@ function MoodOverview({
   );
 }
 
-function Guidance() {
-  return (
-    <aside className="journalSafety">
-      <ShieldCheck />
-      <div>
-        <p>
-          No one monitors this journal. If you feel unsafe or might harm
-          yourself, seek urgent help from local emergency services now.
-        </p>
-        <details>
-          <summary>About this journal</summary>
-          <p>
-            Windows mean relief. Waves mean flares. Neither tells you whether
-            symptoms are returning or caused by withdrawal. Plan medication
-            changes with your prescriber and contact them promptly if symptoms
-            worsen.{" "}
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href="https://www.nice.org.uk/guidance/ng215/evidence/d-withdrawal-symptoms-pdf-11018568641#page=77"
-            >
-              NICE describes windows and waves
-            </a>{" "}
-            as terms used by patient groups. Neither is a clinical stage.
-          </p>
-          <p>
-            The{" "}
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href="https://pubmed.ncbi.nlm.nih.gov/14583691/"
-            >
-              PHQ-2
-            </a>{" "}
-            is a studied screen for depressive symptoms. Each answer adds 0–3
-            points. Any score can miss distress. Talk with a clinician about
-            concerns regardless of the score.{" "}
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href="https://www.nice.org.uk/guidance/ng222/chapter/Recommendations#stopping-antidepressant-medication"
-            >
-              NICE guidance on stopping antidepressants
-            </a>
-            .
-          </p>
-        </details>
-      </div>
-    </aside>
-  );
-}
-
 export function MoodJournal({
   model,
   reload,
@@ -610,7 +550,6 @@ export function MoodJournal({
           trend={trend}
         />
       </div>
-      <Guidance />
       {editing && (
         <JournalEditor
           editing={editing}

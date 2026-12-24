@@ -40,6 +40,9 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await expect(choice("Okay")).toHaveAttribute("aria-pressed", "true");
   await quick.getByRole("link", { name: "Mood history" }).click();
   await expect(page.locator(".moodMean")).toContainText("3/5");
+  await expect(
+    page.getByText(/No one monitors|About this journal/),
+  ).toHaveCount(0);
   const calendar = page.getByRole("group", { name: "Last four weeks" });
   const cells = calendar.getByRole("button");
   await expect(cells).toHaveCount(28);
@@ -69,18 +72,27 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await expect(page.locator(".journalCaption")).toContainText("1 of 365 days");
   await noOverflow(page);
   await page.getByRole("button", { name: "Take optional check" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Save PHQ-2" }),
-  ).toBeDisabled();
+  const saveCheck = dialog.getByRole("button", { name: "Save PHQ-2" });
+  await expect(saveCheck).toBeDisabled();
+  await expect(saveCheck).toBeInViewport({ ratio: 0.99 });
+  await expect(dialog).not.toContainText("No one monitors");
   await dialog.getByRole("radio", { name: "Several days" }).first().check();
   await dialog
     .getByRole("radio", { name: "More than half the days" })
     .last()
     .check();
-  await dialog.getByRole("button", { name: "Save PHQ-2" }).click();
+  await saveCheck.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".screenScore")).toContainText("3/6");
-  await expect(page.getByText(/discuss your symptoms/)).toBeVisible();
+  await expect(
+    page.getByText(`Next check · ${prettyDate(shift(today, 14), "long")}`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit latest check" }).click();
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(2);
+  await expect(
+    dialog.getByRole("button", { name: "Delete this PHQ-2 check" }),
+  ).toBeInViewport({ ratio: 0.99 });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.locator(".journalDetail")).toContainText("Test log");
   await page.getByRole("button", { name: "Both · Edit" }).click();
