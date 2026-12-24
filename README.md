@@ -10,9 +10,13 @@ A private dashboard for mood, focus, recovery and training. Sign in with Google 
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
 
+## Arrange Overview
+
+Choose **Arrange** beside the Overview title. Drag a handle or tap the arrows, then **Save**. Your order follows your account across devices. **Reset order** restores the starting layout. The owner starts with Daily focus first and invited members with Mood first. Both are available to everyone. Sections without data keep their place for when they return.
+
 ## Daily mood
 
-Tap one of five faces on Overview to save an overall mood for the day. You can change it, undo it or tap a recent day to go back. Open **History** for a four-week calendar. Pick any date to view or edit it, or switch to 90 days, a year or all your data for a chart. Logging is optional. Blank days are gaps, and a day has at most one rating. There are no streaks or reminders. Invited accounts start with mood on Overview. Anyone can change this under **Settings → Time zone, units & profile** or open **Mood history** directly.
+Tap one of five faces on Overview to save an overall mood for the day. You can change it, undo it or tap a recent day to go back. Open **History** for a four-week calendar. Pick any date to view or edit it, or switch to 90 days, a year or all your data for a chart. Logging is optional. Blank days are gaps, and a day has at most one rating. There are no streaks or reminders.
 
 **Insights → Mood patterns** uses the date you rated, including backdated entries. Monday’s rating is paired with sleep ending Monday morning or workouts logged on Monday. Sleep is rounded to minutes and split at the median of the paired nights in your range. Nights exactly at the cutoff go in the longer group. For workouts, a missing log only counts when there is tracking coverage. A rating may come before the workout.
 
@@ -166,13 +170,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/010_private_journal.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/011_owner_passkey.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/012_strava.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/013_oura_activities.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/014_overview_order.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 013. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 014. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 

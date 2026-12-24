@@ -16,6 +16,7 @@ import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
 import { journalSchema } from "../../../lib/journal";
 import { focusSchema, focusTests } from "../../../lib/focus";
+import { overviewSections } from "../../../lib/overview-order";
 import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
@@ -142,9 +143,15 @@ const action = z.discriminatedUnion("op", [
     op: z.literal("settings"),
     zone: z.string().max(100).refine(validZone),
     weight: z.enum(["kg", "lb"]),
-    moodFirst: z.boolean().optional(),
     heightCm: z.number().positive().max(300).optional(),
     weightKg: z.number().positive().max(1000).optional(),
+  }),
+  z.strictObject({
+    op: z.literal("overviewOrder"),
+    order: z
+      .array(z.enum(overviewSections))
+      .length(overviewSections.length)
+      .refine((ids) => new Set(ids).size === ids.length),
   }),
   z.object({ op: z.literal("workout"), id: z.string().max(200) }),
   z.object({
@@ -300,6 +307,9 @@ export async function POST(req: NextRequest) {
         break;
       case "settings":
         await db.saveSettings(owner, a);
+        break;
+      case "overviewOrder":
+        await db.saveOverviewOrder(owner, a.order);
         break;
       case "remove":
         await db.remove(owner, a.provider);

@@ -1,0 +1,151 @@
+/* Keep reading order the same on wide screens and phones. */
+.overviewStack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+.overviewStack > * {
+  min-width: 0;
+  flex: 1 0 100%;
+  margin-block: 0;
+}
+.overviewStack ~ :is(.connectOptional, .habitFallback) {
+  margin-top: var(--gap);
+}
+@media (min-width: 761px) {
+  .overviewStack > :is(.training, .preview) {
+    flex: 1.4 1 48%;
+  }
+  .overviewStack > .signals {
+    flex: 1 1 38%;
+    min-width: min(334px, 100%);
+  }
+}
+
+.overviewHeading,
+.arrangeActions,
+.arrangeList li {
+  display: flex;
+  align-items: center;
+}
+.overviewHeading {
+  gap: 14px;
+}
+.arrangeButton {
+  color: var(--muted);
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 10px;
+  padding-inline: 8px;
+}
+.arrangeButton:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .overviewHeading {
+    gap: 3px;
+  }
+  .arrangeButton {
+    font-size: 12px;
+    gap: 5px;
+    margin-block: -4px;
+  }
+  .arrangeButton svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 369px) {
+  .arrangeButton {
+    width: 40px;
+  }
+  .arrangeButton span {
+    display: none;
+  }
+}
+
+.arrangeList {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arrangeList li {
+  height: clamp(46px, 6.6dvh, 54px);
+  position: relative;
+  border-radius: 11px;
+  font-weight: 500;
+  background: var(--panel);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrangeList:has(.held) li:not(.held) {
+    transition: transform 0.16s ease;
+  }
+}
+.arrangeList .held {
+  z-index: 1;
+  background: var(--raised);
+  color: var(--green);
+  box-shadow:
+    0 5px 22px #0005,
+    inset 0 0 0 1px #8de4c543;
+}
+.arrangeGrip {
+  height: 100%;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.arrangeGrip:active {
+  cursor: grabbing;
+  color: var(--green);
+}
+.arrangeLabel {
+  flex: 1;
+}
+.arrangeList .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--sub);
+}
+.arrangeList .icon:disabled {
+  opacity: 0.22;
+}
+.arrangeActions {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 12px;
+}
+.arrangeActions .button {
+  min-height: 44px;
+  min-width: 100px;
+}
+.arrangeActions .link {
+  min-height: 44px;
+}
+.arrangeActions .link:disabled {
+  color: var(--muted);
+}
+@media (max-width: 359px) {
+  .arrangeList {
+    font-size: 13px;
+  }
+}
+@media (max-height: 640px) {
+  .modal:has(.arrangeList) {
+    padding-block: 12px;
+  }
+  .modal:has(.arrangeList) > .row {
+    margin-bottom: 6px;
+  }
+  .arrangeActions {
+    margin-top: 6px;
+    padding-top: 8px;
+  }
+}

@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
   ChevronRight,
-  ChevronDown,
-  Focus,
+  SlidersHorizontal,
   Footprints,
   Heart,
   HeartPulse,
@@ -14,14 +13,15 @@ import {
 } from "lucide-react";
 import { prettyDate, shift, days } from "../lib/calendar";
 import { type Metric, type Model, format, baseline } from "../lib/metrics";
+import { overviewOrder, type OverviewSection } from "../lib/overview-order";
+import { ArrangeOverview } from "./arrange-overview";
 import type { Controls } from "./client";
 import { Training } from "./training";
 import { OuraActivities } from "./activities";
 import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
-import { GettingStarted } from "./settings";
 import { TodayPulse } from "./pulse";
-import { QuickMood, pinned } from "./mood";
+import { QuickMood } from "./mood";
 import { FocusStrip } from "./focus-strip";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
@@ -219,35 +219,79 @@ function Preview({
     </section>
   );
 }
-export function Overview(controls: Controls) {
+export function Overview({
+  saveOrder,
+  ...controls
+}: Controls & { saveOrder: (order: OverviewSection[]) => Promise<void> }) {
+  const [arranging, setArranging] = useState(false);
   const { model, open, trend, sync, busy } = controls;
-  const { data, today, first, latest, hasRing } = model;
+  const { data, today, first, hasRing } = model;
   const [chosen, setDate] = useState("");
   const connected = data.sources.oura;
   const min =
     connected?.connected && !connected.full && first > "2013-01-01"
       ? "2013-01-01"
       : first;
-  const earliest =
-    pinned(data) && min > shift(today, -6) ? shift(today, -6) : min;
+  const earliest = [min, shift(today, -6)].sort()[0];
   const date = chosen && chosen <= today && chosen >= earliest ? chosen : today;
   const ringDays = Object.keys(data.ring)
     .filter((d) => d <= date)
     .sort();
+
   const latestRing = ringDays.at(-1);
-  if (
-    !pinned(data) &&
-    !latest &&
-    !data.habits.length &&
-    !data.sources.hevy &&
-    !connected
-  )
-    return <GettingStarted {...controls} />;
+  const order = overviewOrder(data.member, data.settings.overviewOrder);
+  const sections: Record<OverviewSection, ReactNode> = {
+    focus: (date === today ||
+      data.focus?.[date] ||
+      data.workRatings?.[date]) && <FocusStrip {...controls} date={date} />,
+    mood: (
+      <QuickMood
+        key={date}
+        model={model}
+        day={date}
+        recordJournal={controls.recordJournal}
+        reload={controls.reload}
+        selectOverview={(next) => setDate(next === today ? "" : next)}
+      />
+    ),
+    scores: hasRing && <Scores model={model} date={date} trend={trend} />,
+    pulse: hasRing &&
+      date === today &&
+      connected?.trace?.day === today &&
+      connected.trace.points.length > 0 && (
+        <TodayPulse trace={connected.trace} zone={data.settings.zone} />
+      ),
+    training: data.sources.hevy && (
+      <Training key={date} model={model} date={date} trend={trend} />
+    ),
+    metrics: hasRing && <Signals model={model} date={date} trend={trend} />,
+    activities: connected?.activities?.some((a) => a.day <= date) && (
+      <OuraActivities key={date} controls={controls} date={date} />
+    ),
+    trend: hasRing && model.available.some((m) => m.group === "Oura") && (
+      <Preview model={model} date={date} trend={trend} />
+    ),
+  };
+  const available = order.filter((id) => sections[id]);
   return (
     <>
       <div className="pageTitle overviewTitle">
         <div>
-          <h1>Overview</h1>
+          <div className="overviewHeading">
+            <h1>Overview</h1>
+            {available.length > 1 && (
+              <button
+                className="link arrangeButton"
+                type="button"
+                aria-label="Arrange overview"
+                title="Arrange overview"
+                onClick={() => setArranging(true)}
+              >
+                <SlidersHorizontal />
+                <span>Arrange</span>
+              </button>
+            )}
+          </div>
           <p>
             <span className="longDate">{prettyDate(date, "full")}</span>
             <span className="shortDate">
@@ -268,17 +312,6 @@ export function Overview(controls: Controls) {
           <DateNav today={today} min={earliest} value={date} set={setDate} />
         </div>
       </div>
-      {pinned(data) && (
-        <QuickMood
-          key={date}
-          model={model}
-          day={date}
-          recordJournal={controls.recordJournal}
-          reload={controls.reload}
-          selectOverview={(next) => setDate(next === today ? "" : next)}
-        />
-      )}
-      {!pinned(data) && <FocusStrip {...controls} date={date} />}
       <EarlierReadings
         model={model}
         sync={sync}
@@ -304,47 +337,33 @@ export function Overview(controls: Controls) {
           )}
         </div>
       )}
-      {hasRing && (
-        <>
-          {!data.ring[date] && (
-            <div className="missingDay">
-              No Oura readings for this day.{" "}
-              {latestRing && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => setDate(latestRing)}
-                >
-                  View {prettyDate(latestRing)} <ChevronRight />
-                </button>
-              )}
-            </div>
+      {hasRing && !data.ring[date] && (
+        <div className="missingDay">
+          No Oura readings for this day.{" "}
+          {latestRing && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => setDate(latestRing)}
+            >
+              View {prettyDate(latestRing)} <ChevronRight />
+            </button>
           )}
-          <Scores model={model} date={date} trend={trend} />
-          {date === today &&
-            connected?.trace?.day === today &&
-            connected.trace.points.length > 0 && (
-              <TodayPulse trace={connected.trace} zone={data.settings.zone} />
-            )}
-        </>
-      )}
-      {(hasRing || data.sources.hevy) && (
-        <div className="dailyLayout">
-          {data.sources.hevy ? (
-            <Training key={date} model={model} date={date} trend={trend} />
-          ) : (
-            <Preview model={model} date={date} trend={trend} />
-          )}
-          {hasRing && <Signals model={model} date={date} trend={trend} />}
         </div>
       )}
-      <OuraActivities
-        key={"activities:" + date}
-        controls={controls}
-        date={date}
-      />
-      {hasRing && data.sources.hevy && (
-        <Preview model={model} date={date} trend={trend} />
+      <div className="overviewStack">
+        {available.map((id) => (
+          <Fragment key={id}>{sections[id]}</Fragment>
+        ))}
+      </div>
+      {arranging && (
+        <ArrangeOverview
+          order={order}
+          defaults={overviewOrder(data.member)}
+          available={available}
+          close={() => setArranging(false)}
+          save={saveOrder}
+        />
       )}
       {!hasRing && !data.sources.hevy && !!data.habits.length && (
         <div className="panel habitFallback">
@@ -360,9 +379,7 @@ export function Overview(controls: Controls) {
       )}
       {!hasRing &&
         !connected &&
-        pinned(data) &&
-        !data.habits.length &&
-        !data.sources.hevy && (
+        (!data.habits.length && !data.sources.hevy ? (
           <a className="panel connectOptional" href="#settings">
             <span>
               <b>Connect your data</b>
@@ -370,10 +387,7 @@ export function Overview(controls: Controls) {
             </span>
             <ChevronRight />
           </a>
-        )}
-      {!hasRing &&
-        !connected &&
-        (!pinned(data) || data.habits.length > 0 || data.sources.hevy) && (
+        ) : (
           <section className="panel nudge">
             <ZoomIn />
             <div>
@@ -390,16 +404,7 @@ export function Overview(controls: Controls) {
               Connect Oura
             </button>
           </section>
-        )}
-      {pinned(data) &&
-        (date === today || data.focus?.[date] || data.workRatings?.[date]) && (
-          <details className="focusFold">
-            <summary>
-              <Focus /> Focus and work <ChevronDown />
-            </summary>
-            <FocusStrip {...controls} date={date} />
-          </details>
-        )}
+        ))}
       {hasRing && (
         <p className="afterword">
           Averages use the previous 30 days. Missing readings are excluded.

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as db from "../lib/db";
+import { overviewOrder } from "../lib/overview-order";
 import { parseExport } from "../lib/habitkit";
 import { dayAt, shift } from "../lib/calendar";
 import { seal } from "../lib/vault";
@@ -174,7 +175,8 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: /HabitKit/ }).click();
+  await page.getByRole("link", { name: /Connect your data/ }).click();
+  await page.getByRole("button", { name: "Import JSON" }).click();
   const dialog = page.getByRole("dialog");
   async function upload(file: unknown) {
     await dialog.locator("input[type=file]").setInputFiles({
@@ -191,7 +193,6 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   );
   await dialog.getByText("Import habits").click();
   expect((await send).postData()).not.toContain("discard this");
-  await page.getByRole("link", { name: "Settings" }).click();
   await page.getByText("Update import").click();
   await upload(file);
   await dialog.getByText("Import habits").click();
@@ -2001,11 +2002,6 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const today = dayAt(new Date(), "America/New_York");
-  await db.saveSettings(owner, {
-    zone: "America/New_York",
-    weight: "kg",
-    moodFirst: true,
-  });
   await page.goto("/");
   const dialog = page.getByRole("dialog");
   const quick = page.getByRole("region", { name: "Mood check-in" });
@@ -2094,11 +2090,6 @@ test("rapid changes keep the final choice, recover from a lost connection and pr
   await page.setViewportSize({ width: 320, height: 650 });
   const today = dayAt(new Date(), "America/New_York");
   const past = shift(today, -1);
-  await db.saveSettings(owner, {
-    zone: "America/New_York",
-    weight: "kg",
-    moodFirst: true,
-  });
   await db.saveJournal(owner, today, { pattern: "wave", note: "a saved note" });
   let fail = false;
   await page.route("**/api/dashboard", async (route) => {
@@ -2416,11 +2407,6 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
   page,
 }) => {
   await populate();
-  await db.saveSettings(owner, {
-    zone: "America/New_York",
-    weight: "kg",
-    moodFirst: true,
-  });
   const revision = await db.revision(owner, "oura");
   const today = dayAt(new Date(), "America/New_York");
   const { ring } = sample();
@@ -2640,4 +2626,173 @@ test("a missed distance stays visible as a gap in the plot, summary and daily ta
     .selectOption({ label: "Sessions" });
   await expect(page.locator(".stats")).toContainText("1 session");
   await expect(page.locator(".chartBlank")).toHaveCount(0);
+});
+
+test("Overview keeps both check-ins visible with different starting orders", async ({
+  page,
+}) => {
+  await db.transaction(owner, async (sql) => {
+    await sql`insert into health.preferences(zone,weight,mood_first) values ('UTC','lb',false)`;
+  });
+  const view = await db.dashboard(owner, "owner@example.org");
+  expect(view.settings).toEqual({ zone: "UTC", weight: "lb" });
+  let member = false;
+  await page.route("**/api/dashboard", (route) => {
+    if (route.request().method() !== "GET") return route.abort();
+    return route.fulfill({ json: { ...view, member } });
+  });
+  for (const isMember of [false, true]) {
+    member = isMember;
+    await page.setViewportSize({ width: isMember ? 320 : 1280, height: 800 });
+    await page.goto("/");
+    const mood = page.getByRole("region", { name: "Mood check-in" });
+    await expect(mood).toBeInViewport();
+    await expect(
+      mood
+        .getByRole("group", { name: "Overall mood for the day" })
+        .getByRole("button"),
+    ).toHaveCount(5);
+    await expect(
+      page.locator(".overviewStack > :first-child"),
+    ).toHaveAccessibleName(member ? "Mood check-in" : "Daily focus and work");
+    await page.getByRole("button", { name: /Daily focus/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator(".testList button")).toHaveCount(3);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await noOverflow(page);
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: /Time zone/ }).click();
+    await expect(dialog.getByLabel("Weight unit")).toHaveValue("lb");
+    await expect(
+      page.getByRole("checkbox", { name: /one-tap mood/ }),
+    ).toHaveCount(0);
+  }
+  expect((await db.dashboard(owner, "owner@example.org")).journal).toEqual({});
+});
+
+test("Arrange overview saves across devices, can be cancelled or reset, and keeps other accounts separate", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const profile = {
+    zone: "UTC",
+    weight: "lb",
+    heightCm: 174,
+    weightKg: 71,
+  } as const;
+  await db.saveSettings(owner, profile);
+  const other = "another-account";
+  const first = page.locator(".overviewStack > :first-child");
+  const arrange = page.getByRole("button", { name: "Arrange overview" });
+  const dialog = page.getByRole("dialog", { name: "Arrange overview" });
+  const up = dialog.getByRole("button", { name: "Move Mood up" });
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await page.goto("/");
+  await arrange.click();
+  await expect(save).toBeDisabled();
+  await up.click();
+  await expect(up).toBeDisabled();
+  await noOverflow(page);
+  await page.keyboard.press("Escape");
+  await expect(first).toHaveAccessibleName("Daily focus and work");
+
+  await arrange.click();
+  await up.press("Enter");
+  let fail = true;
+  await page.route("**/api/dashboard", (route) => {
+    const req = route.request();
+    if (
+      fail &&
+      req.method() === "POST" &&
+      req.postDataJSON().op === "overviewOrder"
+    ) {
+      fail = false;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("Unable to connect");
+  await expect(up).toBeDisabled();
+  await save.click();
+  await expect(first).toHaveAccessibleName("Mood check-in");
+  const order = overviewOrder(true);
+  expect((await db.dashboard(owner, "owner@example.org")).settings).toEqual({
+    ...profile,
+    overviewOrder: order,
+  });
+  expect(
+    (await db.dashboard(other, "other@example.org")).settings.overviewOrder,
+  ).toBeUndefined();
+
+  await db.saveSettings(owner, { ...profile, weight: "kg" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(first).toHaveAccessibleName("Mood check-in");
+  await arrange.click();
+  await dialog.getByRole("button", { name: "Reset order" }).click();
+  await save.click();
+  await expect(first).toHaveAccessibleName("Daily focus and work");
+  const data = (await (await request.get("/api/dashboard")).json()).settings;
+  expect(data).toEqual({
+    ...profile,
+    weight: "kg",
+    overviewOrder: overviewOrder(),
+  });
+});
+
+test("Arrange overview supports dragging past multiple sections with missing sources", async ({
+  page,
+}) => {
+  await populate();
+  await mockRing(page);
+  await page.goto("/");
+  await expect(page.locator(".scores")).toBeVisible();
+  await page.getByRole("button", { name: "Arrange overview" }).click();
+  const dialog = page.getByRole("dialog", { name: "Arrange overview" });
+  const items = dialog.getByRole("listitem");
+  const grip = items.filter({ hasText: "Mood" }).locator(".arrangeGrip");
+  const target = items.filter({ hasText: "Oura scores" });
+  await grip.dragTo(target, { targetPosition: { x: 22, y: 22 } });
+  await expect(items.nth(1)).toHaveText("Mood");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".scores")).toBeVisible();
+  await expect(
+    page.locator(".overviewStack > :nth-child(2)"),
+  ).toHaveAccessibleName("Mood check-in");
+  const { settings } = await db.dashboard(owner, "owner@example.org");
+  expect(settings.overviewOrder).toEqual([
+    "focus",
+    "mood",
+    "pulse",
+    "scores",
+    "training",
+    "metrics",
+    "activities",
+    "trend",
+  ]);
+});
+
+test("Overview rejects invalid orders and cannot be used to edit another account", async ({
+  request,
+}) => {
+  const order = overviewOrder();
+  for (const body of [
+    { order: order.slice(1) },
+    { order: ["unknown", ...order.slice(1)] },
+    { order: ["mood", ...order.slice(1)] },
+    { order, owner: "another-account" },
+  ]) {
+    const response = await request.post("/api/dashboard", {
+      headers: { origin },
+      data: { op: "overviewOrder", ...body },
+    });
+    expect(response.status()).toBe(400);
+  }
+  expect(
+    (await db.dashboard(owner, "owner@example.org")).settings.overviewOrder,
+  ).toBeUndefined();
 });

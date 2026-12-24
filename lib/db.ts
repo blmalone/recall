@@ -11,6 +11,7 @@ import { habitChanges } from "./habitkit";
 import { workoutChanges, fetchWorkout, workouts } from "./hevy";
 import { workingSets } from "./training";
 import { members } from "./household";
+import type { OverviewSection } from "./overview-order";
 import { history, heartRates, renew, ouraSubject, type Grant } from "./oura";
 import { mergeRing, replaceReadings } from "./ring";
 import { apiStorageApproved } from "./storage";
@@ -61,12 +62,12 @@ export async function close() {
 const fallback: Settings = { zone: "America/New_York", weight: "kg" };
 async function preferences(sql: Tx): Promise<Settings> {
   const [p] =
-    await sql`select zone,weight,height_cm,weight_kg,mood_first from health.preferences`;
+    await sql`select zone,weight,height_cm,weight_kg,overview_order from health.preferences`;
   return p
     ? {
         zone: p.zone,
         weight: p.weight,
-        moodFirst: p.mood_first ?? undefined,
+        overviewOrder: p.overview_order ?? undefined,
         heightCm: p.height_cm ?? undefined,
         weightKg: p.weight_kg ?? undefined,
       }
@@ -348,15 +349,24 @@ export function clearJournal(owner: string, revisions: string[]) {
   });
 }
 
+// A layout edit from a second device must not replace a newer profile or time zone.
+export function saveOverviewOrder(owner: string, order: OverviewSection[]) {
+  return transaction(owner, async (sql) => {
+    await sql`insert into health.preferences(zone,overview_order)
+      values(${fallback.zone},${order}::text[])
+      on conflict(owner) do update set overview_order=excluded.overview_order`;
+  });
+}
+
 export function saveSettings(
   owner: string,
-  { zone, weight, heightCm, weightKg, moodFirst }: Settings,
+  { zone, weight, heightCm, weightKg }: Settings,
 ) {
   return transaction(owner, async (sql) => {
-    await sql`insert into health.preferences(zone,weight,height_cm,weight_kg,mood_first)
-      values(${zone},${weight},${heightCm ?? null},${weightKg ?? null},${moodFirst ?? null})
+    await sql`insert into health.preferences(zone,weight,height_cm,weight_kg)
+      values(${zone},${weight},${heightCm ?? null},${weightKg ?? null})
       on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight,
-      height_cm=excluded.height_cm,weight_kg=excluded.weight_kg,mood_first=coalesce(excluded.mood_first,health.preferences.mood_first)`;
+      height_cm=excluded.height_cm,weight_kg=excluded.weight_kg`;
   });
 }
 

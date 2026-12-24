@@ -1063,38 +1063,6 @@
   }
 }
 
-.focusFold {
-  margin-top: var(--gap);
-}
-.focusFold summary {
-  display: flex;
-  min-height: 48px;
-  list-style: none;
-  gap: 10px;
-  align-items: center;
-  justify-content: flex-start;
-  font-size: 13px;
-  color: var(--muted);
-}
-.focusFold summary::-webkit-details-marker {
-  display: none;
-}
-.focusFold summary svg:last-child {
-  margin-left: auto;
-  transition: transform 0.2s;
-}
-.focusFold[open] summary svg:last-child {
-  transform: rotate(180deg);
-}
-.focusFold[open] .focusPanel {
-  animation: enter 0.18s both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .focusFold[open] .focusPanel {
-    animation: none;
-  }
-}
-
 .moodHistoryTop > div {
   scroll-margin-top: 14px;
 }

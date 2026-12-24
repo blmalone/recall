@@ -4,6 +4,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { Effect } from "effect";
 import { SignJWT } from "jose";
 import { ownerScope } from "../lib/owner-passkey";
+import { overviewOrder } from "../lib/overview-order";
 import { dayAt, shift } from "../lib/calendar";
 import { members } from "../lib/household";
 import * as db from "../lib/db";
@@ -269,6 +270,12 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
     ).toBe(403);
   }
   const own = (payload: unknown) => write(payload, memberCookie, memberTag);
+  const layout = { op: "overviewOrder", order: overviewOrder().reverse() };
+  expect((await write(layout, memberCookie, ownerTag)).status).toBe(409);
+  expect((await own(layout)).status).toBe(200);
+  expect((await write({ ...layout, order: overviewOrder(true) })).status).toBe(
+    200,
+  );
   expect((await own({ op: "invite", email: extra })).status).toBe(403);
   expect((await own({ op: "authorize", extended: true })).status).toBe(200);
   // Simulate a stale tab, same-named sources and identical record IDs.
@@ -310,6 +317,9 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
   ).toBe("B");
   const a = await (await read(ownerCookie)).json();
   const b = await (await read(memberCookie)).json();
+  expect(a.settings.overviewOrder).toEqual(overviewOrder(true));
+  expect(b.settings.overviewOrder).toEqual(layout.order);
+  expect(b.settings.zone).toBe("Europe/Dublin");
   expect(a.journal[date].entry).toEqual({ pattern: "wave" });
   expect(b.journal[date].entry).toEqual(entry.entry);
   expect(a.passkey).toBe(true);

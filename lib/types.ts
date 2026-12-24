@@ -1,4 +1,5 @@
 import type { Journal } from "./journal";
+import type { OverviewSection } from "./overview-order";
 import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
 export type Provider = "oura" | "habitkit" | "hevy";
@@ -6,7 +7,7 @@ export type Weight = "kg" | "lb";
 export type Settings = {
   zone: string;
   weight: Weight;
-  moodFirst?: boolean;
+  overviewOrder?: OverviewSection[];
   heightCm?: number;
   weightKg?: number;
 };

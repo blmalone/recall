@@ -775,7 +775,32 @@ export default function Home() {
         ) : page === "journal" ? (
           <MoodJournal key={journalDate} initial={journalDate} {...controls} />
         ) : page === "overview" || page === "invite" ? (
-          <Overview {...controls} />
+          <Overview
+            {...controls}
+            saveOrder={async (order) => {
+              try {
+                await api({ op: "overviewOrder", order });
+              } catch (error) {
+                if (error instanceof SignInRequired) await read();
+                throw error;
+              }
+              // Don't let an earlier refresh put the old order back.
+              latestRead.current++;
+              setAccount((current) => {
+                if (
+                  !current ||
+                  current.email !== data.email ||
+                  current.viewTag !== data.viewTag
+                )
+                  return current;
+                return {
+                  ...current,
+                  settings: { ...current.settings, overviewOrder: order },
+                };
+              });
+              notify("Overview updated");
+            }}
+          />
         ) : page === "trends" ? (
           <Trends {...controls} initial={selected} />
         ) : page === "insights" ? (

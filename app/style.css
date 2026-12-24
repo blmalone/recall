@@ -155,7 +155,6 @@ svg {
 .addOverlay,
 .connected,
 .brand,
-.security,
 .login small,
 .tools small {
   display: inline-flex;
@@ -207,8 +206,7 @@ svg {
   min-height: 32px;
 }
 .link svg,
-.secondary svg,
-.actionLabel svg {
+.secondary svg {
   width: 15px;
   height: 15px;
 }
@@ -307,7 +305,6 @@ nav a[aria-current] svg {
   font-size: 12px;
 }
 .tools small svg,
-.security svg,
 .login small svg,
 .hint svg {
   width: 14px;
@@ -447,51 +444,9 @@ nav a[aria-current] svg {
 .loading .brand {
   color: var(--text);
 }
-.start,
 .settings {
   max-width: 850px;
   margin: 0 auto;
-}
-.welcome {
-  isolation: isolate;
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse at 82% 55%, #243435, transparent 58%),
-    linear-gradient(125deg, #181e20, #15181e);
-  padding: 58px 42px;
-  margin-bottom: 22px;
-}
-.welcome > div {
-  max-width: 56%;
-}
-.welcome h1 {
-  margin: 20px 0 11px;
-  letter-spacing: -0.05em;
-  font-size: 34px;
-  text-wrap: balance;
-}
-.welcome p {
-  max-width: 370px;
-  color: var(--sub);
-  font-size: 15px;
-}
-.welcome .eyebrow {
-  color: var(--green);
-}
-.welcome .orbit {
-  position: absolute;
-  height: 150%;
-  width: 52%;
-  right: -3%;
-  top: -25%;
-  z-index: -1;
-}
-.security {
-  margin: 23px 0 0;
-  display: flex;
-  font-size: 12.5px;
-  line-height: 1.4;
 }
 .empty {
   margin-top: 26px;
@@ -505,8 +460,7 @@ nav a[aria-current] svg {
 
 /* Overview */
 .scores,
-.pair,
-.dailyLayout {
+.pair {
   display: grid;
   gap: var(--gap);
 }
@@ -569,10 +523,6 @@ nav a[aria-current] svg {
   background: rgb(var(--hue) / 0.08);
   border-radius: 6px;
   padding: 3px 6px;
-}
-.dailyLayout {
-  grid-template-columns: minmax(0, 1.4fr) minmax(360px, 1fr);
-  margin-top: var(--gap);
 }
 .preview,
 .signals,
@@ -753,9 +703,6 @@ nav a[aria-current] svg {
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
-.dailyLayout > :only-child {
-  grid-column: 1/-1;
-}
 .pair {
   margin-top: var(--gap);
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -763,9 +710,6 @@ nav a[aria-current] svg {
 }
 .pair > :only-child {
   grid-column: 1/-1;
-}
-.dailyLayout + .preview {
-  margin-top: var(--gap);
 }
 .training {
   display: flex;
@@ -1648,20 +1592,15 @@ input[type="checkbox"] {
 .sources {
   padding: 0 var(--pad);
 }
-.sources h2 {
-  padding: 24px 0 4px;
-}
 .source {
   display: flex;
   gap: 16px;
   align-items: center;
   width: 100%;
 }
-.intro,
 .sourceSettings {
   padding: 23px 0;
 }
-.intro + .intro,
 .sourceSettings + .sourceSettings {
   border-top: 1px solid var(--line);
 }
@@ -1699,16 +1638,10 @@ input[type="checkbox"] {
   font-size: 13px;
   letter-spacing: -0.008em;
 }
-.sourceActions,
-.actionLabel {
+.sourceActions {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-.actionLabel {
-  color: var(--green);
-  font-size: 13px;
-  font-weight: 500;
 }
 .sourceSettings .secondary {
   margin-left: 60px;
@@ -2037,12 +1970,10 @@ dialog::backdrop {
   .exerciseLink:hover,
   .trainingWeek:hover b,
   .signals button:hover > span:first-child,
-  .intro:hover .sourceTitle,
   td button:hover {
     color: var(--green);
   }
-  .link:hover,
-  .actionLabel:hover {
+  .link:hover {
     color: var(--text);
   }
   .danger:hover:not(:disabled) {
@@ -2089,9 +2020,6 @@ dialog::backdrop {
   .baseline {
     gap: 6px;
   }
-  .dailyLayout {
-    grid-template-columns: minmax(0, 1.19fr) minmax(348px, 1fr);
-  }
   .signals button {
     grid-template-columns: minmax(0, 1fr) 76px 76px;
   }
@@ -2107,9 +2035,6 @@ dialog::backdrop {
   }
   .top .tools small {
     display: none;
-  }
-  .dailyLayout {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .score {
     padding: 14px 12px;
@@ -2329,13 +2254,9 @@ dialog::backdrop {
     border-radius: 5px;
     padding: 1px 4px;
   }
-  .dailyLayout,
   .pair,
   .compareBody {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .dailyLayout:has(.preview) .signals {
-    grid-row: 1;
   }
   .signals button {
     grid-template-columns: minmax(0, 1fr) 83px 73px;
@@ -2505,31 +2426,6 @@ dialog::backdrop {
   .breakdown h2 {
     font-size: 16px;
   }
-  .welcome {
-    padding: 24px;
-    margin-bottom: var(--gap);
-  }
-  .welcome > div {
-    max-width: 100%;
-  }
-  .welcome .orbit {
-    position: relative;
-    top: auto;
-    right: auto;
-    width: auto;
-    height: 160px;
-    margin: -15px auto 12px;
-  }
-  .welcome h1 {
-    font-size: 26px;
-    margin: 13px 0 9px;
-  }
-  .welcome p {
-    font-size: 14px;
-  }
-  .sources h2 {
-    padding-top: 19px;
-  }
   .source {
     gap: 12px;
   }
@@ -2548,18 +2444,9 @@ dialog::backdrop {
   .sourceTitle small {
     font-size: 12px;
   }
-  .intro .actionLabel {
-    font-size: 0;
-    gap: 0;
-  }
-  .intro .actionLabel svg {
-    width: 18px;
-    height: 18px;
-  }
   .sourceSettings .source {
     flex-wrap: wrap;
   }
-  .intro,
   .sourceSettings {
     padding: 19px 0;
   }
@@ -2580,9 +2467,6 @@ dialog::backdrop {
   }
   .prefs {
     flex-wrap: wrap;
-  }
-  .security {
-    font-size: 11px;
   }
   .modal {
     padding: 19px 20px 22px;

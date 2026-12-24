@@ -19,10 +19,6 @@ import { api, message, type Controls } from "./client";
 import { DateNav } from "./shared";
 import { JournalEditor, type Editing } from "./journal-editor";
 
-export function pinned(data: Controls["model"]["data"]) {
-  return data.settings.moodFirst ?? !!data.member;
-}
-
 export function Face({ level }: { level: number }) {
   const paths = [
     "M7.8 17Q12 10 16.2 17",

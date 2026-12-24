@@ -36,9 +36,8 @@ import {
   newest,
   readFile,
 } from "./folder";
-import { Modal, Orbit, Picker, SourceMark } from "./shared";
+import { Modal, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
-import { FocusStrip } from "./focus-strip";
 import { OwnerPasskey, UnlinkGoogle } from "./access";
 
 const desc = {
@@ -48,45 +47,6 @@ const desc = {
 };
 function intro(source: Provider) {
   return source === "habitkit" ? "Import JSON" : "Connect";
-}
-export function GettingStarted(controls: Controls) {
-  const { model, open } = controls;
-  return (
-    <div className="start">
-      <section className="welcome panel">
-        <Orbit />
-        <div>
-          <h1>Welcome to Baseline</h1>
-          <p>Connect a source to see your 30-day averages.</p>
-        </div>
-      </section>
-      <FocusStrip {...controls} date={model.today} />
-      <section className="sources panel">
-        <h2>Data sources</h2>
-        {providers.map((p) => (
-          <button
-            key={p}
-            className="source intro"
-            type="button"
-            onClick={() => open(p)}
-          >
-            <SourceMark source={p} />
-            <span className="sourceTitle">
-              {names[p]}
-              <small>{desc[p]}</small>
-            </span>
-            <span className="actionLabel">
-              {model.data.sources[p] ? "Manage" : intro(p)} <ChevronRight />
-            </span>
-          </button>
-        ))}
-      </section>
-      <p className="security">
-        <LockKeyhole />
-        Private dashboard
-      </p>
-    </div>
-  );
 }
 type Props = Controls & {
   folder?: FolderLink;
@@ -542,9 +502,6 @@ export function Setup({
   const file = useRef<HTMLInputElement>(null);
   const data = model.data;
   const [zone, setZone] = useState(data.settings.zone);
-  const [moodFirst, setMoodFirst] = useState(
-    data.settings.moodFirst ?? !!data.member,
-  );
   const [weight, setWeight] = useState<Weight>(data.settings.weight);
   const [profile, setProfile] = useState(data.settings);
   const [values, setValues] = useState(() => fields(data.settings));
@@ -686,7 +643,6 @@ export function Setup({
               await submit(
                 {
                   op: "settings",
-                  moodFirst,
                   zone,
                   weight,
                   ...measurements(values, weight, profile),
@@ -786,14 +742,6 @@ export function Setup({
                 </>
               )}
             </div>
-            <label className="confirmBox">
-              <input
-                type="checkbox"
-                checked={moodFirst}
-                onChange={(event) => setMoodFirst(event.target.checked)}
-              />
-              Show one-tap mood on Overview
-            </label>
             <small>
               Time zone applies to today and Hevy. Oura and HabitKit keep their
               original dates.
