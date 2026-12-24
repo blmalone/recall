@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  ArrowRight,
   ChartNoAxesCombined,
   ChartSpline,
   Check,
@@ -22,7 +21,7 @@ import {
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
 import { mergeRing, updateOuraView } from "../lib/ring";
-import { Passkey, SetupLink } from "./access";
+import { Login, SetupLink } from "./access";
 import {
   SignInRequired,
   api,
@@ -34,7 +33,7 @@ import {
   type Controls,
   type TrendSelection,
 } from "./client";
-import { Brand, Orbit } from "./shared";
+import { Brand } from "./shared";
 import { MoodJournal } from "./journal";
 import { Overview } from "./overview";
 import { Settings } from "./settings";
@@ -49,7 +48,7 @@ import {
   type FolderLink,
 } from "./folder";
 import { habitChanges } from "../lib/habitkit";
-import { LiveChecks } from "./live";
+import { LiveChecks, usePulseHistory } from "./live";
 
 const FocusDialog = dynamic(() =>
   import("./focus").then((module) => module.FocusDialog),
@@ -83,54 +82,6 @@ const ouraIssues = new Map([
   ["save", "The connection could not be saved. Check your database settings."],
   ["changed", "Your connection changed in another tab. Reload this page."],
 ]);
-function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
-  const denied = new URLSearchParams(location.search).get("denied");
-  const linking = passkey && location.hash === "#link-google";
-  const setup = passkey && (!!invite || linking);
-  return (
-    <main className={setup ? "login invited" : "login"}>
-      {!setup && <Orbit />}
-      <Brand />
-      {setup ? (
-        <Passkey invite={invite} linking={linking} />
-      ) : (
-        <>
-          <p>Health & performance</p>
-          <a href="/auth/login" className="button">
-            Continue with Google <ArrowRight />
-          </a>
-          {passkey && <Passkey />}
-          {denied ? (
-            <small role="alert">
-              {denied === "account"
-                ? passkey
-                  ? "Try your passkey or a different Google account."
-                  : "Try a different Google account."
-                : "Google sign-in didn’t finish. Try again."}
-            </small>
-          ) : null}
-        </>
-      )}
-      <div className="policyLinks">
-        <a
-          href="/privacy"
-          target={invite ? "_blank" : undefined}
-          rel="noreferrer"
-        >
-          Privacy
-        </a>
-        <a
-          href="/terms"
-          target={invite ? "_blank" : undefined}
-          rel="noreferrer"
-        >
-          Terms
-        </a>
-      </div>
-    </main>
-  );
-}
-
 export default function Home() {
   const [account, setAccount] = useState<Dashboard>();
   const [oura, setOura] = useState<OuraView>();
@@ -543,55 +494,7 @@ export default function Home() {
     checkedOnOpen.current = true;
     void sync("habitkit", false, undefined, true);
   }, [folder, busy, panel, data, sync, now, today]);
-  // Heart-rate samples can take longer than the rest of the daily data.
-  // Load them in parallel with use of the dashboard and ignore obsolete reads.
-  const pulseRevision = oura?.pulse === "loading" ? oura.revision : undefined;
-  const pulseTo =
-    oura && zone ? (oura.pulseTo ?? dayAt(oura.synced, zone)) : undefined;
-  const pulseFrom =
-    oura?.pulseFrom ??
-    (oura && (Object.keys(oura.ring).sort()[0] ?? oura.from));
-  const historic = !!oura?.pulseTo;
-  useEffect(() => {
-    if (!pulseRevision || !pulseFrom || !pulseTo) return;
-    // Keep years of high-frequency data out of a single server request.
-    // Newest days appear first, with no overlapping local calendar days.
-    const to = pulseTo,
-      first = pulseFrom;
-    const from = [first, shift(to, historic ? -111 : -6)].sort()[1];
-    const more = from > first;
-    const controller = new AbortController();
-    void api<Pick<OuraView, "ring" | "trace">>(
-      { op: "pulse", revision: pulseRevision, from, to },
-      controller.signal,
-    )
-      .then(({ ring, trace }) => {
-        if (!controller.signal.aborted)
-          setOura((current) =>
-            current?.revision === pulseRevision && current.pulse === "loading"
-              ? {
-                  ...current,
-                  ring: mergeRing(current.ring, ring),
-                  trace: trace ?? current.trace,
-                  pulse: more ? "loading" : "ready",
-                  pulseTo: more ? shift(from, -1) : undefined,
-                  pulseFrom: first,
-                }
-              : current,
-          );
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof Problem && [401, 409].includes(error.status))
-          void read();
-        setOura((current) =>
-          current?.revision === pulseRevision
-            ? { ...current, pulse: "failed" }
-            : current,
-        );
-      });
-    return () => controller.abort();
-  }, [pulseRevision, pulseFrom, pulseTo, historic, read, zone]);
+  usePulseHistory(oura, zone, setOura, read);
   if (unauthorized) return <Login passkey={passkey} invite={invite} />;
   if (!model || !data)
     return (

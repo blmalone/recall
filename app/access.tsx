@@ -15,7 +15,7 @@ import {
 } from "@simplewebauthn/browser";
 import { Problem } from "../lib/types";
 import { api, message } from "./client";
-import { Modal } from "./shared";
+import { Brand, Modal, Orbit } from "./shared";
 
 async function exchange(payload: unknown, tag?: string) {
   const response = await fetch("/api/passkey", {
@@ -37,13 +37,61 @@ async function exchange(payload: unknown, tag?: string) {
   return result;
 }
 
-export function Passkey({
+export function Login({
+  passkey,
   invite,
-  linking,
 }: {
+  passkey: boolean;
   invite?: string;
-  linking?: boolean;
 }) {
+  const denied = new URLSearchParams(location.search).get("denied");
+  const linking = passkey && location.hash === "#link-google";
+  const setup = passkey && (!!invite || linking);
+  return (
+    <main className={setup ? "login invited" : "login"}>
+      {!setup && <Orbit />}
+      <Brand />
+      {setup ? (
+        <Passkey invite={invite} linking={linking} />
+      ) : (
+        <>
+          <p>Health & performance</p>
+          <a href="/auth/login" className="button">
+            Continue with Google <ArrowRight />
+          </a>
+          {passkey && <Passkey />}
+          {denied ? (
+            <small role="alert">
+              {denied === "account"
+                ? passkey
+                  ? "Try your passkey or a different Google account."
+                  : "Try a different Google account."
+                : "Google sign-in didn’t finish. Try again."}
+            </small>
+          ) : null}
+        </>
+      )}
+      <div className="policyLinks">
+        <a
+          href="/privacy"
+          target={invite ? "_blank" : undefined}
+          rel="noreferrer"
+        >
+          Privacy
+        </a>
+        <a
+          href="/terms"
+          target={invite ? "_blank" : undefined}
+          rel="noreferrer"
+        >
+          Terms
+        </a>
+      </div>
+    </main>
+  );
+}
+
+function Passkey({ invite, linking }: { invite?: string; linking?: boolean }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   async function open(event: FormEvent<HTMLFormElement>) {

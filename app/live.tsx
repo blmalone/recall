@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useEffectEvent } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+  useEffectEvent,
+} from "react";
 import {
   ChevronRight,
   Copy,
@@ -6,7 +13,14 @@ import {
   ExternalLink,
   LoaderCircle,
 } from "lucide-react";
-import { Problem, type Dashboard, type SourceStatus } from "../lib/types";
+import { dayAt, shift } from "../lib/calendar";
+import { replaceReadings } from "../lib/ring";
+import {
+  Problem,
+  type Dashboard,
+  type OuraView,
+  type SourceStatus,
+} from "../lib/types";
 import { api, ago, message, type Controls } from "./client";
 import { Modal } from "./shared";
 
@@ -155,6 +169,64 @@ export function LiveChecks({
       {issue}
     </div>
   ) : null;
+}
+
+// Load heart rate independently of the dashboard. Only one date range
+// is in flight at a time, and reconnecting cancels the previous request.
+export function usePulseHistory(
+  oura: OuraView | undefined,
+  zone: string | undefined,
+  setOura: Dispatch<SetStateAction<OuraView | undefined>>,
+  read: Controls["reload"],
+) {
+  const pending = oura?.pulse === "loading" ? oura : undefined;
+  const revision = pending?.revision;
+  const to =
+    pending && zone
+      ? (pending.pulseTo ?? dayAt(pending.synced, zone))
+      : undefined;
+  const first = pending
+    ? (pending.pulseFrom ?? Object.keys(pending.ring).sort()[0] ?? pending.from)
+    : undefined;
+  const historic = !!pending?.pulseTo;
+  useEffect(() => {
+    if (!revision || !first || !to) return;
+    // Fetch this week first, then up to 16 weeks per request.
+    const start = shift(to, historic ? -111 : -6);
+    const more = start > first;
+    const from = more ? start : first;
+    const controller = new AbortController();
+    void api<Pick<OuraView, "ring" | "trace">>(
+      { op: "pulse", revision, from, to },
+      controller.signal,
+    )
+      .then(({ ring, trace }) => {
+        if (!controller.signal.aborted)
+          setOura((current) =>
+            current?.revision === revision && current.pulse === "loading"
+              ? {
+                  ...current,
+                  ring: replaceReadings(current.ring, ring, from, to, [], true),
+                  trace: trace ?? current.trace,
+                  pulse: more ? "loading" : "ready",
+                  pulseTo: more ? shift(from, -1) : undefined,
+                  pulseFrom: first,
+                }
+              : current,
+          );
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof Problem && [401, 409].includes(error.status))
+          void read();
+        setOura((current) =>
+          current?.revision === revision
+            ? { ...current, pulse: "failed" }
+            : current,
+        );
+      });
+    return () => controller.abort();
+  }, [revision, first, to, historic, read, setOura, zone]);
 }
 
 export function Delivery({
