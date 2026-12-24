@@ -1,9 +1,10 @@
 import { pulseCollector } from "./pulse";
+import { ringActivity, replaceActivities } from "./activities";
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import { dayAt, shift, validDay } from "./calendar";
 import { provider } from "./provider";
-import { Problem, type Ring } from "./types";
+import { Problem, type Ring, type RingActivity } from "./types";
 import {
   collect,
   collectionNames,
@@ -230,6 +231,7 @@ export async function history(
   scopes = standard.split(" "),
 ) {
   const values: Ring = {};
+  let activities: RingActivity[] | undefined;
   const unavailable: string[] = [];
   const loaded: string[] = [];
   const controller = new AbortController();
@@ -241,9 +243,12 @@ export async function history(
     const url = new URL(apiRoot + endpoint);
     url.searchParams.set("start_date", start);
     url.searchParams.set("end_date", shift(today, 1));
-    url.searchParams.set("fields", endpointFields(endpoint).join(","));
+    const fields = endpointFields(endpoint);
+    if (endpoint === "workout") fields.push("activity", "intensity", "source");
+    url.searchParams.set("fields", fields.join(","));
     // Commit a collection only when the final page has arrived.
     const result: Ring = {};
+    const events: RingActivity[] = [];
     const ids = new Set<string>();
     for await (const group of pages(url, token, page, stop)) {
       for (const row of group.data) {
@@ -253,10 +258,13 @@ export async function history(
           ids.add(row.id);
         }
         collect(result, endpoint, row);
+        if (endpoint === "workout") events.push(ringActivity(row));
       }
     }
     for (const [day, row] of Object.entries(result))
       values[day] = { ...values[day], ...row };
+    if (endpoint === "workout")
+      activities = replaceActivities(undefined, events, start, today);
     loaded.push(collectionNames[endpoint]);
   }
   try {
@@ -281,6 +289,7 @@ export async function history(
   }
   return {
     ring: values,
+    ...(activities && { activities }),
     stressAvailable: loaded.includes("Stress"),
     loaded: loaded.sort(),
     unavailable: unavailable.sort(),

@@ -558,6 +558,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
     );
   const combined = exposure.id === "workoutDays";
   const split = exposure.id === "strengthSplit";
+  const activity = exposure.id.startsWith("activity:");
   const workout =
     combined || exposure.id === "workouts" || exposure.id === "ringWorkouts";
   const meditation = exposure.id === "sessions";
@@ -583,24 +584,28 @@ export function Insights({ model, busy, sync, trend }: Controls) {
     low = Math.min(yes.n, no.n) < 5;
   const negative = (yes.avg ?? 0) < 0 || (no.avg ?? 0) < 0;
   const signed = outcome.unit === "°C" && negative;
-  const groups = split
-    ? ["Lower body", "Upper body"]
-    : meditation
-      ? ["Session logged", "No session logged"]
-      : workout
-        ? ["Workout logged", "No workout logged"]
-        : goal
-          ? ["Target met", "Below target"]
-          : ["Positive entry", "No positive entry"];
-  const comparison = split
-    ? "lower-body and upper-body training days"
-    : meditation
-      ? "days with a recorded session and days without one"
-      : workout
-        ? "days with a logged workout and days without one"
-        : goal
-          ? "days you met your target and days you fell short"
-          : "days with a positive entry and days without one";
+  const groups = activity
+    ? [exposure.name, "No " + exposure.name.toLowerCase() + " logged"]
+    : split
+      ? ["Lower body", "Upper body"]
+      : meditation
+        ? ["Session logged", "No session logged"]
+        : workout
+          ? ["Workout logged", "No workout logged"]
+          : goal
+            ? ["Target met", "Below target"]
+            : ["Positive entry", "No positive entry"];
+  const comparison = activity
+    ? "days with and without a " + exposure.name.toLowerCase() + " log"
+    : split
+      ? "lower-body and upper-body training days"
+      : meditation
+        ? "days with a recorded session and days without one"
+        : workout
+          ? "days with a logged workout and days without one"
+          : goal
+            ? "days you met your target and days you fell short"
+            : "days with a positive entry and days without one";
   const timing = focus ? "Next day" : lag ? "Next morning" : "Same day";
   const rows = (focus ? focusOutcomes : lag ? morning : daytime).filter(
     (key) => key !== outcome.id && outcomes.includes(metrics[key]),
@@ -800,17 +805,19 @@ export function Insights({ model, busy, sync, trend }: Controls) {
               Today’s activities and missing readings are excluded.
             </p>
             <p>
-              {split
-                ? "Hevy lifts define upper and lower body days. We combine sessions and skip mixed days, warm-ups and days without a recognized lift."
-                : combined
-                  ? "Hevy, Oura and HabitKit (Workout or Exercise) count once per day. For days without a workout entry, we need a recorded zero or Oura coverage with steps and less than 12 hours off your finger."
-                  : exposure.id === "ringWorkouts" || meditation
-                    ? "Oura only. Days without a log count after the first entry and require steps and less than 12 hours off your finger."
-                    : workout
-                      ? "We count days with and without Hevy logs from your first workout through the last full sync."
-                      : goal
-                        ? "We use each day’s target. Logging only other habits counts as below target. Skips and days without logs are excluded."
-                        : "Any amount above zero counts. Within the habit’s dates, zero and logging only other habits count as no entry. Skips and days without logs are excluded."}{" "}
+              {activity
+                ? "Oura activities only. After the first log, comparison days need steps, under 12 hours off your finger and complete workout details. Other activities may still be logged."
+                : split
+                  ? "Hevy lifts define upper and lower body days. We combine sessions and skip mixed days, warm-ups and days without a recognized lift."
+                  : combined
+                    ? "Hevy, Oura and HabitKit (Workout or Exercise) count once per day. For days without a workout entry, we need a recorded zero or Oura coverage with steps and less than 12 hours off your finger."
+                    : exposure.id === "ringWorkouts" || meditation
+                      ? "Oura only. Days without a log count after the first entry and require steps and less than 12 hours off your finger."
+                      : workout
+                        ? "We count days with and without Hevy logs from your first workout through the last full sync."
+                        : goal
+                          ? "We use each day’s target. Logging only other habits counts as below target. Skips and days without logs are excluded."
+                          : "Any amount above zero counts. Within the habit’s dates, zero and logging only other habits count as no entry. Skips and days without logs are excluded."}{" "}
               A missing log does not prove inactivity.
             </p>
             <p>

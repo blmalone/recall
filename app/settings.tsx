@@ -44,9 +44,11 @@ import { OwnerPasskey, UnlinkGoogle } from "./access";
 const desc = {
   oura: "Sleep, recovery & activity",
   hevy: "Workouts, sets & weights",
+  strava: "Runs, rides & walks",
   habitkit: "Habits & daily totals",
 };
-function intro(source: Provider) {
+function intro(source: Provider, stravaReady?: boolean) {
+  if (source === "strava" && !stravaReady) return "Set up";
   return source === "habitkit" ? "Import JSON" : "Connect";
 }
 export function GettingStarted(controls: Controls) {
@@ -76,7 +78,10 @@ export function GettingStarted(controls: Controls) {
               <small>{desc[p]}</small>
             </span>
             <span className="actionLabel">
-              {model.data.sources[p] ? "Manage" : intro(p)} <ChevronRight />
+              {model.data.sources[p]
+                ? "Manage"
+                : intro(p, model.data.stravaReady)}{" "}
+              <ChevronRight />
             </span>
           </button>
         ))}
@@ -114,8 +119,10 @@ function RingCoverage({ model, trend }: Pick<Controls, "model" | "trend">) {
           <p>Select a metric to see its trend.</p>
           <div>
             {signals.map((m) => {
-              const observed = dates.filter(
-                (date) => ring[date][m.id as Signal] != null,
+              const observed = dates.filter((date) =>
+                m.id.startsWith("activity:")
+                  ? m.values[date] > 0
+                  : ring[date][m.id as Signal] != null,
               );
               return (
                 <button
@@ -159,7 +166,11 @@ function sourceUpdate(
     });
     return "Backup from " + saved + " · " + checked;
   }
-  if (!status.connected && provider === "hevy" && status.synced)
+  if (
+    !status.connected &&
+    (provider === "hevy" || provider === "strava") &&
+    status.synced
+  )
     return "File imported " + ago(status.synced);
   if (!status.connected && status.archiveAt)
     return "Imported " + ago(status.archiveAt);
@@ -167,7 +178,7 @@ function sourceUpdate(
     return (
       (provider === "oura"
         ? "Loaded "
-        : provider === "hevy"
+        : provider === "hevy" || provider === "strava"
           ? "Checked "
           : "Updated ") + ago(status.synced)
     );
@@ -216,6 +227,9 @@ export function Settings({
     .sort()
     .at(-1);
   const counts = {
+    strava: sources.strava?.connected
+      ? "Recent activities"
+      : "Activity history",
     oura: Object.keys(ring).length.toLocaleString() + " days",
     habitkit: habits.length + " habits",
     hevy: workouts.length.toLocaleString() + " workouts",
@@ -233,7 +247,7 @@ export function Settings({
               ? lastHabit
               : p === "oura"
                 ? Object.keys(ring).sort().at(-1)
-                : workouts[0]
+                : p === "hevy" && workouts[0]
                   ? dayAt(workouts[0].start, settings.zone)
                   : undefined;
           return (
@@ -296,10 +310,12 @@ export function Settings({
                     className={"button " + (status ? "subtle" : "")}
                     onClick={() => open(p)}
                   >
-                    {p === "hevy" && status && !status.connected
+                    {(p === "hevy" || p === "strava") &&
+                    status &&
+                    !status.connected
                       ? "Update import"
                       : !status?.connected
-                        ? intro(p)
+                        ? intro(p, model.data.stravaReady)
                         : p === "habitkit"
                           ? "Update import"
                           : "Reconnect"}
@@ -319,6 +335,23 @@ export function Settings({
               </div>
               {p === "oura" && status && (
                 <>
+                  {status.loaded &&
+                    !status.loaded.includes("Workouts") &&
+                    !status.unavailable?.includes("Workouts") && (
+                      <small className="sourceNote">
+                        Reconnect and allow Workouts to see individual
+                        activities.
+                      </small>
+                    )}
+                  {status.activities &&
+                    !status.unavailable?.includes("Workouts") && (
+                      <small className="sourceNote">
+                        {status.activities.length === 1
+                          ? "1 activity loaded"
+                          : status.activities.length.toLocaleString() +
+                            " activities loaded"}
+                      </small>
+                    )}
                   {status.unavailable?.length ? (
                     <small className="sourceWarning">
                       Unavailable from Oura · {status.unavailable.join(", ")}.
@@ -379,9 +412,11 @@ export function Settings({
                   ) : null}
                 </div>
               )}
-              {model.data.delivery && status?.connected && p !== "habitkit" && (
-                <Delivery provider={p} status={status} reload={reload} />
-              )}
+              {model.data.delivery &&
+                status?.connected &&
+                (p === "oura" || p === "hevy") && (
+                  <Delivery provider={p} status={status} reload={reload} />
+                )}
               {linked && (
                 <button
                   className="link secondary"
@@ -658,7 +693,15 @@ export function Setup({
           const inputs = new FormData(e.currentTarget);
           setError("");
           try {
-            if (removing)
+            if (removing === "strava")
+              await submit(
+                {
+                  op: "stravaDisconnect",
+                  revision: data.sources.strava?.revision,
+                },
+                "Strava data removed",
+              );
+            else if (removing)
               await submit(
                 { op: "remove", provider: removing },
                 names[removing] + " data removed",
@@ -723,7 +766,7 @@ export function Setup({
         {removing ? (
           <p>
             Permanently delete imported {names[removing]} data from Baseline?{" "}
-            {removing !== "habitkit"
+            {removing !== "habitkit" && data.sources[removing]?.connected
               ? "Saved credentials will also be deleted. "
               : ""}
             Your original data stays intact.

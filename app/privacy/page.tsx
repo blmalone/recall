@@ -7,7 +7,7 @@ export default function Privacy() {
     <main className="policy">
       <Link href="/">← Baseline</Link>
       <h1>Privacy policy</h1>
-      <small>December 23, 2026</small>
+      <small>December 24, 2026</small>
       <p>
         Baseline is a private, invitation-only dashboard. Each account has
         separate records and connections. The person who invited you can’t
@@ -40,13 +40,15 @@ export default function Privacy() {
       <p>
         With permission, Baseline reads daily sleep, overnight measurements,
         readiness, activity, stress, heart rate, heart health, blood oxygen,
-        workouts and sessions from Oura. The server passes selected readings to
-        the open dashboard for charts and comparisons with your habits and
-        workouts. Baseline saves the encrypted connection. By default, API
-        readings stay in the open view. A site owner with written approval from
-        Oura can configure storage of daily summaries. Settings explains which
-        mode is active. Individual samples and comparisons are never saved to
-        the database or a server cache.
+        workouts and sessions from Oura. The activity list uses type, start
+        time, duration, effort, recording method, distance and energy when
+        available. Custom labels are excluded. The server passes selected
+        readings to the open dashboard for charts and comparisons with your
+        habits and workouts. Baseline saves the encrypted connection. By
+        default, API readings stay in the open view. A site owner with written
+        approval from Oura can configure storage of daily summaries. Settings
+        explains which mode is active. Individual samples and comparisons are
+        never saved to the database or a server cache.
       </p>
       <p>
         You can also import a personal Oura export. The browser reads the ZIP or
@@ -78,6 +80,30 @@ export default function Privacy() {
         notes, photos and descriptions are omitted. If you use a workout CSV,
         filtering takes place in your browser before upload.
       </p>
+      <h2>Strava</h2>
+      <p>
+        Your browser opens exports locally. Baseline encrypts the summaries you
+        save, including private activities. Each summary can include an ID,
+        date, time, sport, duration, moving time, distance, elevation gain and
+        average heart rate. Routes, names, photos and notes stay on your device.
+      </p>
+      <p>
+        Where available, a direct connection uses read-only access. Baseline
+        encrypts your connection and uses an account identifier to route
+        updates. Live activity summaries stay in the open view. Strava
+        activities appear separately from health comparisons. Strava may collect
+        and use usage data for business purposes including support, product
+        improvements and compliance.
+      </p>
+      <p>
+        Remove an import or disconnect in{" "}
+        <Link href="/#settings">Settings</Link>. You can also revoke access in{" "}
+        <a href="https://www.strava.com/settings/apps" rel="noreferrer">
+          Strava My Apps
+        </a>
+        .
+      </p>
+      <h2>Focus</h2>
       <p>
         Daily focus is optional. Each test runs in your browser and saves
         separately when you finish. Baseline records the test, date, completion

@@ -16,6 +16,8 @@ import { prettyDate, shift, days } from "../lib/calendar";
 import { type Metric, type Model, format, baseline } from "../lib/metrics";
 import type { Controls } from "./client";
 import { Training } from "./training";
+import { OuraActivities } from "./activities";
+import { StravaFeed } from "./strava";
 import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
 import { GettingStarted } from "./settings";
@@ -224,7 +226,8 @@ export function Overview(controls: Controls) {
   const [chosen, setDate] = useState("");
   const connected = data.sources.oura;
   const min =
-    connected?.connected && !connected.full && first > "2013-01-01"
+    ((connected?.connected && !connected.full) || data.sources.strava) &&
+    first > "2013-01-01"
       ? "2013-01-01"
       : first;
   const earliest =
@@ -239,6 +242,7 @@ export function Overview(controls: Controls) {
     !latest &&
     !data.habits.length &&
     !data.sources.hevy &&
+    !data.sources.strava &&
     !connected
   )
     return <GettingStarted {...controls} />;
@@ -337,6 +341,20 @@ export function Overview(controls: Controls) {
           {hasRing && <Signals model={model} date={date} trend={trend} />}
         </div>
       )}
+      <OuraActivities
+        key={"activities:" + date}
+        controls={controls}
+        date={date}
+      />
+      {data.sources.strava && (
+        <StravaFeed
+          key={[data.sources.strava.revision, date, data.settings.zone].join(
+            "/",
+          )}
+          controls={controls}
+          date={date}
+        />
+      )}
       {hasRing && data.sources.hevy && (
         <Preview model={model} date={date} trend={trend} />
       )}
@@ -356,11 +374,12 @@ export function Overview(controls: Controls) {
         !connected &&
         pinned(data) &&
         !data.habits.length &&
+        !data.sources.strava &&
         !data.sources.hevy && (
           <a className="panel connectOptional" href="#settings">
             <span>
               <b>Connect your data</b>
-              <small>Oura, Hevy &amp; HabitKit · Optional</small>
+              <small>Oura, Hevy, Strava &amp; HabitKit · Optional</small>
             </span>
             <ChevronRight />
           </a>

@@ -7,7 +7,7 @@ export default function Terms() {
     <main className="policy">
       <Link href="/">← Baseline</Link>
       <h1>Terms of service</h1>
-      <small>December 23, 2026</small>
+      <small>December 24, 2026</small>
       <p>
         Baseline is a private, noncommercial dashboard for the site owner and
         individually invited people. Each account can access only its own
@@ -27,6 +27,10 @@ export default function Terms() {
           rel="noreferrer"
         >
           Oura API agreement
+        </a>{" "}
+        and the{" "}
+        <a href="https://www.strava.com/legal/api_policy" rel="noreferrer">
+          Strava API policy
         </a>
         , continue to apply. Baseline is independent and is not endorsed by any
         of the connected services.

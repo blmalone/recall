@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Dumbbell,
   Grid2x2Check,
+  Mountain,
   X,
 } from "lucide-react";
 import { prettyDate, shift } from "../lib/calendar";
@@ -113,6 +114,8 @@ export function SourceMark({ source }: { source: Provider }) {
     <span className={"sourceMark " + source} aria-hidden="true">
       {source === "hevy" ? (
         <Dumbbell />
+      ) : source === "strava" ? (
+        <Mountain />
       ) : source === "habitkit" ? (
         <Grid2x2Check />
       ) : (

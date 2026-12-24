@@ -28,6 +28,10 @@ dist/
 health-*.json
 *.csv
 *.fit
+*.fit.gz
+*.tcx
+*.gpx
+*[Ss][Tt][Rr][Aa][Vv][Aa]*.json
 *[Oo][Uu][Rr][Aa]*.json
 *[Hh][Ee][Vv][Yy]*.json
 *.CSV

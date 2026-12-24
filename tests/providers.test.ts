@@ -293,6 +293,9 @@ test("expanded Oura summaries keep only approved scalar fields and deduplicate e
         id: "a",
         start_datetime: "2026-03-25T12:00:00Z",
         end_datetime: "2026-03-25T12:30:00Z",
+        activity: "outdoor_running",
+        intensity: "moderate",
+        source: "autodetected",
         calories: 100,
         distance: 2500,
         label: "never read",
@@ -300,6 +303,8 @@ test("expanded Oura summaries keep only approved scalar fields and deduplicate e
       {
         day,
         id: "b",
+        activity: "walking",
+        source: "unrecognized_source",
         start_datetime: "2026-03-25T14:00:00Z",
         end_datetime: "2026-03-25T14:25:00Z",
         calories: 25,
@@ -330,6 +335,10 @@ test("expanded Oura summaries keep only approved scalar fields and deduplicate e
       /label|mood|ring_id|^heart_rate$|location|note/,
     );
     const second = url.searchParams.has("next_token");
+    if (k === "workout") {
+      for (const field of ["source", "intensity", "activity"])
+        assert.ok(fields.split(",").includes(field));
+    }
     return Response.json({
       data: second ? [fake.workout[1]] : (fake[k] ?? []),
       next_token: k === "workout" && !second ? "second" : null,
@@ -345,6 +354,20 @@ test("expanded Oura summaries keep only approved scalar fields and deduplicate e
   ]);
   assert.equal(view.loaded.length, 11);
   assert.deepEqual(view.unavailable, []);
+  assert.equal(view.activities?.length, 2);
+  assert.equal(view.activities?.[0].sport, "Walking");
+  assert.equal(view.activities?.[0].source, undefined);
+  assert.deepEqual(view.activities?.[1], {
+    day,
+    sport: "Outdoor running",
+    time: "12:00",
+    elapsed: 1800,
+    effort: "moderate",
+    source: "Auto-detected",
+    meters: 2500,
+    kcal: 100,
+  });
+  assert.doesNotMatch(JSON.stringify(view), /never read|unrecognized_source/);
   assert.deepEqual(view.ring[day], {
     oxygen: 97.25,
     breathingDisturbance: 2,

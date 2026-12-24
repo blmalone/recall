@@ -102,6 +102,48 @@ export function buildModel(
         logs[day] = 0;
     }
   }
+  // Type-specific comparisons need complete activity details. An archived
+  // daily total alone cannot say whether a run took place.
+  const activities = data.sources.oura?.activities ?? [];
+  const eventsByDay = new Map<string, number>();
+  const types = new Map<string, Metric>();
+  for (const event of activities) {
+    if (event.sport === "Activity") continue;
+    eventsByDay.set(event.day, (eventsByDay.get(event.day) ?? 0) + 1);
+    const id = "activity:" + event.sport;
+    const metric: Metric = types.get(id) ?? {
+      id,
+      name: event.sport,
+      unit: "sessions",
+      group: "Oura",
+      section: "Oura activities",
+      color: peach,
+      bars: true,
+      values: {},
+      note: "Sessions logged by Oura. A zero means no log for this activity on a tracked day.",
+    };
+    metric.values[event.day] = (metric.values[event.day] ?? 0) + 1;
+    types.set(id, metric);
+  }
+  const activityMetrics = [...types.values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const trackedDays = Object.entries(data.ring)
+    .filter(
+      ([d, row]) =>
+        d < today &&
+        (row.steps ?? 0) > 0 &&
+        row.nonWear != null &&
+        row.nonWear < 720 &&
+        (row.ringWorkouts ?? 0) === (eventsByDay.get(d) ?? 0),
+    )
+    .map(([d]) => d);
+  for (const metric of activityMetrics) {
+    metrics[metric.id] = metric;
+    if (!data.sources.oura?.loaded?.includes("Workouts")) continue;
+    const first = Object.keys(metric.values).sort()[0];
+    for (const day of trackedDays) if (day >= first) metric.values[day] ??= 0;
+  }
   const sessions: Record<string, Workout[]> = {};
   const weight = data.settings.weight;
   const training = [
@@ -297,6 +339,7 @@ export function buildModel(
     ...(Object.keys(split).length ? [strengthSplit] : []),
     metrics.workouts,
     metrics.ringWorkouts,
+    ...activityMetrics,
     metrics.sessions,
     ...available.filter((m) => m.id.startsWith("habit:")),
   ].filter((m) => Object.keys(m.values).length);

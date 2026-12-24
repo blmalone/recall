@@ -1,7 +1,7 @@
 import type { Journal } from "./journal";
 import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
-export type Provider = "oura" | "habitkit" | "hevy";
+export type Provider = "oura" | "habitkit" | "hevy" | "strava";
 export type Weight = "kg" | "lb";
 export type Settings = {
   zone: string;
@@ -12,11 +12,22 @@ export type Settings = {
 };
 export type Daily = Partial<Record<Signal, number>>;
 export type Ring = Record<string, Daily>;
+export type RingActivity = {
+  day: string;
+  sport: string;
+  time?: string;
+  elapsed?: number;
+  effort?: "easy" | "moderate" | "hard";
+  source?: string;
+  meters?: number;
+  kcal?: number;
+};
 export type PulseTrace = {
   day: string;
   points: [time: number, bpm: number][];
 };
 export type Coverage = {
+  activities?: RingActivity[];
   trace?: PulseTrace;
   loaded?: string[];
   unavailable?: string[];
@@ -91,6 +102,7 @@ export type Dashboard = {
   passkey?: boolean;
   canInvite?: boolean;
   sharedOura?: boolean;
+  stravaReady?: boolean;
   email: string;
   settings: Settings;
   secureSetup: boolean;

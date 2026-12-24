@@ -2407,3 +2407,167 @@ test("owner passkey setup leaves the password manager visible and clickable", as
     await expect(create).toBeEnabled();
   }
 });
+
+test("Strava import stays private on mobile, pages through history and safely replaces or removes it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const csv = [
+    "Activity ID,Activity Date,Activity Type,Activity Name,Elapsed Time,Distance,Moving Time,Distance,Average Heart Rate,Elevation Gain",
+    ...Array.from({ length: 6 }, (_, i) =>
+      [
+        100 + i,
+        '"Jan ' + (i + 4) + ', 2026, 02:36:15 PM"',
+        i === 5 ? "MountainBikeRide" : "Run",
+        "private title",
+        3600,
+        3.1,
+        3200,
+        5000,
+        140,
+        55,
+      ].join(","),
+    ),
+  ].join("\n");
+  const { zipSync, strToU8 } = await import("fflate");
+  const zip = zipSync({
+    "activities.csv": strToU8(csv),
+    "activities/route.gpx": strToU8("private track"),
+    "profile.csv": strToU8("private name"),
+  });
+  const settings = page
+    .locator(".sourceSettings")
+    .filter({ hasText: "Strava" });
+  const dialog = page.getByRole("dialog");
+  const feed = page.getByRole("region", { name: "Strava activities" });
+  await page.goto("/#settings");
+  for (const round of [1, 2]) {
+    await settings
+      .getByRole("button", { name: round === 1 ? "Set up" : "Update import" })
+      .click();
+    await dialog.getByLabel("Strava export file").setInputFiles(
+      round === 1
+        ? {
+            name: "export.zip",
+            mimeType: "application/zip",
+            buffer: Buffer.from(zip),
+          }
+        : {
+            name: "activities.csv",
+            mimeType: "text/csv",
+            buffer: Buffer.from(csv),
+          },
+    );
+    await expect(dialog).toContainText("6 activities");
+    const save = dialog.getByRole("button", { name: "Import activities" });
+    if (round === 2) {
+      await expect(save).toBeDisabled();
+      await dialog.getByRole("checkbox").check();
+    }
+    const request = page.waitForRequest(
+      (r) => r.method() === "POST" && r.postDataJSON()?.op === "stravaFile",
+    );
+    await save.click();
+    expect((await request).postData()).not.toContain("private");
+    await expect(feed.locator("summary")).toHaveCount(5);
+    await expect(feed).toContainText("Mountain Bike Ride");
+    await feed.locator("summary").first().click();
+    await expect(
+      feed.locator("details[open]").getByText(/140 bpm avg/),
+    ).toBeVisible();
+    await expect(
+      feed.getByRole("link", { name: "View on Strava" }),
+    ).toHaveAttribute("href", "https://www.strava.com/activities/105");
+    await noOverflow(page);
+    await feed.getByRole("button", { name: "Older" }).click();
+    await expect(feed.locator("summary")).toHaveCount(1);
+    await feed.getByRole("button", { name: "Newer" }).click();
+    await expect(feed.locator("summary")).toHaveCount(5);
+    await page.getByLabel("Overview date").fill("2026-01-05");
+    await expect(feed.locator("summary")).toHaveCount(2);
+    await expect(feed.locator("summary").first()).toContainText("Jan 5, 2026");
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(settings).toContainText("File imported");
+  }
+  await page.reload();
+  await settings.getByLabel("Remove Strava").click();
+  await dialog.getByRole("button", { name: "Remove data" }).click();
+  await expect(settings.getByRole("button", { name: "Set up" })).toBeVisible();
+  expect(await db.revision(owner, "strava")).toBeNull();
+});
+
+test("individual Oura activities on mobile and desktop link to trends and next-morning comparisons", async ({
+  page,
+}) => {
+  await populate();
+  await db.saveSettings(owner, {
+    zone: "America/New_York",
+    weight: "kg",
+    moodFirst: true,
+  });
+  const revision = await db.revision(owner, "oura");
+  const today = dayAt(new Date(), "America/New_York");
+  const { ring } = sample();
+  const activities = Object.entries(ring)
+    .filter(([, row]) => row.ringWorkouts)
+    .map(([day], i) => ({
+      day,
+      sport: i % 2 ? "Running" : "Strength training",
+      time: "15:30",
+      elapsed: 2710,
+      effort: "moderate",
+      meters: i % 2 ? 6230 : undefined,
+      kcal: 345,
+      source: "Auto-detected",
+    }));
+  await page.route("**/api/dashboard", async (r) => {
+    const req = r.request();
+    if (req.method() !== "POST" || req.postDataJSON().op !== "oura")
+      return r.continue();
+    await r.fulfill({
+      json: {
+        ring,
+        activities,
+        loaded: ["Workouts"],
+        stressAvailable: true,
+        revision,
+        from: shift(today, -119),
+        full: true,
+        synced: new Date().toISOString(),
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const feed = page.getByRole("region", { name: "Oura activities" });
+  await expect(feed.locator("summary")).toHaveCount(3);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByRole("region", { name: "Mood check-in" })).toHaveCount(
+    1,
+  );
+  await expect(feed).toHaveCount(1);
+  await feed.locator("summary").first().click();
+  await expect(
+    feed.getByText("Moderate · 345 kcal · Auto-detected").first(),
+  ).toBeVisible();
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow(page);
+  }
+  await feed.getByLabel("Activity type").selectOption("Running");
+  await expect(feed.locator("summary").first()).toContainText("Running");
+  await feed.getByRole("button", { name: "Show more" }).click();
+  await expect(feed.locator("summary")).toHaveCount(13);
+  await feed.locator("summary").first().click();
+  await feed.getByRole("button", { name: "View trend" }).first().click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue(
+    "activity:Running",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "Insights" }).click();
+  await page.getByLabel("Activity or habit").selectOption("activity:Running");
+  await page.getByLabel("Health outcome").selectOption("hrv");
+  await expect(page.locator(".compare")).toContainText("No running logged");
+  await expect(page.locator(".compare")).toContainText("Next morning");
+  await noOverflow(page);
+});

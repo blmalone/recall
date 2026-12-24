@@ -1,9 +1,11 @@
 import { Problem, type Provider } from "../lib/types";
 import type { Journal } from "../lib/journal";
 import type { Model } from "../lib/metrics";
+import type { ActivityPage } from "../lib/strava-activity";
 export type Panel =
   | "oura"
   | "hevy"
+  | "strava"
   | "habitkit"
   | "settings"
   | "archive"
@@ -11,6 +13,7 @@ export type Panel =
   | { focus: string | null };
 export type Controls = {
   model: Model;
+  strava?: ActivityPage;
   afternoon: boolean;
   reload: () => Promise<boolean>;
   recordJournal: (day: string, row: Journal[string] | null) => void;
@@ -76,8 +79,13 @@ export function message(error: unknown) {
     ? error.message
     : "Something went wrong. Please try again.";
 }
-export const providers: Provider[] = ["oura", "hevy", "habitkit"];
-export const names = { oura: "Oura Ring", hevy: "Hevy", habitkit: "HabitKit" };
+export const providers: Provider[] = ["oura", "hevy", "strava", "habitkit"];
+export const names = {
+  oura: "Oura Ring",
+  hevy: "Hevy",
+  strava: "Strava",
+  habitkit: "HabitKit",
+};
 export function ago(s: string) {
   const seconds = (Date.now() - Date.parse(s)) / 1000;
   if (seconds < 60) return "just now";

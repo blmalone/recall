@@ -29,7 +29,10 @@ export async function GET(
   const { step } = await params;
   const origin = trustedOrigin(req);
   if (!configured() || !origin)
-    return new NextResponse("Baseline needs configuration.", { status: 503 });
+    return new NextResponse("Baseline needs configuration.", {
+      status: 503,
+      headers: noStore,
+    });
   const google = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
@@ -148,7 +151,13 @@ export async function POST(req: NextRequest) {
       { status: 403, headers: noStore },
     );
   const response = NextResponse.json({ signedOut: true }, { headers: noStore });
-  for (const name of [cookie, stateName, "__Host-oura-state", passkeyCookie])
+  for (const name of [
+    cookie,
+    stateName,
+    "__Host-oura-state",
+    "__Host-strava-state",
+    passkeyCookie,
+  ])
     response.cookies.set(name, "", expired);
   return response;
 }

@@ -22,7 +22,10 @@ import {
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
 import { mergeRing, replaceReadings } from "../lib/ring";
+import { replaceActivities } from "../lib/activities";
 import { ArchiveImport } from "./archive";
+import { StravaSetup } from "./strava";
+import type { ActivityPage } from "../lib/strava-activity";
 import { Passkey, SetupLink } from "./access";
 import {
   SignInRequired,
@@ -132,6 +135,8 @@ function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
 
 export default function Home() {
   const [account, setAccount] = useState<Dashboard>();
+  const [strava, setStrava] = useState<ActivityPage & { revision: string }>();
+  const requestedStrava = useRef<string | undefined>(undefined);
   const [oura, setOura] = useState<OuraView>();
   const data = useMemo(() => {
     const status = account?.sources.oura;
@@ -173,6 +178,8 @@ export default function Home() {
     ++latestRead.current;
     setUnauthorized(true);
     setAccount(undefined);
+    setStrava(undefined);
+    requestedStrava.current = undefined;
     setOura(undefined);
     loadedOura.current = undefined;
     setPanel(undefined);
@@ -201,6 +208,11 @@ export default function Home() {
       setPasskey(!!result.passkey);
       setInvite(undefined);
       setAccount(result);
+      setStrava((current) =>
+        current?.revision === result.sources.strava?.revision
+          ? current
+          : undefined,
+      );
       setOura((view) =>
         view?.revision === result.sources.oura?.revision ? view : undefined,
       );
@@ -237,6 +249,26 @@ export default function Home() {
           issue: true,
         });
       history.replaceState(null, "", "/#settings");
+    }
+    if (location.hash.startsWith("#strava-")) {
+      const outcome = location.hash.slice(8);
+      const ok = outcome === "ready" || outcome === "limited";
+      const messages: Record<string, string> = {
+        ready: "Strava connected",
+        limited: "Strava connected without private activities.",
+        cancelled: "Strava connection cancelled.",
+        expired: "Strava sign-in expired. Try again.",
+        permission: "Allow activity access in Strava and try again.",
+        changed:
+          "Check your Strava account and try again. One dashboard per athlete.",
+      };
+      setNotice({
+        text: Object.hasOwn(messages, outcome)
+          ? messages[outcome]
+          : "Couldn’t connect Strava. Try again.",
+        issue: !ok,
+      });
+      history.replaceState(null, "", ok ? "/#overview" : "/#settings");
     }
     void read().then((signedIn) => {
       if (signedIn && inviteOpened)
@@ -286,6 +318,8 @@ export default function Home() {
       if (event.persisted) void read();
     }
     function leave() {
+      requestedStrava.current = undefined;
+      setStrava(undefined);
       loadedOura.current = undefined;
       setOura(undefined);
       setAccount(undefined);
@@ -355,15 +389,22 @@ export default function Home() {
     setBusy(String(payload?.op ?? "link"));
     setNotice(undefined);
     try {
+      let revocationFailed = false;
       if (payload) {
-        const result = await api<{ url?: string }>(payload);
+        const result = await api<{ url?: string; revoked?: boolean }>(payload);
+        revocationFailed = result.revoked === false;
         if (result.url) {
           location.assign(result.url);
           return;
         }
       }
       setPanel(undefined);
-      notify(label);
+      if (revocationFailed)
+        notify(
+          "Removed from Baseline. Revoke access in Strava’s My Apps too.",
+          true,
+        );
+      else notify(label);
       if (link) {
         try {
           await storedFolder(data.email, {
@@ -386,7 +427,8 @@ export default function Home() {
       }
       if (payload?.op === "remove" && payload.provider === "habitkit" && folder)
         await unlink();
-      await read();
+      if ((await read()) && payload?.op === "stravaFile")
+        location.hash = "overview";
     } catch (e) {
       if (e instanceof Problem && e.status === 401) await read();
       throw e;
@@ -408,7 +450,7 @@ export default function Home() {
         ? [source]
         : [
             ...(folder ? ["habitkit" as const] : []),
-            ...(["oura", "hevy"] as const).filter(
+            ...(["strava", "oura", "hevy"] as const).filter(
               (p) => data.sources[p]?.connected,
             ),
           ];
@@ -479,6 +521,21 @@ export default function Home() {
               if (!recent || !current.from)
                 return {
                   ...view,
+                  activities:
+                    view.activities ??
+                    (view.unavailable?.includes("Workouts")
+                      ? previous.activities
+                      : undefined),
+                  ring: view.unavailable?.includes("Workouts")
+                    ? replaceReadings(
+                        previous.ring,
+                        view.ring,
+                        view.from,
+                        dayAt(view.synced, data.settings.zone),
+                        view.loaded ?? [],
+                        view.pulse === "ready",
+                      )
+                    : view.ring,
                   trace: view.pulse ? previous.trace : undefined,
                 };
               const backfill =
@@ -491,6 +548,15 @@ export default function Home() {
                 pulseTo: backfill ? previous.pulseTo : undefined,
                 pulseFrom: backfill ? previous.pulseFrom : undefined,
                 trace: view.trace ?? (view.pulse ? previous.trace : undefined),
+                activities:
+                  view.activities || view.unavailable?.includes("Workouts")
+                    ? replaceActivities(
+                        previous.activities,
+                        view.activities,
+                        view.from,
+                        dayAt(view.synced, data.settings.zone),
+                      )
+                    : undefined,
                 ring: replaceReadings(
                   previous.ring,
                   view.ring,
@@ -501,12 +567,38 @@ export default function Home() {
                 ),
               };
             });
+          } else if (p === "strava") {
+            const status = data.sources.strava;
+            if (!status) continue;
+            const revision = status.revision;
+            const result = await api<ActivityPage>({
+              op: "stravaPage",
+              revision,
+              page: 1,
+            });
+            setStrava({ ...result, revision });
+            if (status.connected)
+              setAccount((current) => {
+                if (!current || current.sources.strava?.revision !== revision)
+                  return current;
+                return {
+                  ...current,
+                  sources: {
+                    ...current.sources,
+                    strava: {
+                      ...current.sources.strava,
+                      synced: result.checked,
+                    },
+                  },
+                };
+              });
           } else if (p === "hevy") {
             await api({ op: p });
             reload = true;
           } else continue;
           changed = true;
         } catch (e) {
+          if (p === "strava") setStrava(undefined);
           if (p === "habitkit") {
             needsAccess = e instanceof FolderAccess;
             setBackupCheck(needsAccess ? "permission" : "error");
@@ -521,7 +613,12 @@ export default function Home() {
       if (reload) await read();
       pending.current = false;
       setBusy("");
-      if (opening && (!changed || source === "oura") && !issues.length) return;
+      if (
+        opening &&
+        (!changed || source === "oura" || source === "strava") &&
+        !issues.length
+      )
+        return;
       setNotice((previous) =>
         opening && previous?.issue
           ? previous
@@ -542,6 +639,16 @@ export default function Home() {
   );
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
+    const stravaSource = data.sources.strava;
+    if (
+      page === "overview" &&
+      stravaSource &&
+      requestedStrava.current !== stravaSource.revision
+    ) {
+      requestedStrava.current = stravaSource.revision;
+      void sync("strava", false, undefined, true);
+      return;
+    }
     const connection = data.sources.oura;
     const id = connection?.revision + "/" + data.settings.zone;
     if (connection?.connected && loadedOura.current !== id) {
@@ -554,7 +661,7 @@ export default function Home() {
       return;
     checkedOnOpen.current = true;
     void sync("habitkit", false, undefined, true);
-  }, [folder, busy, panel, data, sync, now]);
+  }, [folder, busy, panel, data, sync, now, page]);
   // Heart-rate samples can take longer than the rest of the daily data.
   // Load them in parallel with use of the dashboard and ignore obsolete reads.
   const pulseRevision = oura?.pulse === "loading" ? oura.revision : undefined;
@@ -623,6 +730,8 @@ export default function Home() {
     );
   const controls: Controls = {
     model,
+    strava:
+      strava?.revision === data.sources.strava?.revision ? strava : undefined,
     afternoon: fromNoon(new Date(now), data.settings.zone),
     reload: read,
     recordJournal(day, row) {
@@ -651,10 +760,17 @@ export default function Home() {
     sync,
   };
   const syncable =
-    folder || data.sources.oura?.connected || data.sources.hevy?.connected;
+    folder ||
+    data.sources.oura?.connected ||
+    data.sources.hevy?.connected ||
+    data.sources.strava?.connected;
   // A background workout check must not make an older Oura sync look fresh.
   const { oura: ring, hevy, habitkit } = data.sources;
-  const last = ring?.synced ?? hevy?.synced ?? habitkit?.synced;
+  const last =
+    ring?.synced ??
+    hevy?.synced ??
+    data.sources.strava?.synced ??
+    habitkit?.synced;
   return (
     <>
       <LiveChecks
@@ -711,9 +827,11 @@ export default function Home() {
                   ? "Oura " + ago(last)
                   : hevy?.synced
                     ? "Hevy " + ago(last)
-                    : !ring && !hevy && model.latest
-                      ? "Last entry " + prettyDate(model.latest)
-                      : "HabitKit " + ago(last)}
+                    : data.sources.strava?.synced
+                      ? "Strava " + ago(last)
+                      : !ring && !hevy && model.latest
+                        ? "Last entry " + prettyDate(model.latest)
+                        : "HabitKit " + ago(last)}
               </small>
             ) : (
               <small>
@@ -807,6 +925,13 @@ export default function Home() {
               history.replaceState(null, "", "/#overview");
             setPanel(undefined);
           }}
+        />
+      ) : panel === "strava" ? (
+        <StravaSetup
+          data={data}
+          busy={!!busy}
+          close={() => setPanel(undefined)}
+          submit={submit}
         />
       ) : panel === "archive" ? (
         <ArchiveImport
