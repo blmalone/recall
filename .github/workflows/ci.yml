@@ -49,6 +49,7 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/013_oura_activities.sql
       - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/014_overview_order.sql
       - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/015_daily_briefs.sql
+      - run: psql -v ON_ERROR_STOP=1 postgresql://postgres@127.0.0.1/recall_test -f migrations/016_brief_scope.sql
       - name: Prepare browser for Playwright
         run: |
           if command -v google-chrome >/dev/null; then

@@ -127,7 +127,9 @@
 .briefEvidence[open] summary {
   margin-bottom: 3px;
 }
-.briefEvidence button {
+.briefEvidence button,
+.briefFinding {
+  overflow-wrap: anywhere;
   padding: 10px 0;
   border-top: 1px solid var(--line);
   justify-content: space-between;
@@ -140,7 +142,9 @@
 .briefEvidence button svg {
   color: var(--muted);
 }
-.briefEvidence button small {
+.briefEvidence button small,
+.briefFinding small,
+.briefJournal small {
   display: block;
   margin-top: 2px;
   font-size: 12px;
@@ -150,6 +154,22 @@
   color: var(--muted);
   font-size: 12px;
   margin: 6px 0;
+}
+.briefCoverage {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  color: var(--green);
+  padding: 7px 0;
+  font-size: 12px;
+}
+.briefCoverage span + span {
+  color: var(--muted);
+}
+.ringCoverage {
+  color: var(--lilac);
+  padding-top: 13px;
 }
 .briefConsent {
   display: grid;
@@ -166,6 +186,40 @@
 }
 .briefConsent .button {
   min-height: 46px;
+}
+.briefConsent .segmented button {
+  min-height: 40px;
+  padding-inline: 5px;
+}
+.briefJournal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  cursor: pointer;
+}
+@media (max-height: 680px) {
+  dialog:has(.briefConsent) {
+    max-height: calc(100dvh - 16px);
+  }
+  .modal:has(.briefConsent) {
+    padding: 10px 15px 14px;
+  }
+  .modal:has(.briefConsent) > .row {
+    margin-bottom: 7px;
+  }
+  .briefConsent {
+    gap: 9px;
+  }
+  .briefConsent p {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .briefJournal {
+    padding-block: 8px;
+  }
 }
 @media (max-width: 760px) {
   .dailyBrief {

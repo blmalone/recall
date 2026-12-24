@@ -828,6 +828,7 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     expect(dashboardBrief).toEqual({
       enabled: true,
       available: true,
+      scope: "summary",
       saved: { day: today, report: first.report },
     });
     expect(
@@ -926,6 +927,153 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     globalThis.fetch = prior;
     if (oldKey == null) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = oldKey;
+    await clean();
+  }
+});
+
+test("full-history briefs isolate accounts, keep ring readings local, and re-check journal permission between requests", async () => {
+  await clean();
+  const { dailyBrief, setBriefPreference } = await import("../lib/brief");
+  const other = accounts[0].owner;
+  const oldFetch = globalThis.fetch;
+  const originalKey = process.env.OPENAI_API_KEY;
+  const calls: { stage: string; input: string }[] = [];
+  let paused = false;
+  let resume: (() => void) | undefined;
+  globalThis.fetch = async (url, init) => {
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(init?.body));
+    const stage = body.text.format.name;
+    calls.push({ stage, input: body.input });
+    if (stage === "history_plan" && paused)
+      await new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+    const output =
+      stage === "history_plan"
+        ? { checks: [], daysAgo: [0, 1, 2] }
+        : {
+            headline: "A recent check-in",
+            insight: "You have a mood rating to compare.",
+            watch: "Notice how tomorrow feels.",
+            evidence: [0],
+          };
+    return Response.json({
+      status: "completed",
+      model: "gpt-6.3-astra",
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(output) }],
+        },
+      ],
+    });
+  };
+  process.env.OPENAI_API_KEY = "synthetic";
+  try {
+    for (const [name, owner] of [
+      ["Piano", primary],
+      ["Pottery", other],
+    ]) {
+      await db.saveHabits(owner, [
+        {
+          id: "hidden-id",
+          name,
+          values: { [today]: 1, [date]: 2, [shift(today, -135)]: 3 },
+        },
+      ]);
+      await db.saveJournal(owner, today, {
+        mood: 4,
+        note: "Journal for " + name,
+        pattern: "mixed",
+        symptoms: ["fatigue"],
+        medication: "missed",
+        phq: [1, 0],
+      });
+      await db.saveArchive(owner, { [today]: { hrv: 1456, sleep: 601 } });
+      await db.saveWorkouts(
+        owner,
+        [
+          {
+            ...exampleWorkout(date),
+            title: "Hidden title",
+            id: "hidden-session-id",
+          },
+        ],
+        null,
+        null,
+        new Date(),
+      );
+      await setBriefPreference(
+        owner,
+        true,
+        owner === primary ? "history" : "journal",
+      );
+    }
+    const brief = await dailyBrief(primary, false);
+    expect(brief.state).toBe("ready");
+    expect(calls.map((c) => c.stage)).toEqual(["history_plan", "daily_brief"]);
+    const sent = calls.map((c) => c.input).join(" ");
+    expect(sent).toContain("Piano");
+    expect(sent).toContain("Bench press");
+    expect(sent).toContain("135");
+    expect(sent).not.toMatch(
+      /Pottery|mixed|fatigue|missed|journal|phq|hidden|oura|1456|601|primary@example/i,
+    );
+    expect((await dailyBrief(primary, true)).state).toBe("ready");
+    expect(calls).toHaveLength(2);
+
+    expect((await dailyBrief(other, false)).state).toBe("ready");
+    const extra = calls
+      .slice(2)
+      .map((c) => c.input)
+      .join(" ");
+    expect(extra).toContain("Journal for Pottery");
+    expect(extra).toContain("fatigue");
+    expect(extra).not.toMatch(/Piano|hidden|oura|1456|601|member@example/i);
+    expect(
+      JSON.stringify(
+        (await db.dashboard(other, memberEmail)).dailyBrief?.saved,
+      ),
+    ).not.toMatch(/journal for|fatigue|medication|hidden/i);
+    const entry = (await db.dashboard(other, memberEmail)).journal?.[today];
+    await db.saveJournal(other, today, { mood: 4 }, entry?.revision);
+    expect(
+      (await db.dashboard(other, memberEmail)).dailyBrief?.saved,
+    ).toBeUndefined();
+    // Switching scope must drop the less restrictive output and the previous claim.
+    // It cannot reset today's attempt cap or restore a withdrawn permission.
+    await setBriefPreference(primary, true, "journal");
+    expect(
+      (await db.dashboard(primary, primaryEmail)).dailyBrief?.saved,
+    ).toBeUndefined();
+    paused = true;
+    const pending = dailyBrief(primary, true);
+    await expect.poll(() => !!resume).toBe(true);
+    expect((await dailyBrief(primary, false)).state).toBe("working");
+    await setBriefPreference(primary, true, "history");
+    resume?.();
+    await expect(pending).rejects.toMatchObject({ status: 409 });
+    expect(calls).toHaveLength(5);
+    expect(calls[4].stage).toBe("history_plan");
+    expect(calls[4].input).not.toContain("Journal for");
+    expect((await dailyBrief(primary, true)).state).toBe("limit");
+    const prior = (await db.dashboard(primary, primaryEmail)).dailyBrief;
+    expect(prior).toMatchObject({ enabled: true, scope: "history" });
+    expect(prior?.saved).toBeUndefined();
+    await setBriefPreference(primary, false);
+    expect(
+      (await db.dashboard(primary, primaryEmail)).dailyBrief,
+    ).toMatchObject({ enabled: false, scope: "summary" });
+    expect((await db.dashboard(other, memberEmail)).dailyBrief).toMatchObject({
+      enabled: true,
+      scope: "journal",
+    });
+  } finally {
+    resume?.();
+    globalThis.fetch = oldFetch;
+    if (originalKey == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
     await clean();
   }
 });

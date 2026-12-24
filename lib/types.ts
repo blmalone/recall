@@ -5,6 +5,7 @@ import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
 export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
+export type BriefScope = "summary" | "history" | "journal";
 export type Settings = {
   zone: string;
   weight: Weight;
@@ -101,6 +102,7 @@ export type Dashboard = {
   dailyBrief?: {
     available: boolean;
     enabled: boolean;
+    scope: BriefScope;
     saved?: { day: string; report: BriefReport };
   };
   viewTag?: string;

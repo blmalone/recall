@@ -224,3 +224,43 @@ test("alertness is paired with its own reaction check and excludes other devices
   );
   assert.doesNotMatch(result?.detail ?? "", /880/);
 });
+
+test("recovery connects yesterday’s activity and a consistently tracked habit to the next morning on device", () => {
+  const d = sample();
+  d.workouts = [];
+  d.ring = {};
+  d.sources = {};
+  d.habits = [
+    { id: "book", name: "Reading", values: {} },
+    { id: "untouched", name: "Unused", values: {} },
+  ];
+  for (let i = 1; i <= 90; i++) {
+    const trained = i % 2 === 1,
+      read = i % 3 === 1;
+    d.ring[day(i)] = {
+      ...d.ring[day(i)],
+      ringWorkouts: trained ? 1 : 0,
+      steps: 8900,
+      nonWear: 12,
+    };
+    d.ring[day(i - 1)] = {
+      ...d.ring[day(i - 1)],
+      hrv: trained ? 55 : 60,
+      sleep: read ? 470 : 442,
+    };
+    d.habits[0].values[day(i)] = read ? 1 : 0;
+  }
+  const summary = overnight(buildModel(d, today));
+  assert.match(summary?.pair ?? "", /5 ms lower after a logged workout/);
+  const sleep = summary?.evidence.find(
+    (f) => f.label === "Reading and sleep that night",
+  );
+  assert.match(sleep?.detail ?? "", /30 mornings.*60 mornings/);
+  assert.ok(!summary?.evidence.some((f) => f.label.includes("Unused")));
+  d.habits[0].skipped = [day(1)];
+  assert.ok(
+    !overnight(buildModel(d, today))?.evidence.some((f) =>
+      f.label.includes("Reading"),
+    ),
+  );
+});

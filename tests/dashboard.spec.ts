@@ -2806,6 +2806,7 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   for (const s of Object.values(data.sources)) s.connected = false;
   let enabled = false,
     changed = false;
+  let scope = "summary";
   const requests: unknown[] = [];
   await page.route("**/api/dashboard", (route) => {
     if (route.request().method() === "GET")
@@ -2813,13 +2814,14 @@ test("phone brief waits for consent, opens evidence and updates only on request"
         json: {
           ...data,
           viewTag: "fixture",
-          dailyBrief: { enabled, available: true },
+          dailyBrief: { enabled, available: true, scope },
         },
       });
     const payload = route.request().postDataJSON();
     requests.push(payload);
     if (payload.op === "briefPreference") {
       enabled = payload.enabled;
+      scope = payload.scope ?? "summary";
       return route.fulfill({ json: { ok: true } });
     }
     if (payload.op !== "dailyBrief" || !enabled) return route.abort();
@@ -2852,11 +2854,20 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   await card.getByRole("button", { name: "Enable AI" }).click();
   const dialog = page.getByRole("dialog", { name: "Daily brief" });
   await expect(dialog).toContainText("OpenAI");
+  await expect(
+    dialog.getByRole("button", { name: "Full history" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "90-day summary" }).click();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Full history" }).click();
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
   expect(requests).toEqual([]);
   await dialog.getByRole("button", { name: "Turn on for my account" }).click();
   await expect(card).toContainText("Your weekly training");
   expect(requests).toEqual([
-    { op: "briefPreference", enabled: true },
+    { op: "briefPreference", enabled: true, scope: "history" },
     { op: "dailyBrief", refresh: false },
   ]);
   await card.getByText("See why").click();
@@ -2871,6 +2882,16 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   await expect(page.getByLabel("Primary metric")).toHaveValue("training");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: /Daily brief/ }).click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(requests.at(-1)).toEqual({
+    op: "briefPreference",
+    enabled: true,
+    scope: "journal",
+  });
+  await page.getByRole("button", { name: /Daily brief/ }).click();
+  await expect(dialog.getByRole("checkbox")).toBeChecked();
   await dialog
     .getByRole("button", { name: "Turn off and clear brief" })
     .click();

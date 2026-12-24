@@ -2,7 +2,7 @@ import { dayAt, days, shift } from "./calendar";
 import { groupDifference, mean } from "./metrics";
 import type { Habit, Workout } from "./types";
 
-// Only these measurements may contribute to an AI brief. In particular,
+// The 90-day summary uses only these fields. In particular,
 // combined workout-day totals can include Oura and are never used here.
 export type BriefInput = {
   today: string;
@@ -26,6 +26,10 @@ export type Fact = {
   label: string;
   detail: string;
   paired?: boolean;
+  /** No exact match exists in the daily chart picker. */
+  standalone?: boolean;
+  period?: "30" | "90" | "365" | "all";
+  through?: string;
   // Only overlay measurements recorded against the same calendar date.
   overlay?: string;
 };

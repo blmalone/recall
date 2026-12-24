@@ -9,7 +9,10 @@ export type Panel =
   | "archive"
   | { remove: Provider }
   | { focus: string | null };
-export type TrendOptions = { period?: "30" | "90"; overlay?: string };
+export type TrendOptions = {
+  period?: "30" | "90" | "365" | "all";
+  overlay?: string;
+};
 export type TrendSelection = TrendOptions & { id: string; date: string };
 export type Controls = {
   model: Model;

@@ -62,6 +62,7 @@ const action = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("briefPreference"),
     enabled: z.boolean(),
+    scope: z.enum(["summary", "history", "journal"]).optional(),
   }),
   z.strictObject({
     op: z.literal("dailyBrief"),
@@ -218,7 +219,7 @@ export async function POST(req: NextRequest) {
     const a = await body(req);
     switch (a.op) {
       case "briefPreference":
-        await setBriefPreference(owner, a.enabled);
+        await setBriefPreference(owner, a.enabled, a.scope);
         break;
       case "dailyBrief":
         return json(await dailyBrief(owner, a.refresh));

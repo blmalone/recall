@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { BriefView } from "../lib/brief";
 import type { Fact } from "../lib/brief-facts";
-import type { Dashboard } from "../lib/types";
+import type { BriefScope, Dashboard } from "../lib/types";
 import { Problem } from "../lib/types";
 import type { overnight } from "../lib/overnight";
 import { api, type Controls, message } from "./client";
@@ -30,11 +30,18 @@ export function BriefSettings({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { enabled } = status;
-  async function change() {
+  const [scope, setScope] = useState<BriefScope>("history");
+  const expanded = scope !== "summary";
+  const changed = !enabled || scope !== status.scope;
+  async function change(next: boolean) {
     setSaving(true);
     setError("");
     try {
-      await api({ op: "briefPreference", enabled: !enabled });
+      await api({
+        op: "briefPreference",
+        enabled: next,
+        ...(next ? { scope } : {}),
+      });
       if (!(await reload())) throw new Error();
       setOpen(false);
     } catch (e) {
@@ -58,6 +65,7 @@ export function BriefSettings({
         aria-label={compact && enabled ? "Daily brief settings" : undefined}
         onClick={() => {
           setError("");
+          setScope(enabled ? (status.scope ?? "summary") : "history");
           setOpen(true);
         }}
       >
@@ -74,7 +82,12 @@ export function BriefSettings({
             <span>
               Daily brief
               <small>
-                {enabled ? "GPT‑6.3 Astra · On" : "AI summaries off"}
+                {enabled
+                  ? "GPT‑6.3 Astra · " +
+                    (status.scope === "summary"
+                      ? "90-day summary"
+                      : "Full history")
+                  : "AI summaries off"}
               </small>
             </span>
             <ChevronRight />
@@ -90,36 +103,81 @@ export function BriefSettings({
         >
           <div className="briefConsent">
             <p>
-              GPT‑6.3 Astra writes one brief a day when you open Overview.
-              Update it once if new data arrives.
+              GPT‑6.3 Astra writes one brief a day, plus an optional update.
             </p>
+            <fieldset className="segmented" aria-label="Brief history">
+              <button
+                type="button"
+                aria-pressed={!expanded}
+                disabled={saving}
+                onClick={() => setScope("summary")}
+              >
+                90-day summary
+              </button>
+              <button
+                type="button"
+                aria-pressed={expanded}
+                disabled={saving}
+                onClick={() => setScope(expanded ? scope : "history")}
+              >
+                Full history
+              </button>
+            </fieldset>
             <p>
-              OpenAI receives summaries of up to 90 days of Hevy workouts, habit
-              counts, mood, work ratings and focus tests.
+              {expanded
+                ? "OpenAI can compare Hevy workouts, habits, mood and focus across all days. It gets exercise and habit names, selected logs and any saved height and weight."
+                : "OpenAI gets 90-day summaries of workouts, habit counts, mood and focus. No names or journal details."}
             </p>
-            <p>
-              Oura data, names, notes, symptoms and medication details stay out.
-            </p>
+            {expanded && (
+              <label className="briefJournal">
+                <input
+                  type="checkbox"
+                  checked={scope === "journal"}
+                  disabled={saving}
+                  onChange={(e) =>
+                    setScope(e.target.checked ? "journal" : "history")
+                  }
+                />
+                <span>
+                  Include journal details
+                  <small>
+                    Notes, symptoms, medication markers and check-ins.
+                  </small>
+                </span>
+              </label>
+            )}
             <small>
-              OpenAI may retain requests for up to 30 days for safety. Turning
-              this off clears your saved brief.{" "}
+              Oura is analyzed separately on this device. OpenAI may retain
+              requests for up to 30 days.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy <ArrowUpRight />
               </a>
             </small>
             {error && <p role="alert">{error}</p>}
-            <button
-              type="button"
-              className={"button" + (enabled ? " subtle" : "")}
-              onClick={change}
-              disabled={saving}
-            >
-              {saving
-                ? "Saving…"
-                : enabled
-                  ? "Turn off and clear brief"
-                  : "Turn on for my account"}
-            </button>
+            {changed && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => change(true)}
+                disabled={saving || !status.available}
+              >
+                {saving
+                  ? "Saving…"
+                  : enabled
+                    ? "Save changes"
+                    : "Turn on for my account"}
+              </button>
+            )}
+            {enabled && (
+              <button
+                type="button"
+                className="button subtle"
+                disabled={saving}
+                onClick={() => change(false)}
+              >
+                Turn off and clear brief
+              </button>
+            )}
           </div>
         </Modal>
       )}
@@ -299,27 +357,58 @@ export function DailyBrief(
               </small>
             )}
           </summary>
-          {facts.map((fact, i) => (
-            <button
-              key={fact.metric + fact.label + i}
-              type="button"
-              onClick={() =>
-                trend(fact.metric, today, {
-                  period: fact.paired ? "90" : "30",
-                  overlay: fact.overlay,
-                })
-              }
-            >
+          {report?.sources?.length ? (
+            <div className="briefCoverage">
+              <span>AI · {report.sources.join(" · ")}</span>
+              {!!report.checked && (
+                <span>
+                  {report.checked}{" "}
+                  {report.checked === 1 ? "comparison" : "comparisons"}
+                </span>
+              )}
+            </div>
+          ) : null}
+          {facts.map((fact, i) => {
+            const key = fact.metric + fact.label + i;
+            const text = (
               <span>
                 <b>{fact.label}</b>
                 <small>{fact.detail}</small>
               </span>
-              <ArrowUpRight />
-            </button>
-          ))}
+            );
+            if (fact.standalone)
+              return (
+                <div key={key} className="briefFinding">
+                  {text}
+                </div>
+              );
+            return (
+              <div key={key}>
+                {report && ring && i === report.evidence.length && (
+                  <div className="briefCoverage ringCoverage">
+                    Oura · On this device
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    trend(fact.metric, fact.through ?? today, {
+                      period: fact.period ?? (fact.paired ? "90" : "30"),
+                      overlay: fact.overlay,
+                    })
+                  }
+                >
+                  {text}
+                  <ArrowUpRight />
+                </button>
+              </div>
+            );
+          })}
           <small>
             {report && "AI can make mistakes. "}
-            {ring && "Baseline calculates Oura comparisons on this device. "}
+            {ring &&
+              !report &&
+              "Baseline calculates Oura comparisons on this device. "}
             {facts.some((f) => f.paired) &&
               "A pattern alone can’t explain why it happened."}
           </small>

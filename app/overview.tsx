@@ -246,7 +246,15 @@ export function Overview({
   const sections: Record<OverviewSection, ReactNode> = {
     brief: date === today && (data.dailyBrief || ringNote) && (
       <DailyBrief
-        key={today + "/" + data.viewTag + "/" + data.dailyBrief?.enabled}
+        key={
+          today +
+          "/" +
+          data.viewTag +
+          "/" +
+          data.dailyBrief?.enabled +
+          "/" +
+          data.dailyBrief?.scope
+        }
         {...controls}
         ring={ringNote}
       />

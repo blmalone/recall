@@ -5,6 +5,7 @@ import {
   focusPattern,
   format,
   moodPattern,
+  type Metric,
   type Model,
 } from "./metrics";
 import type { Fact } from "./brief-facts";
@@ -21,6 +22,8 @@ export function overnight(model: Model) {
     "temperature",
     "respiration",
     "readiness",
+    "sleepScore",
+    "efficiency",
   ].flatMap((id) => {
     const metric = metrics[id];
     const current = metric.values[today];
@@ -68,7 +71,9 @@ export function overnight(model: Model) {
   // Put simultaneous changes ahead of an older association. Avoid
   // interpreting a cluster of outlying readings as a health condition.
   const next = outliers[1];
-  const pair = next ? undefined : related(model);
+  const sleepLink = next ? undefined : related(model);
+  const recovery = next ? [] : recoveryLinks(model);
+  const pair = sleepLink ?? recovery[0];
   return {
     summary: main.summary + ".",
     pair: next ? next.summary + "." : pair?.summary,
@@ -79,7 +84,8 @@ export function overnight(model: Model) {
         .filter((o) => o !== main && o !== next)
         .slice(0, next ? 1 : 2)
         .map((o) => o.fact),
-      ...(pair ? [pair.fact] : []),
+      ...(sleepLink ? [sleepLink.fact] : []),
+      ...recovery.map((link) => link.fact),
     ],
   };
 }
@@ -139,22 +145,95 @@ function related(model: Model): { summary: string; fact: Fact } | undefined {
       },
     };
   }
-  const hrv = compare(metrics.workouts, metrics.hrv, dates, 1, today);
-  if (
-    metrics.hrv.values[today] != null &&
-    enough(hrv) &&
-    hrv.difference != null &&
-    Math.abs(hrv.difference) >= 1
-  ) {
-    const { yes, no, difference } = hrv;
-    return {
-      summary: `HRV averaged ${Math.round(Math.abs(difference))} ms ${difference > 0 ? "higher" : "lower"} on mornings after a Hevy log.`,
+}
+
+// Choose yesterday's exposures by tracking coverage before inspecting
+// outcomes. This avoids promoting whichever habit has the largest difference.
+function recoveryLinks(model: Model): { summary: string; fact: Fact }[] {
+  const { metrics, today } = model;
+  const yesterday = shift(today, -1);
+  const dates = days(shift(today, -90), yesterday);
+  const coverage = (metric: Metric) => {
+    let yes = 0,
+      no = 0;
+    for (const day of dates) {
+      const v = metric.values[day];
+      if (v == null) continue;
+      if (v > 0) yes++;
+      else no++;
+    }
+    return Math.min(yes, no);
+  };
+  const training = [metrics.workoutDays, metrics.workouts].find(
+    (m) => m?.values[yesterday] > 0 && coverage(m) >= 7,
+  );
+  const habits = model.data.habits
+    .filter(
+      (h) =>
+        !h.archived &&
+        !h.inverse &&
+        !/^(workout|exercise)$/i.test(h.name.trim()),
+    )
+    .map((h) => metrics["habit:" + h.id])
+    .filter((m) => m?.values[yesterday] > 0)
+    .map((m) => ({ metric: m, n: coverage(m) }))
+    .filter((row) => row.n >= 7)
+    .sort((a, b) => b.n - a.n);
+  const links: { summary: string; fact: Fact }[] = [];
+  for (const factor of [training, habits[0]?.metric]) {
+    if (!factor) continue;
+    const isHabit = factor.group === "HabitKit";
+    const name = isHabit
+      ? factor.name.trim().slice(0, 64)
+      : factor.id === "workouts"
+        ? "Hevy"
+        : "Workout";
+    // Pair training with HRV and a regular habit with duration. Use the
+    // other reading only if the first is absent today.
+    const outcome = (
+      isHabit ? [metrics.sleep, metrics.hrv] : [metrics.hrv, metrics.sleep]
+    ).find((m) => m.values[today] != null);
+    if (!outcome) continue;
+    const { yes, no, difference, sensitive, total } = compare(
+      factor,
+      outcome,
+      dates,
+      1,
+      today,
+    );
+    if (
+      sensitive ||
+      Math.min(yes.n, no.n) < 7 ||
+      difference == null ||
+      Math.abs(difference) < 1
+    )
+      continue;
+    const duration = outcome.id === "sleep";
+    const delta = duration
+      ? Math.round(Math.abs(difference)) +
+        " min " +
+        (difference > 0 ? "longer" : "shorter")
+      : Math.round(Math.abs(difference)) +
+        " ms " +
+        (difference > 0 ? "higher" : "lower");
+    const subject = isHabit
+      ? `you logged “${name}”`
+      : factor.id === "workouts"
+        ? "a Hevy log"
+        : "a logged workout";
+    const timing = isHabit
+      ? "on nights after days when " + subject
+      : "after " + subject;
+    links.push({
+      summary: `${duration ? "Sleep" : "HRV"} averaged ${delta} ${timing}.`,
       fact: {
-        metric: "hrv",
-        label: "Hevy and next-morning HRV",
+        metric: outcome.id,
+        label:
+          name + " and " + (duration ? "sleep that night" : "next-morning HRV"),
         paired: true,
-        detail: `90 days · after a log, ${format(metrics.hrv, yes.avg)} (${yes.n} mornings) · no log, ${format(metrics.hrv, no.avg)} (${no.n} mornings).`,
+        detail: `90 days · after a log, ${format(outcome, yes.avg)} (${yes.n} mornings) · no log, ${format(outcome, no.avg)} (${no.n} mornings). ${90 - total} unpaired.`,
       },
-    };
+    });
   }
+  return links;
 }

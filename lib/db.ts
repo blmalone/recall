@@ -61,7 +61,7 @@ export async function close() {
   pool = undefined;
 }
 const fallback: Settings = { zone: "America/New_York", weight: "kg" };
-async function preferences(sql: Tx): Promise<Settings> {
+export async function preferences(sql: Tx): Promise<Settings> {
   const [p] =
     await sql`select zone,weight,height_cm,weight_kg,overview_order from health.preferences`;
   return p
@@ -78,7 +78,7 @@ export async function dashboard(owner: string, email: string) {
   return transaction(owner, async (sql) => {
     const settings = await preferences(sql);
     const [brief] =
-      await sql`select enabled,report_day::text,report from health.daily_briefs`;
+      await sql`select enabled,scope,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
     // Show today's brief with the first paint. No fingerprint, past report
     // or attempt timestamps need to leave the server.
@@ -97,7 +97,12 @@ export async function dashboard(owner: string, email: string) {
     const result: Dashboard = {
       dailyBrief:
         available || brief?.enabled
-          ? { available, enabled: !!brief?.enabled, saved }
+          ? {
+              available,
+              enabled: !!brief?.enabled,
+              scope: brief?.scope ?? "summary",
+              saved,
+            }
           : undefined,
       email,
       settings,
@@ -138,83 +143,94 @@ export async function dashboard(owner: string, email: string) {
         result.sources.oura.archiveAt = row.snapshot.archiveAt;
       }
     }
-    type Entry = { day: string; recorded: Date; revision: string };
-    type Reading = Entry & {
-      input: FocusResult["input"];
-      alertness: number;
-      reaction: number | null;
-      taps: number | null;
-      slow: number | null;
-      missed: number | null;
-      early: number | null;
-      matches: number | null;
-      errors: number | null;
-      digit_span: number | null;
-      recall_correct: number | null;
-    };
-    const checks = await sql<Reading[]>`
+    return { ...result, ...(await trackingRecords(sql, owner, true)) };
+  });
+}
+
+// Only the dashboard and an explicit journal opt-in need full entries.
+export async function trackingRecords(
+  sql: Tx,
+  owner: string,
+  includeDetails: boolean,
+) {
+  type Entry = { day: string; recorded: Date; revision: string };
+  type Reading = Entry & {
+    input: FocusResult["input"];
+    alertness: number;
+    reaction: number | null;
+    taps: number | null;
+    slow: number | null;
+    missed: number | null;
+    early: number | null;
+    matches: number | null;
+    errors: number | null;
+    digit_span: number | null;
+    recall_correct: number | null;
+  };
+  const checks = await sql<Reading[]>`
       select day::text,recorded,revision,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct
       from health.focus_checks order by day`;
-    const focus: Record<string, FocusCheck> = {};
-    for (const row of checks) {
-      const {
-        day,
-        recorded,
-        revision,
-        input,
-        alertness,
-        reaction,
-        taps,
-        slow,
-        missed,
-        early,
-        matches,
-        errors,
-        digit_span,
-        recall_correct,
-      } = row;
-      focus[day] ??= {};
-      const check = focus[day];
-      const info = {
-        recorded: recorded.toISOString(),
-        revision,
-        input,
-        alertness,
-      };
-      // Also reads combined checks while the independent-test migration rolls out.
-      if (
-        reaction != null &&
-        taps != null &&
-        slow != null &&
-        missed != null &&
-        early != null
-      )
-        check.reaction = { ...info, reaction, taps, slow, missed, early };
-      if (matches != null && errors != null)
-        check.matching = { ...info, matches, errors };
-      if (digit_span != null && recall_correct != null)
-        check.memory = { ...info, span: digit_span, correct: recall_correct };
-    }
-    const ratings = await sql<(Entry & { score: number })[]>`
+  const focus: Record<string, FocusCheck> = {};
+  for (const row of checks) {
+    const {
+      day,
+      recorded,
+      revision,
+      input,
+      alertness,
+      reaction,
+      taps,
+      slow,
+      missed,
+      early,
+      matches,
+      errors,
+      digit_span,
+      recall_correct,
+    } = row;
+    focus[day] ??= {};
+    const check = focus[day];
+    const info = {
+      recorded: recorded.toISOString(),
+      revision,
+      input,
+      alertness,
+    };
+    // Also reads combined checks while the independent-test migration rolls out.
+    if (
+      reaction != null &&
+      taps != null &&
+      slow != null &&
+      missed != null &&
+      early != null
+    )
+      check.reaction = { ...info, reaction, taps, slow, missed, early };
+    if (matches != null && errors != null)
+      check.matching = { ...info, matches, errors };
+    if (digit_span != null && recall_correct != null)
+      check.memory = { ...info, span: digit_span, correct: recall_correct };
+  }
+  const ratings = await sql<(Entry & { score: number })[]>`
       select day::text,recorded,revision,score from health.work_ratings order by day`;
-    const workRatings = Object.fromEntries(
-      ratings.map(({ day, recorded, ...rating }) => [
-        day,
-        { ...rating, recorded: recorded.toISOString() },
-      ]),
-    );
-    const journal: Journal = {};
-    const entries = await sql<(Entry & { content: string })[]>`
+  const workRatings = Object.fromEntries(
+    ratings.map(({ day, recorded, ...rating }) => [
+      day,
+      { ...rating, recorded: recorded.toISOString() },
+    ]),
+  );
+  const journal: Journal = {};
+  const entries = await sql<(Entry & { content: string })[]>`
       select day::text,recorded,revision,content from health.journal order by day`;
-    for (const { day, recorded, revision, content } of entries) {
-      journal[day] = {
-        recorded: recorded.toISOString(),
-        revision,
-        entry: unseal<JournalEntry>(owner, "journal/" + day, content),
-      };
-    }
-    return { ...result, focus, workRatings, journal };
-  });
+  for (const { day, recorded, revision, content } of entries) {
+    const entry = unseal<JournalEntry>(owner, "journal/" + day, content);
+    if (!includeDetails && entry.mood == null) continue;
+    journal[day] = {
+      recorded: recorded.toISOString(),
+      revision,
+      entry: includeDetails ? entry : { mood: entry.mood },
+    };
+  }
+  return { focus, workRatings, journal };
 }
 const focusConflict = () =>
   new Problem(
@@ -224,11 +240,11 @@ const focusConflict = () =>
 
 // A deleted record must not be recoverable from a cached brief, and a
 // response still in flight must not be able to put it back.
-async function clearBrief(sql: Tx) {
+async function clearBrief(sql: Tx, scope?: "journal" | "expanded") {
   // Lock even an apparently empty enabled row. Another tab may be
   // reserving a generation in a transaction that hasn't committed yet.
   await sql`update health.daily_briefs set request_id=null, report_day=null, report=null
-    where enabled`;
+    where enabled and (${scope == null} or scope='journal' or (${scope === "expanded"} and scope='history'))`;
 }
 
 async function deleteTest(
@@ -339,6 +355,15 @@ export function saveJournal(
       if (!removed) throw journalConflict();
       prior = unseal<JournalEntry>(owner, "journal/" + day, removed.content);
       if (prior.mood != null && entry?.mood == null) await clearBrief(sql);
+      else if (
+        Object.entries(prior).some(
+          ([key, value]) =>
+            key !== "mood" &&
+            JSON.stringify(value) !==
+              JSON.stringify(entry?.[key as keyof JournalEntry]),
+        )
+      )
+        await clearBrief(sql, "journal");
     }
     if (!entry) {
       if (!revision) throw journalConflict();
@@ -398,6 +423,14 @@ export function saveSettings(
   { zone, weight, heightCm, weightKg }: Settings,
 ) {
   return transaction(owner, async (sql) => {
+    const previous = await preferences(sql);
+    if (
+      previous.zone !== zone ||
+      previous.weight !== weight ||
+      previous.heightCm !== heightCm ||
+      previous.weightKg !== weightKg
+    )
+      await clearBrief(sql, "expanded");
     await sql`insert into health.preferences(zone,weight,height_cm,weight_kg)
       values(${zone},${weight},${heightCm ?? null},${weightKg ?? null})
       on conflict(owner) do update set zone=excluded.zone, weight=excluded.weight,

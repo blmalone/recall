@@ -1,0 +1,555 @@
+import { createHash } from "node:crypto";
+import { dayAt, days, shift } from "./calendar";
+import type { Fact } from "./brief-facts";
+import { median, readingFor, type FocusCheck, type WorkRating } from "./focus";
+import type { Journal, JournalEntry } from "./journal";
+import { buildModel, groupDifference, mean, type Metric } from "./metrics";
+import type { Habit, Settings, WorkoutDetail } from "./types";
+
+// No general-purpose query language, external tools or access to a database.
+// The planner may reference only numbered series in this account's snapshot.
+export type HistoryPlan = {
+  checks: {
+    factor: number;
+    outcome: number;
+    lag: number;
+    window: "30" | "90" | "365" | "all";
+    split: "logged" | "median";
+  }[];
+  daysAgo: number[];
+};
+export type HistoryInput = {
+  today: string;
+  settings: Settings;
+  workouts: WorkoutDetail[];
+  connected: boolean;
+  synced: string | null;
+  habits: Habit[];
+  focus: Record<string, FocusCheck>;
+  workRatings: Record<string, WorkRating>;
+  journal: Journal;
+  includeDetails: boolean;
+};
+type Track = Pick<Metric, "id" | "name" | "unit" | "values" | "group"> & {
+  method?: string;
+  alertness?: Record<string, number | undefined>;
+  // Some tracks, like individual exercises, have no matching daily chart.
+  standalone?: boolean;
+};
+const round = (n: number) => Number(n.toFixed(2));
+function value(s: Track, n: number) {
+  const singular =
+    Math.abs(round(n)) === 1 &&
+    ["sets", "reps", "sessions", "habits", "digits"].includes(s.unit);
+  const unit = singular ? s.unit.slice(0, -1) : s.unit;
+  return String(round(n)) + (unit && !unit.startsWith("/") ? " " : "") + unit;
+}
+const ago = (today: string, day: string) =>
+  Math.round((Date.parse(today) - Date.parse(day)) / 86400000);
+const when = (n: number) =>
+  n === 0 ? "Today" : n === 1 ? "Yesterday" : n + " days ago";
+function label(s: string, length = 60) {
+  return s
+    .replace(/https?:\/\/\S+|\S+@\S+|\b(?:sk-|key-)[\w-]{12,}/gi, "[redacted]")
+    .replace(/[\p{Cc}\p{Cf}<>]+/gu, " ")
+    .trim()
+    .slice(0, length);
+}
+
+function tracksFor(source: HistoryInput) {
+  const {
+    today,
+    settings,
+    habits,
+    workouts,
+    focus,
+    workRatings,
+    includeDetails,
+  } = source;
+  const journal: Journal = {};
+  for (const [day, row] of Object.entries(source.journal)) {
+    if (day <= today && (includeDetails || row.entry.mood != null))
+      journal[day] = {
+        ...row,
+        entry: includeDetails ? row.entry : { mood: row.entry.mood },
+      };
+  }
+  const { available } = buildModel(
+    {
+      email: "",
+      secureSetup: false,
+      ring: {},
+      settings,
+      habits,
+      workouts,
+      focus,
+      workRatings,
+      journal,
+      sources: {
+        hevy: {
+          connected: source.connected,
+          synced: source.synced,
+          revision: "",
+        },
+      },
+    },
+    today,
+  );
+  const tracks: Track[] = [];
+  for (const { group, id, name, unit, values } of available) {
+    if (!["Hevy", "HabitKit", "Mood", "Focus"].includes(group)) continue;
+    if (group === "Mood" && id !== "mood" && !includeDetails) continue;
+    const dates = Object.keys(values)
+      .filter((day) => day <= today)
+      .sort();
+    const last = dates.at(-1);
+    if (!last) continue;
+    const method =
+      group === "Focus" && id !== "alertness"
+        ? readingFor(focus[last], id)?.input
+        : undefined;
+    const observed = dates.filter(
+      (day) => !method || readingFor(focus[day], id)?.input === method,
+    );
+    tracks.push({
+      id,
+      group,
+      name: label(name),
+      unit: label(unit, 14),
+      method,
+      alertness: method
+        ? Object.fromEntries(
+            observed.map((day) => [day, readingFor(focus[day], id)?.alertness]),
+          )
+        : undefined,
+      values: Object.fromEntries(observed.map((day) => [day, values[day]])),
+    });
+  }
+  // Exercises count non-warmup sets. Missing dates are never filled in
+  // unless the person actually logged a Hevy session on that date.
+  const exercises = new Map<string, Track>();
+  const sessions = new Map<string, WorkoutDetail[]>();
+  for (const workout of workouts) {
+    const day = dayAt(workout.start, settings.zone);
+    if (day > today) continue;
+    const group = sessions.get(day) ?? [];
+    group.push(workout);
+    sessions.set(day, group);
+    for (const exercise of workout.detail) {
+      const name = label(exercise.name);
+      const sets = exercise.sets.filter((set) => set.type !== "warmup").length;
+      if (!name || !sets) continue;
+      const key = exercise.name.trim().toLowerCase();
+      const track: Track = exercises.get(key) ?? {
+        id: "sets",
+        group: "Hevy",
+        name: name + " working sets",
+        unit: "sets",
+        values: {},
+        standalone: true,
+      };
+      track.values[day] = (track.values[day] ?? 0) + sets;
+      exercises.set(key, track);
+    }
+  }
+  for (const track of exercises.values()) {
+    for (const day of sessions.keys()) track.values[day] ??= 0;
+    tracks.push(track);
+  }
+  return { tracks, journal, sessions };
+}
+
+function describe(track: Track, today: string) {
+  const { id, name, group, unit, method, values } = track;
+  const recorded = Object.keys(values).sort();
+  const rows =
+    group === "Hevy" ? recorded.filter((day) => values[day] > 0) : recorded;
+  const last = rows.at(-1);
+  if (!last) return;
+  const previous = mean(
+    days(shift(last, -30), shift(last, -1)).map((day) =>
+      group === "Hevy" && !values[day] ? undefined : values[day],
+    ),
+  );
+  const typical =
+    previous.n >= 5 && previous.avg != null
+      ? " · prior 30 days " +
+        value(track, previous.avg) +
+        " avg (" +
+        previous.n +
+        (group === "Hevy" ? " logged days)" : " days)")
+      : "";
+  const age = ago(today, last);
+  const fact: Fact = {
+    metric: id,
+    label: name,
+    detail:
+      when(age) +
+      " · " +
+      value(track, values[last]) +
+      typical +
+      (method ? " · " + method : ""),
+    through: last,
+    standalone: track.standalone,
+  };
+  return {
+    age,
+    fact,
+    summary: [
+      group,
+      name,
+      unit,
+      recorded.length,
+      ago(today, recorded[0]),
+      age,
+      round(values[last]),
+      previous.n >= 5 && previous.avg != null ? round(previous.avg) : null,
+      method ?? null,
+    ],
+  };
+}
+
+// Align the outcome to a later calendar day, never a later array position.
+// Omit sparse comparisons and ones that depend on a single outlier.
+export function checkHistory(
+  tracks: Track[],
+  today: string,
+  query: HistoryPlan["checks"][number],
+): Fact | undefined {
+  const { factor, outcome, lag, window, split } = query;
+  const a = tracks[factor],
+    b = tracks[outcome];
+  if (
+    !a ||
+    !b ||
+    a === b ||
+    !Number.isInteger(lag) ||
+    lag < 0 ||
+    lag > 7 ||
+    (a.group === "Hevy" && b.group === "Hevy" && !lag) ||
+    (a.group === "HabitKit" &&
+      b.group === "HabitKit" &&
+      !lag &&
+      (a.id === "logged" || b.id === "logged")) ||
+    a.id === "phq2" ||
+    b.id === "phq2"
+  )
+    return;
+  // Stop at the most recent factor day with a possible outcome.
+  const cumulative = b.group === "Hevy" || b.group === "HabitKit";
+  const end = shift(today, -Math.max(1, lag + (cumulative ? 1 : 0)));
+  const first = Object.keys(a.values).sort()[0];
+  if (!first) return;
+  const start = window === "all" ? first : shift(end, 1 - Number(window));
+  const range = days(start, end);
+  const pairs: { x: number; y: number }[] = [];
+  for (const day of range) {
+    // An alertness rating belongs to its own test, which may be later than
+    // the first test that day. Daily totals are unfinished until midnight.
+    const x =
+        !lag && a.id === "alertness" && b.alertness
+          ? b.alertness[day]
+          : a.values[day],
+      y =
+        !lag && b.id === "alertness" && a.alertness
+          ? a.alertness[day]
+          : b.values[shift(day, lag)];
+    if (x != null && y != null) pairs.push({ x, y });
+  }
+  if (pairs.length < 14) return;
+  // Keep both sides of a tied median meaningful for integer ratings.
+  const threshold = split === "logged" ? 0 : median(pairs.map((p) => p.x));
+  const above =
+    split === "logged" || pairs.filter((p) => p.x < threshold).length < 7;
+  const high: number[] = [],
+    low: number[] = [];
+  for (const { x, y } of pairs)
+    ((above ? x > threshold : x >= threshold) ? high : low).push(y);
+  const { yes, no, sensitive, difference } = groupDifference(
+    high,
+    low,
+    range.length - pairs.length,
+    0,
+  );
+  if (
+    sensitive ||
+    Math.min(yes.n, no.n) < 7 ||
+    yes.avg == null ||
+    no.avg == null ||
+    difference == null
+  )
+    return;
+  const log =
+    split === "logged" && (a.group === "HabitKit" || a.group === "Hevy");
+  const highLabel = log
+    ? "Positive log"
+    : (above ? "> " : "≥ ") + value(a, threshold);
+  const lowLabel = log
+    ? "Zero logged"
+    : (above ? "≤ " : "< ") + value(a, threshold);
+  const timing =
+    lag === 0 ? "same day" : lag === 1 ? "next day" : lag + " days later";
+  const change =
+    round(yes.avg) === round(no.avg) || round(difference) === 0
+      ? "No measurable gap"
+      : (difference > 0 ? "+" : "") + value(b, difference);
+  const input = a.method || b.method ? " Same input per test." : "";
+  const context =
+    a.standalone || b.standalone ? " Hevy session days only." : "";
+  return {
+    metric: b.id,
+    label: a.name + " → " + b.name + " (" + timing + ")",
+    detail: `${window === "all" ? "All history" : window + " days"} · ${highLabel} → ${value(b, yes.avg)} avg (${yes.n} days) · ${lowLabel} → ${value(b, no.avg)} (${no.n} days) · ${change}. ${range.length - pairs.length} unpaired.${input}${context}`,
+    paired: true,
+    period: window,
+    overlay: lag || a.standalone ? undefined : a.id,
+    standalone: b.standalone,
+    through: shift(end, lag),
+  };
+}
+
+function journalDetail(e: JournalEntry) {
+  return {
+    mood: e.mood,
+    pattern: e.pattern,
+    impact: e.impact,
+    symptoms: e.symptoms,
+    medication: e.medication,
+    phq: e.phq,
+    note: e.note ? label(e.note, 280) : undefined,
+  };
+}
+function clock(time: string, zone: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(time));
+}
+
+export function prepareHistory(source: HistoryInput) {
+  const { today, settings, focus, workRatings, includeDetails } = source;
+  const { tracks, journal, sessions } = tracksFor(source);
+  const rows = tracks
+    .flatMap((track) => {
+      const d = describe(track, today);
+      return d ? [{ ...d, track }] : [];
+    })
+    .sort(
+      (a, b) =>
+        Number(!!a.track.standalone) - Number(!!b.track.standalone) ||
+        Number(a.track.id.startsWith("habit:")) -
+          Number(b.track.id.startsWith("habit:")) ||
+        a.age - b.age,
+    );
+  // The remote model sees only a compact, numbered catalogue. Keep the
+  // full arrays here, so a multi-year query costs the same as a short one.
+  const index: typeof rows = [];
+  let remaining = 12000;
+  for (const row of rows) {
+    const cost = JSON.stringify(row.summary).length + 8;
+    if (remaining < cost) continue;
+    remaining -= cost;
+    index.push(row);
+  }
+  const journalAges = includeDetails
+    ? Object.keys(journal)
+        .sort()
+        .reverse()
+        .map((day) => ago(today, day))
+    : [];
+  const catalog = {
+    series: index.map((row, i) => [i, ...row.summary]),
+    journalDaysAgo: journalAges.length ? journalAges.slice(0, 12) : undefined,
+    latestSessionDaysAgo: [...sessions.keys()]
+      .sort()
+      .reverse()
+      .slice(0, 8)
+      .map((day) => ago(today, day)),
+  };
+  const recent = index
+    .filter((row) => row.age <= 7)
+    .slice(0, 12)
+    .map((row) => row.fact);
+  const weekly: Fact[] = [];
+  const week = days(shift(today, -7), shift(today, -1));
+  for (const { track } of index) {
+    if (
+      !["workouts", "reaction", "workFocus", "mood", "logged"].includes(
+        track.id,
+      )
+    )
+      continue;
+    const current = mean(week.map((d) => track.values[d]));
+    const prior = mean(week.map((d) => track.values[shift(d, -7)]));
+    if (
+      current.avg == null ||
+      prior.avg == null ||
+      Math.min(current.n, prior.n) < 3
+    )
+      continue;
+    const workouts = track.id === "workouts";
+    if (workouts && (current.n !== 7 || prior.n !== 7)) continue;
+    const figure = (avg: number, n: number) =>
+      workouts
+        ? value(track, avg * 7)
+        : value(track, avg) + " avg (" + n + " days)";
+    weekly.push({
+      metric: track.id,
+      label: track.name + " · Weekly",
+      detail: `Last 7 completed days ${figure(current.avg, current.n)} · week before ${figure(prior.avg, prior.n)}`,
+      through: shift(today, -1),
+    });
+    if (weekly.length === 3) break;
+  }
+  recent.push(...weekly);
+  if (includeDetails && journalAges.length && journalAges[0] <= 7) {
+    const e = journal[shift(today, -journalAges[0])].entry;
+    if (Object.keys(e).some((k) => k !== "mood"))
+      recent.push({
+        metric: "mood",
+        label: "Journal",
+        detail: when(journalAges[0]) + " · Entry recorded",
+        standalone: true,
+      });
+  }
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify({
+        series: tracks.map((t) => [t.id, t.name, t.unit, t.method, t.values]),
+        sessions: [...sessions].sort(([a], [b]) => a.localeCompare(b)),
+        journal: Object.entries(journal)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([d, j]) => [d, j.entry]),
+        focus,
+        workRatings,
+        heightCm: settings.heightCm,
+        weightKg: settings.weightKg,
+      }),
+    )
+    .digest("hex");
+
+  function investigate(plan: HistoryPlan) {
+    const comparisons: Fact[] = [];
+    for (const query of plan.checks.slice(0, 4)) {
+      const fact = checkHistory(
+        index.map((row) => row.track),
+        today,
+        query,
+      );
+      if (fact && !comparisons.some((f) => f.label === fact.label))
+        comparisons.push(fact);
+    }
+    const facts = [...comparisons, ...recent];
+    const detail: unknown[] = [];
+    // Whitelist each field. In particular, never serialize an entire DB
+    // row, source snapshot, revision, account, key or external workout ID.
+    const offsets = new Set([
+      ...plan.daysAgo.slice(0, 3),
+      ...(journalAges[0] <= 7 ? [journalAges[0]] : []),
+    ]);
+    let budget = 4100;
+    for (const age of offsets) {
+      if (!Number.isInteger(age) || age < 0 || age > 40000) continue;
+      const day = shift(today, -age);
+      const samples = index.flatMap(({ track }, i) => {
+        const v = track.values[day];
+        return v == null ||
+          track.standalone ||
+          (track.id.startsWith("habit:") && v === 0)
+          ? []
+          : [[i, round(v)]];
+      });
+      const tests = Object.entries(focus[day] ?? {}).map(([test, r]) => {
+        const scores =
+          "reaction" in r
+            ? {
+                reaction: r.reaction,
+                taps: r.taps,
+                slow: r.slow,
+                missed: r.missed,
+                early: r.early,
+              }
+            : "matches" in r
+              ? { matches: r.matches, errors: r.errors }
+              : { span: r.span, correct: r.correct };
+        return {
+          test,
+          time: clock(r.recorded, settings.zone),
+          input: r.input,
+          alertness: r.alertness,
+          ...scores,
+        };
+      });
+      const entry = journal[day]?.entry;
+      const session = sessions.get(day) ?? [];
+      if (!samples.length && !tests.length && !session.length && !entry)
+        continue;
+      const reading = {
+        daysAgo: age,
+        journal: includeDetails && entry ? journalDetail(entry) : undefined,
+        tests: tests.length ? tests : undefined,
+        work: workRatings[day]?.score,
+        measurements: samples
+          .slice(0, 24)
+          .map(([i, v]) => [index[i].track.name, v, index[i].track.unit]),
+      };
+      const cost = JSON.stringify(reading).length + 2;
+      if (cost > budget) continue;
+      detail.push(reading);
+      budget -= cost;
+      for (const w of session) {
+        const exercises = [];
+        for (const exercise of w.detail.slice(0, 12)) {
+          const item = {
+            name: label(exercise.name),
+            sets: exercise.sets
+              .slice(0, 10)
+              .map((s) => [
+                label(s.type, 12),
+                s.kg,
+                s.reps,
+                s.seconds,
+                s.meters,
+              ]),
+          };
+          if (
+            JSON.stringify(exercises).length + JSON.stringify(item).length >
+            Math.min(1250, budget - 120)
+          )
+            break;
+          exercises.push(item);
+        }
+        const workout = {
+          daysAgo: age,
+          start: clock(w.start, settings.zone),
+          minutes: w.minutes,
+          exercises,
+        };
+        const size = JSON.stringify(workout).length + 2;
+        if (size > budget) break;
+        detail.push(workout);
+        budget -= size;
+      }
+    }
+    return {
+      facts,
+      sources: [
+        ...new Set(
+          index
+            .map((row) => row.track.group)
+            .concat(journalAges.length ? ["Mood"] : []),
+        ),
+      ],
+      checked: comparisons.length,
+      context: {
+        details: detail,
+        heightCm: settings.heightCm,
+        weightKg: settings.weightKg,
+      },
+    };
+  }
+  return { catalog, fingerprint, facts: recent, investigate };
+}
+export type History = ReturnType<typeof prepareHistory>;

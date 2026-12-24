@@ -32,10 +32,8 @@ export default function Privacy() {
         can change it in Settings.
       </p>
       <p>
-        You can save an optional height and weight in preferences. These are
-        personal reference values. They stay in the private database and are
-        never shared with a connected service. Clear a value and save to remove
-        it.
+        Height and weight are optional. The full-history AI brief includes them
+        if saved. Clear a value and save to remove it.
       </p>
       <p>
         With permission, Baseline reads daily sleep, overnight measurements,
@@ -119,17 +117,35 @@ export default function Privacy() {
       </p>
       <h2>Optional AI brief</h2>
       <p>
-        AI is off by default. If you turn it on, Baseline sends OpenAI summaries
-        from up to 90 days of Hevy workout totals, HabitKit counts, mood and
-        work ratings, alertness and focus tests. This happens when you open
-        Overview for the day and if you request an update. Everyone decides
-        separately.
+        AI starts off. Each person chooses whether to use it. OpenAI processes
+        one brief when you open Overview for the day and an optional update if
+        your data changes.
       </p>
       <p>
-        The request excludes names, email addresses, notes, habit and exercise
-        names, symptoms, medication details and PHQ-2 answers. Baseline
-        calculates Oura comparisons on your device and excludes them and all
-        Oura readings from AI requests.
+        <strong>90-day summary</strong> sends calculated totals and comparisons
+        for Hevy, habit counts, mood and work ratings, alertness and focus
+        tests. It excludes habit and exercise names, profile measurements and
+        journal details.
+      </p>
+      <p>
+        <strong>Full history</strong> lets OpenAI select comparisons across all
+        recorded days. It gets a list of measurements, including habit and
+        exercise names, recent values, averages and counts. Baseline calculates
+        the comparisons and sends the results, selected daily records, and any
+        saved height and weight. Records can include workout sets, local times,
+        habit quantities, mood and work ratings and focus results.
+      </p>
+      <p>
+        <strong>Include journal details</strong> adds notes, patterns, symptom
+        impact, symptoms, medication markers and two-week check answers. This
+        requires a separate choice. Names and notes may contain identifying
+        information. Keep anything you want to keep private out of these fields
+        when sharing them.
+      </p>
+      <p>
+        Baseline never sends sign-in details, provider credentials, Oura
+        readings or comparisons derived from Oura to OpenAI. It calculates Oura
+        comparisons in your browser.
       </p>
       <p>
         Baseline asks OpenAI to disable response storage. OpenAI may keep
@@ -142,8 +158,9 @@ export default function Privacy() {
           data policy
         </a>
         . Baseline keeps one encrypted brief until it is replaced or cleared.
-        Turning it off in Settings clears the brief and stops new requests. The
-        last two request times stay on file to enforce the daily limit.
+        Changing access clears the saved brief. Turning it off in Settings stops
+        new requests. Requests already sent cannot be recalled. The last two
+        request times stay on file to enforce the daily limit.
       </p>
       <h2>Storage and sharing</h2>
       <p>
