@@ -94,7 +94,7 @@ function WorkRating({ model, date, reload, afternoon, trend }: Props) {
             type="button"
             className="workValue"
             onClick={() => trend("workFocus", date)}
-            aria-label="Chart focus at work"
+            aria-description="View trend"
           >
             <Sun />
             <span>Focus at work</span>

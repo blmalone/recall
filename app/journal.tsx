@@ -14,7 +14,6 @@ import {
   journalStats,
   journalTimeline,
   medication,
-  moods,
   patternKeys,
   patterns,
   screenHistory,
@@ -26,7 +25,7 @@ import {
 import { type Model, format, groupTrend, mean } from "../lib/metrics";
 import { Chart } from "./chart";
 import type { Controls } from "./client";
-import { Face, QuickMood } from "./mood";
+import { Face, moodDayLabel, QuickMood } from "./mood";
 import { JournalEditor, type Editing } from "./journal-editor";
 
 function DayDetail({ e }: { e: JournalEntry }) {
@@ -321,10 +320,7 @@ function MoodCalendar({
             data-detail={details || undefined}
             style={index === 0 ? { gridColumnStart: offset + 1 } : undefined}
             aria-label={
-              prettyDate(date, "full") +
-              ", " +
-              (mood ? moods[mood - 1] : "no mood logged") +
-              (details ? ", has details" : "")
+              moodDayLabel(date, mood) + (details ? ", has details" : "")
             }
             aria-current={selected === date ? "date" : undefined}
             onClick={() => select(date)}

@@ -330,7 +330,7 @@ test("phone work rating takes one tap, can be edited, charted or removed without
   await rating.getByRole("button", { name: "3", exact: true }).click();
   await expect(rating.locator(".workValue")).toContainText("3/5");
   await noOverflow(page);
-  await rating.locator(".workValue").click();
+  await rating.getByRole("button", { name: "Focus at work 3/5" }).click();
   await expect(page.getByLabel("Primary metric")).toHaveValue("workFocus");
   await page.getByRole("link", { name: "Overview" }).click();
   await rating.getByText("Edit").click();

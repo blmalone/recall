@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import * as db from "../lib/db";
-import { dayAt, shift } from "../lib/calendar";
+import { dayAt, prettyDate, shift } from "../lib/calendar";
 import { sample } from "./fixtures";
 import { useTestDatabase, owner, noOverflow } from "./dashboard-test";
 
@@ -19,6 +19,14 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await choice("Good").click();
   await expect(quick.getByRole("status")).toHaveText("Saved");
   await expect(choice("Good")).toHaveAttribute("aria-pressed", "true");
+  const week = quick.getByRole("group", { name: "Last seven days" });
+  const yesterday = shift(today, -1);
+  await expect(week.getByRole("button").last()).toHaveAccessibleName(
+    `Today, ${prettyDate(today, "long")}, Good`,
+  );
+  await expect(week.getByRole("button").nth(5)).toHaveAccessibleName(
+    `${prettyDate(yesterday, "weekday")}, ${prettyDate(yesterday, "long")}, no mood logged`,
+  );
   await expect(dialog).toHaveCount(0);
   expect(
     (await db.dashboard(owner, "test@example.org")).journal?.[today].entry,

@@ -76,14 +76,6 @@
 .workRating .link {
   min-height: 44px;
 }
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .focusStrip b {
   font-weight: 540;
   font-size: 15px;

@@ -19,6 +19,15 @@ import { api, message, type Controls } from "./client";
 import { DateNav } from "./shared";
 import { JournalEditor, type Editing } from "./journal-editor";
 
+export function moodDayLabel(
+  date: string,
+  level: number | null | undefined,
+  weekday = prettyDate(date, "weekday"),
+) {
+  const mood = level ? moods[level - 1] : "no mood logged";
+  return `${weekday}, ${prettyDate(date, "long")}, ${mood}`;
+}
+
 export function Face({ level }: { level: number }) {
   const paths = [
     "M7.8 17Q12 10 16.2 17",
@@ -237,22 +246,19 @@ export function QuickMood({
           {days(shift(model.today, -6), model.today).map((d) => {
             const level =
               d === day ? value : model.data.journal?.[d]?.entry.mood;
+            const label =
+              d === model.today ? "Today" : prettyDate(d, "weekday");
             return (
               <button
                 type="button"
                 key={d}
                 data-mood={level}
-                aria-label={
-                  prettyDate(d, "full") +
-                  (level ? `, ${moods[level - 1]}` : ", no mood logged")
-                }
+                aria-label={moodDayLabel(d, level, label)}
                 aria-current={d === day ? "date" : undefined}
                 disabled={saving}
                 onClick={() => selectOverview(d)}
               >
-                <small>
-                  {d === model.today ? "Today" : prettyDate(d, "weekday")}
-                </small>
+                <small>{label}</small>
                 {level ? <Face level={level} /> : <span aria-hidden="true" />}
               </button>
             );
