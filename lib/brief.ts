@@ -11,7 +11,7 @@ import { prepareHistory, type History } from "./brief-history";
 import {
   briefRing,
   forgetBriefRing,
-  canUseBriefRing,
+  briefAccess,
   preferences,
   trackingRecords,
   transaction,
@@ -53,6 +53,7 @@ type Claim = {
   scope: BriefScope;
   prepared?: Material;
   prior?: BriefReport;
+  unlimited: boolean;
   canRetry: boolean;
 };
 
@@ -73,7 +74,7 @@ export async function setBriefPreference(
     if (enabled) {
       if (oura) {
         const member = owner.startsWith("member:");
-        if (!(await canUseBriefRing(sql, owner)))
+        if (!(await briefAccess(sql, owner)).ring)
           throw new Problem(
             "Oura briefs are unavailable for this account.",
             403,
@@ -86,8 +87,7 @@ export async function setBriefPreference(
         if (member) {
           if (scope !== "journal")
             throw new Problem("Use the full daily brief.");
-          // An existing member keeps today's narrower brief. The next
-          // scheduled generation can use all sources without a second charge.
+          // Keep today's brief until a new one is ready.
           const [existing] = await sql`update health.daily_briefs
             set scope='journal',oura_enabled=true,upgrade_dismissed=true
             where enabled returning owner`;
@@ -216,7 +216,7 @@ async function material(
 async function reserve(
   owner: string,
   refresh: boolean,
-  unlimited: boolean,
+  signedInOwner: boolean,
 ): Promise<Claim | BriefView> {
   return transaction(owner, async (sql): Promise<Claim | BriefView> => {
     const [row] =
@@ -226,7 +226,8 @@ async function reserve(
     configured();
     // Refresh privileges and ring access are independent. If provider
     // approval is withdrawn, forget the ring result before serving the cache.
-    const useRing = row.oura_enabled && (await canUseBriefRing(sql, owner));
+    const { ring, unlimited } = await briefAccess(sql, owner, signedInOwner);
+    const useRing = row.oura_enabled && ring;
     if (row.oura_enabled && !useRing) {
       await forgetBriefRing(sql);
       row.report = row.request_id = null;
@@ -248,9 +249,8 @@ async function reserve(
       return { day, state: "working", report };
     if (row.report && !saved)
       await sql`update health.daily_briefs set report_day=null, report=null`;
-    // A member can read today's result from any tab, even after new data
-    // arrives. Changing inputs or clearing the result never buys another
-    // generation. A failed or timed-out first attempt permits one retry.
+    // Standard accounts get one completed brief and one retry on failure.
+    // Changing inputs or clearing the result never resets the limit.
     if (!unlimited) {
       if (report) return { day, state: "ready", report, canRefresh: false };
       const mayRetry = used === 1 && (row.retry_allowed || !!row.request_id);
@@ -258,7 +258,7 @@ async function reserve(
       if (mayRetry && !refresh)
         return { day, state: "failed", canRefresh: true };
       if (refresh && !mayRetry)
-        throw new Problem("Only the owner can refresh a brief.", 403);
+        throw new Problem("Manual refresh is off for this account.", 403);
     }
     // Reserve before fetching Oura. Passive visits neither fetch a second
     // copy of the ring history nor trigger another paid generation.
@@ -267,7 +267,7 @@ async function reserve(
       : await material(sql, owner, day, settings, row.scope);
     if (prepared && !prepared.facts.length) return { day, state: "empty" };
     // Visiting Overview, polling and syncing must never spend another
-    // request. Only a deliberate owner refresh may reuse identical inputs.
+    // request. Only a deliberate refresh may reuse identical inputs.
     if (unlimited && !refresh && (report || used)) {
       if (saved && (useRing || saved.fingerprint === prepared?.fingerprint))
         return { day, state: "ready", report, canRefresh: true };
@@ -286,6 +286,7 @@ async function reserve(
       scope: row.scope,
       prepared,
       prior: report,
+      unlimited,
       canRetry: unlimited || used === 0,
     };
   });
@@ -296,11 +297,9 @@ export async function dailyBrief(
   refresh: boolean,
   signedInOwner = false,
 ): Promise<BriefView> {
-  const unlimited =
-    signedInOwner && !owner.startsWith("member:") && owner !== "local";
-  const reservation = await reserve(owner, refresh, unlimited);
+  const reservation = await reserve(owner, refresh, signedInOwner);
   if ("state" in reservation) return reservation;
-  const { id, day, prior, canRetry, scope } = reservation;
+  const { id, day, prior, canRetry, scope, unlimited } = reservation;
   const invalidated = new Problem(
     "Brief settings changed. Reload to continue.",
     409,
@@ -316,7 +315,7 @@ export async function dailyBrief(
         const settings = await preferences(sql);
         if (
           !active ||
-          !(await canUseBriefRing(sql, owner)) ||
+          !(await briefAccess(sql, owner)).ring ||
           dayAt(new Date(), settings.zone) !== day
         )
           throw invalidated;
@@ -336,7 +335,7 @@ export async function dailyBrief(
         const [row] = await sql`select oura_enabled from health.daily_briefs
           where enabled and scope in ('history','journal') and request_id=${id}`;
         return (
-          row && (!row.oura_enabled || (await canUseBriefRing(sql, owner)))
+          row && (!row.oura_enabled || (await briefAccess(sql, owner)).ring)
         );
       });
       if (!active) throw invalidated;

@@ -3003,6 +3003,111 @@ test("a member with a connected ring can switch to a full brief once on a small 
   ]);
 });
 
+test("a member can refresh an older brief with their ring and refresh again from a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const data = sample();
+  const day = dayAt(new Date(), data.settings.zone);
+  const revision = crypto.randomUUID();
+  data.viewTag = "synthetic";
+  data.member = true;
+  data.sources = { oura: { connected: true, synced: null, revision } };
+  let full = false;
+  let generated = 0;
+  let finish: (() => void) | undefined;
+  const inputs: unknown[] = [];
+  const report = () => ({
+    at: new Date().toISOString(),
+    headline: generated ? "Fresh brief " + generated : "Earlier today",
+    insight: "Your most recent session was shorter.",
+    evidence: [{ label: "Session", metric: "training", detail: "35 min" }],
+    sources: generated ? ["Oura", "Hevy", "Mood"] : ["Hevy", "Mood"],
+  });
+  await page.route("**/api/dashboard", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          dailyBrief: {
+            available: true,
+            enabled: true,
+            scope: "journal",
+            unlimited: true,
+            oura: full,
+            showUpgrade: !full,
+            ouraRevision: revision,
+            saved: { day, report: report() },
+          },
+        },
+      });
+    const body = route.request().postDataJSON();
+    if (body.op === "oura")
+      return route.fulfill({
+        json: {
+          revision,
+          ring: data.ring,
+          from: body.from,
+          synced: new Date().toISOString(),
+        },
+      });
+    if (body.op === "briefPreference") {
+      inputs.push(body);
+      full = body.oura;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (body.op !== "dailyBrief") return route.abort();
+    if (body.refresh) {
+      inputs.push(body);
+      if (!generated)
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      generated++;
+    }
+    return route.fulfill({
+      json: { day, state: "ready", canRefresh: true, report: report() },
+    });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  const refresh = card.getByRole("button", {
+    name: "Refresh brief",
+    exact: true,
+  });
+  const upgrade = card.getByRole("button", { name: "Refresh full brief" });
+  await expect(card).toContainText("Earlier today");
+  await expect(refresh).toBeEnabled();
+  expect(inputs).toEqual([]);
+  await upgrade.click();
+  await expect.poll(() => !!finish).toBe(true);
+  await expect(refresh).toBeDisabled();
+  await expect(upgrade).toBeDisabled();
+  await expect(card).toContainText("Updating…");
+  finish?.();
+  await expect(card).toContainText("Fresh brief 1");
+  await expect(upgrade).toHaveCount(0);
+  await expect(card.getByText("Oura joins your next brief.")).toHaveCount(0);
+  await expect(refresh).toBeEnabled();
+  await refresh.click();
+  await expect(card).toContainText("Fresh brief 2");
+  await page.reload();
+  await expect(card).toContainText("Fresh brief 2");
+  await refresh.click();
+  await expect(card).toContainText("Fresh brief 3");
+  expect(inputs).toEqual([
+    {
+      op: "briefPreference",
+      enabled: true,
+      scope: "journal",
+      oura: true,
+      ouraRevision: revision,
+    },
+    ...Array(3).fill({ op: "dailyBrief", refresh: true }),
+  ]);
+  await noOverflow(page);
+});
+
 test("a member sees a year of local morning comparisons and can only retry a failed AI brief", async ({
   page,
 }) => {

@@ -23,28 +23,36 @@ type Status = NonNullable<Dashboard["dailyBrief"]>;
 function useBriefSettings(status: Status, reload: Controls["reload"]) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  async function change(action: "on" | "off" | "dismiss") {
+  async function change(action: "on" | "off" | "dismiss" | "refresh") {
     setSaving(true);
     setError("");
+    const enable = action === "on" || action === "refresh";
     try {
       await api(
         action === "dismiss"
           ? { op: "dismissBriefUpgrade" }
           : {
               op: "briefPreference",
-              enabled: action === "on",
-              ...(action === "on" && { scope: "journal" }),
-              ...(action === "on" &&
+              enabled: enable,
+              ...(enable && { scope: "journal" }),
+              ...(enable &&
                 status.oura != null && {
                   oura: true,
                   ouraRevision: status.ouraRevision,
                 }),
             },
       );
+      // Keep today's brief visible while the new full brief is generated.
+      if (action === "refresh") await api({ op: "dailyBrief", refresh: true });
       if (!(await reload())) throw new Error();
       return true;
     } catch (e) {
-      if (e instanceof Problem && [401, 409].includes(e.status)) await reload();
+      // The preference may have saved even if generation failed.
+      if (
+        action === "refresh" ||
+        (e instanceof Problem && [401, 409].includes(e.status))
+      )
+        await reload();
       setError(message(e));
       return false;
     } finally {
@@ -59,16 +67,30 @@ function useBriefSettings(status: Status, reload: Controls["reload"]) {
 function BriefUpgrade({
   status,
   reload,
+  busy,
+  onRefreshing,
 }: {
   status: Status;
   reload: Controls["reload"];
+  busy: boolean;
+  onRefreshing: (value: boolean) => void;
 }) {
   const { saving, error, change } = useBriefSettings(status, reload);
+  async function upgrade() {
+    if (!status.unlimited) return change("on");
+    onRefreshing(true);
+    try {
+      await change("refresh");
+    } finally {
+      onRefreshing(false);
+    }
+  }
   return (
     <div className="briefUpgrade">
       <p>
-        Full briefs share Oura readings and mood notes, including symptoms and
-        medication changes, with OpenAI.{" "}
+        {status.scope === "journal"
+          ? "Full briefs also share your Oura readings with OpenAI."
+          : "Full briefs share Oura readings and mood notes, including symptoms and medication changes, with OpenAI."}{" "}
         <a href="/privacy" target="_blank" rel="noreferrer">
           Privacy
         </a>
@@ -76,10 +98,14 @@ function BriefUpgrade({
       <button
         className="link"
         type="button"
-        disabled={saving}
-        onClick={() => change("on")}
+        disabled={saving || busy}
+        onClick={upgrade}
       >
-        {saving ? "Saving…" : "Use full brief"}
+        {status.unlimited
+          ? "Refresh full brief"
+          : saving
+            ? "Saving…"
+            : "Use full brief"}
       </button>
       <button
         type="button"
@@ -333,13 +359,15 @@ export function DailyBrief(
   const canRequest =
     (status?.unlimited || (!report && retry)) && view?.canRefresh;
   const [expanded, setExpanded] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
   const evidenceId = useId();
   const hasDetails = !!(report?.evidence.length || ring?.evidence.length);
   const pattern = report?.evidence.find((f) => f.morning);
   const takeaway = pattern?.morning?.takeaway;
   const localMorning = ring?.pattern?.morning;
   const primary = pattern ?? ring?.pattern ?? report?.evidence[0];
-  const waiting = active && status.available && !error && (!view || loading);
+  const waiting =
+    upgrading || (active && status.available && !error && (!view || loading));
   const explanation = briefStatus(status, view);
   return (
     <section className="panel dailyBrief" aria-label="Today’s brief">
@@ -417,15 +445,24 @@ export function DailyBrief(
         </div>
       )}
       {active && status.showUpgrade && (
-        <BriefUpgrade status={status} reload={reload} />
+        <BriefUpgrade
+          status={status}
+          reload={reload}
+          busy={!!waiting || !!props.busy}
+          onRefreshing={setUpgrading}
+        />
       )}
       {active &&
-        !status.unlimited &&
         status.oura &&
         report &&
+        !waiting &&
+        !explanation &&
+        !error &&
         !report.sources?.includes("Oura") && (
           <p className="briefStatus" role="status">
-            Oura joins your next brief.
+            {status.unlimited
+              ? "Refresh to include Oura."
+              : "Oura joins your next brief."}
           </p>
         )}
       {hasDetails && (

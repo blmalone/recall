@@ -183,8 +183,7 @@ async function body(req: NextRequest) {
   if (!input.success) throw new Problem("Check your input and try again.");
   return input.data;
 }
-// Only a signed-in owner can request extra paid generations. The local
-// development shortcut and invited accounts retain the normal limit.
+// Other accounts get their refresh permission from their own membership.
 function briefOwner(user: { member: boolean }) {
   return !local && user.member === false;
 }
@@ -193,9 +192,11 @@ export async function GET(req: NextRequest) {
     const user = await Effect.runPromise(identity(req));
     if (!user) return authError(req);
     const accounts = members();
-    const dashboard = await db.dashboard(user.owner, user.email);
-    if (dashboard.dailyBrief && briefOwner(user))
-      dashboard.dailyBrief.unlimited = true;
+    const dashboard = await db.dashboard(
+      user.owner,
+      user.email,
+      briefOwner(user),
+    );
     const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
     if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);

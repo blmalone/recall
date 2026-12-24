@@ -1076,7 +1076,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
   }
 });
 
-test("only the signed-in owner can refresh a completed brief and member access stays separate", async () => {
+test("the owner can refresh the brief and members without a grant stay limited", async () => {
   await clean();
   const auth = await import("../lib/auth");
   const api = await import("../app/api/dashboard/route");
@@ -1403,7 +1403,15 @@ test("only the signed-in owner can refresh a completed brief and member access s
   }
 });
 
-test("an approved member gets a private full brief with their own ring and mood once per day", async () => {
+test("a member gets a private full brief once per day by default", async () => {
+  await checkMemberBrief(false);
+});
+
+test("a member allowed to refresh the brief gets fresh private input on every manual request", async () => {
+  await checkMemberBrief(true);
+});
+
+async function checkMemberBrief(unlimited: boolean) {
   await clean();
   const auth = await import("../lib/auth");
   const api = await import("../app/api/dashboard/route");
@@ -1416,8 +1424,8 @@ test("an approved member gets a private full brief with their own ring and mood 
   const [row] = await db.transaction(
     member.owner,
     (sql) =>
-      sql`insert into health.member_access(passkey,oura_brief_allowed)
-      values (${key},true) returning session_id`,
+      sql`insert into health.member_access(passkey,oura_brief_allowed,brief_refresh_allowed)
+      values (${key},true,${unlimited}) returning session_id`,
   );
   const cookie =
     auth.cookie +
@@ -1522,7 +1530,10 @@ test("an approved member gets a private full brief with their own ring and mood 
       oura: false,
       ouraRevision: revision,
     });
-    expect(before.dailyBrief.unlimited).toBeUndefined();
+    expect(!!before.dailyBrief.unlimited).toBe(unlimited);
+    expect(before.canInvite).toBeUndefined();
+    expect((await post({ ...manual, unlimited: true })).status).toBe(400);
+    expect((await post(manual, primary)).status).toBe(409);
     const full = {
       ...enable,
       scope: "journal",
@@ -1551,12 +1562,14 @@ test("an approved member gets a private full brief with their own ring and mood 
     });
     expect((await get()).dailyBrief.showUpgrade).toBeUndefined();
     expect(await (await post(read)).json()).toEqual(old);
-    expect(await (await post(manual)).json()).toEqual(old);
+    if (!unlimited) {
+      expect(await (await post(manual)).json()).toEqual(old);
+      await nextDay();
+    }
     expect(calls).toHaveLength(2);
     expect(ringCalls).toBe(0);
-    await nextDay();
-    const fresh = await (await post(read)).json();
-    expect(fresh).toMatchObject({ state: "ready", canRefresh: false });
+    const fresh = await (await post(unlimited ? manual : read)).json();
+    expect(fresh).toMatchObject({ state: "ready", canRefresh: unlimited });
     expect(fresh.report.sources).toEqual(
       expect.arrayContaining(["Oura", "Mood"]),
     );
@@ -1574,10 +1587,47 @@ test("an approved member gets a private full brief with their own ring and mood 
     );
     expect(ringTokens).toEqual(new Set(["Bearer member-token"]));
     const count = ringCalls;
-    for (const req of [read, manual, read])
+    for (const req of [read, read])
       expect(await (await post(req)).json()).toEqual(fresh);
     expect(ringCalls).toBe(count);
     expect(calls).toHaveLength(4);
+    if (unlimited) {
+      const journal = (await get()).journal[today];
+      await db.saveJournal(
+        member.owner,
+        today,
+        { mood: 3, note: "updated member note" },
+        journal.revision,
+      );
+      // Replacing private text invalidates the old report. It must
+      // be possible to generate again without waiting for another day.
+      expect(await (await post(read)).json()).toEqual({
+        day: today,
+        state: "available",
+        canRefresh: true,
+      });
+      expect(calls).toHaveLength(4);
+      for (let i = 0; i < 3; i++) {
+        const next = await (await post(manual)).json();
+        expect(next).toMatchObject({ state: "ready", canRefresh: true });
+        expect(calls.at(-1)?.input).toContain("updated member note");
+        expect(calls.at(-1)?.input).not.toContain("owner note");
+        expect((await get()).dailyBrief.saved.report).toEqual(next.report);
+      }
+      expect(calls).toHaveLength(10);
+      expect(ringCalls).toBe(count * 4);
+      expect(ringTokens).toEqual(new Set(["Bearer member-token"]));
+      const last = (await get()).dailyBrief.saved.report;
+      fail = true;
+      expect(await (await post(manual)).json()).toMatchObject({
+        state: "failed",
+        canRefresh: true,
+        report: last,
+      });
+      expect((await get()).dailyBrief.saved.report).toEqual(last);
+      return;
+    }
+    expect(await (await post(manual)).json()).toEqual(fresh);
     await nextDay();
     fail = true;
     expect(await (await post(read)).json()).toMatchObject({
@@ -1593,7 +1643,9 @@ test("an approved member gets a private full brief with their own ring and mood 
       state: "failed",
       canRefresh: false,
     });
-    expect(await (await post(manual)).json()).toMatchObject({ state: "limit" });
+    expect(await (await post(manual)).json()).toMatchObject({
+      state: "limit",
+    });
     expect(calls).toHaveLength(6);
     await db.remove(member.owner, "oura");
     expect((await get()).dailyBrief.oura).toBeUndefined();
@@ -1605,4 +1657,4 @@ test("an approved member gets a private full brief with their own ring and mood 
     else process.env.OPENAI_API_KEY = oldKey;
     await clean();
   }
-});
+}

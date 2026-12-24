@@ -74,22 +74,41 @@ export async function preferences(sql: Tx): Promise<Settings> {
       }
     : fallback;
 }
-// Approval to use ring measurements applies to an enrolled account, never
-// to everyone who shares its Oura OAuth client.
-export async function canUseBriefRing(sql: Tx, owner: string) {
-  if (!owner.startsWith("member:")) return owner !== "local";
-  const [row] = await sql`select 1 from health.member_access
-    where passkey is not null and oura_brief_allowed`;
-  return !!row;
+// Read both permissions from this account when displaying the brief and
+// again when reserving a paid request. Neither grants access to other data.
+export async function briefAccess(
+  sql: Tx,
+  owner: string,
+  signedInOwner = false,
+) {
+  if (!owner.startsWith("member:"))
+    return {
+      ring: owner !== "local",
+      unlimited: signedInOwner && owner !== "local",
+    };
+  const [row] = await sql`select oura_brief_allowed,brief_refresh_allowed
+    from health.member_access where passkey is not null`;
+  return {
+    ring: !!row?.oura_brief_allowed,
+    unlimited: !!row?.brief_refresh_allowed,
+  };
 }
-export async function dashboard(owner: string, email: string) {
+export async function dashboard(
+  owner: string,
+  email: string,
+  signedInOwner = false,
+) {
   return transaction(owner, async (sql) => {
     const settings = await preferences(sql);
     const [brief] =
       await sql`select enabled,scope,oura_enabled,upgrade_dismissed,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
     const member = owner.startsWith("member:");
-    const canUseRing = await canUseBriefRing(sql, owner);
+    const { ring: canUseRing, unlimited } = await briefAccess(
+      sql,
+      owner,
+      signedInOwner,
+    );
     // Show today's brief with the first paint. No fingerprint, past report
     // or attempt timestamps need to leave the server.
     const day = dayAt(new Date(), settings.zone);
@@ -113,6 +132,7 @@ export async function dashboard(owner: string, email: string) {
         available || brief?.enabled
           ? {
               available,
+              ...(unlimited && { unlimited }),
               enabled: !!brief?.enabled,
               scope: brief?.scope ?? "summary",
               saved,

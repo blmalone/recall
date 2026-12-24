@@ -118,9 +118,9 @@ export default function Privacy() {
       <h2>Optional AI brief</h2>
       <p>
         AI starts off. Each person chooses whether to use it. OpenAI processes
-        one brief when you open Overview for the day. Invited members can retry
-        once if it fails. Only the owner can refresh a completed brief for their
-        own account.
+        one brief when you open Overview for the day. The owner and members with
+        refresh access can request another brief for their own account. Others
+        can retry once if the first request fails.
       </p>
       <p>
         Turning on the full brief includes mood details and daily readings from
@@ -172,8 +172,7 @@ export default function Privacy() {
         . Baseline keeps one encrypted brief until it is replaced or cleared.
         Turning it off in Settings clears your brief and stops new requests.
         Requests already sent cannot be recalled. The last two request times
-        stay on file to prevent duplicate requests and enforce the daily limit
-        for invited members.
+        stay on file to prevent duplicate requests and enforce daily limits.
       </p>
       <h2>Storage and sharing</h2>
       <p>
