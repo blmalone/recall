@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
-import { ringFacts, ringTracks } from "./brief-oura";
+import { morningReading, ringFacts, ringTracks } from "./brief-oura";
+import { compareGroups, similarMornings } from "./brief-pattern";
 import { median, readingFor, type FocusCheck, type WorkRating } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
-import { buildModel, groupDifference, mean, type Metric } from "./metrics";
+import { buildModel, mean, type Metric } from "./metrics";
 import type { Habit, Ring, Settings, WorkoutDetail } from "./types";
 
 // No general-purpose query language, external tools or access to a database.
@@ -31,7 +32,10 @@ export type HistoryInput = {
   journal: Journal;
   includeDetails: boolean;
 };
-type Track = Pick<Metric, "id" | "name" | "unit" | "values" | "group"> & {
+export type Track = Pick<
+  Metric,
+  "id" | "name" | "unit" | "values" | "group"
+> & {
   method?: string;
   alertness?: Record<string, number | undefined>;
   // Some tracks, like individual exercises, have no matching daily chart.
@@ -192,6 +196,13 @@ function describe(track: Track, today: string) {
       (method ? " · " + method : ""),
     through: last,
     standalone: track.standalone,
+    reading: {
+      value: values[last],
+      avg: previous.n >= 5 ? previous.avg : undefined,
+      n: previous.n,
+      unit,
+      method,
+    },
   };
   return {
     age,
@@ -230,6 +241,8 @@ export function checkHistory(
     (a.group === "Hevy" && b.group === "Hevy" && !lag) ||
     (a.group === "Oura" && b.group === "Oura" && !lag) ||
     (a.group === "Oura" && split === "logged") ||
+    (split === "logged" && !["Hevy", "HabitKit"].includes(a.group)) ||
+    (!lag && b.group === "Oura" && morningReading(b.id)) ||
     (a.group === "HabitKit" &&
       b.group === "HabitKit" &&
       !lag &&
@@ -264,32 +277,31 @@ export function checkHistory(
   const threshold = split === "logged" ? 0 : median(pairs.map((p) => p.x));
   const above =
     split === "logged" || pairs.filter((p) => p.x < threshold).length < 7;
-  const high: number[] = [],
-    low: number[] = [];
-  for (const { x, y } of pairs)
-    ((above ? x > threshold : x >= threshold) ? high : low).push(y);
-  const { yes, no, sensitive, difference } = groupDifference(
-    high,
-    low,
-    range.length - pairs.length,
-    0,
+  const highLabel =
+    split === "logged" ? "Logged" : (above ? "> " : "≥ ") + value(a, threshold);
+  const lowLabel =
+    split === "logged"
+      ? "No positive log"
+      : (above ? "≤ " : "< ") + value(a, threshold);
+  const comparison = compareGroups(
+    pairs.map(({ x, y }) => ({
+      matched: above ? x > threshold : x >= threshold,
+      value: y,
+    })),
+    highLabel,
+    lowLabel,
+    b.unit,
+    [
+      a.method || b.method ? "Same input per test" : "",
+      a.standalone || b.standalone ? "Hevy days only" : "",
+      `${range.length - pairs.length} unpaired`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
   );
-  if (
-    sensitive ||
-    Math.min(yes.n, no.n) < 7 ||
-    yes.avg == null ||
-    no.avg == null ||
-    difference == null
-  )
-    return;
-  const log =
-    split === "logged" && (a.group === "HabitKit" || a.group === "Hevy");
-  const highLabel = log
-    ? "Positive log"
-    : (above ? "> " : "≥ ") + value(a, threshold);
-  const lowLabel = log
-    ? "Zero logged"
-    : (above ? "≤ " : "< ") + value(a, threshold);
+  if (!comparison) return;
+  const { left: yes, right: no } = comparison;
+  const difference = yes.avg - no.avg;
   const timing =
     lag === 0 ? "same day" : lag === 1 ? "next day" : lag + " days later";
   const change =
@@ -304,8 +316,10 @@ export function checkHistory(
     ...((a.group === "Oura" || b.group === "Oura") && { oura: true }),
     label: a.name + " → " + b.name + " (" + timing + ")",
     detail: `${window === "all" ? "All history" : window + " days"} · ${highLabel} → ${value(b, yes.avg)} avg (${yes.n} days) · ${lowLabel} → ${value(b, no.avg)} (${no.n} days) · ${change}. ${range.length - pairs.length} unpaired.${input}${context}`,
+    comparison,
     paired: true,
     period: window,
+    factor: a.id,
     overlay: lag || a.standalone ? undefined : a.id,
     standalone: b.standalone,
     through: shift(end, lag),
@@ -336,6 +350,9 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   const { today, settings, focus, workRatings, includeDetails } = source;
   const { tracks, journal, sessions } = tracksFor(source);
   const wearable = ring ? ringTracks(ring, today) : [];
+  const morning = wearable.length
+    ? similarMornings(source, wearable)
+    : undefined;
   tracks.push(...wearable);
   const rows = tracks
     .flatMap((track) => {
@@ -367,6 +384,7 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
     : [];
   const catalog = {
     series: index.map((row, i) => [i, ...row.summary]),
+    morning: morning?.detail,
     journalDaysAgo: journalAges.length ? journalAges.slice(0, 12) : undefined,
     latestSessionDaysAgo: [...sessions.keys()]
       .sort()
@@ -420,6 +438,7 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   }
   recent.push(...weekly);
   recent.push(...ringFacts(wearable, today));
+  if (morning) recent.push(morning);
   // A newer mood-only tap shouldn't hide the last detailed check-in.
   // journalAges is empty when the account hasn't opted in to details.
   const latestDetails = journalAges.find(
@@ -455,14 +474,18 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
 
   function investigate(plan: HistoryPlan) {
     const comparisons: Fact[] = [];
-    for (const query of plan.checks.slice(0, 4)) {
-      const fact = checkHistory(
-        index.map((row) => row.track),
-        today,
-        query,
-      );
-      if (fact && !comparisons.some((f) => f.label === fact.label))
-        comparisons.push(fact);
+    const seen = new Set<string>();
+    const indexed = index.map((row) => row.track);
+    for (const query of plan.checks.slice(0, 8)) {
+      // A single hypothesis gets one window. Don't try different windows
+      // or reverse the same-day pair until a difference appears.
+      const pair = [query.factor, query.outcome];
+      if (!query.lag) pair.sort((a, b) => a - b);
+      const key = [...pair, query.lag].join("/");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const fact = checkHistory(indexed, today, query);
+      if (fact) comparisons.push(fact);
     }
     const facts = [...comparisons, ...recent];
     const detail: unknown[] = [];

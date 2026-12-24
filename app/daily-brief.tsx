@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -9,7 +9,8 @@ import {
   Sunrise,
 } from "lucide-react";
 import type { BriefView } from "../lib/brief";
-import type { Fact } from "../lib/brief-facts";
+import { BriefEvidence } from "./brief-evidence";
+import { BriefAction } from "./brief-action";
 import type { BriefScope, Dashboard } from "../lib/types";
 import { Problem } from "../lib/types";
 import type { overnight } from "../lib/overnight";
@@ -314,7 +315,7 @@ export function DailyBrief(
   props: Controls & { ring: ReturnType<typeof overnight> },
 ) {
   const { model, trend, reload } = props;
-  const { data, today } = model;
+  const { data } = model;
   const status = data.dailyBrief;
   const { view, error, loading, refresh } = useReport(props);
   const report = view?.report;
@@ -322,10 +323,10 @@ export function DailyBrief(
   const active = status?.enabled;
   const state = view?.state;
   const showRefresh = !!(status?.unlimited && status.available && report);
-  const facts: Fact[] = [
-    ...(report?.evidence ?? []),
-    ...(ring?.evidence ?? []),
-  ];
+  const [expanded, setExpanded] = useState(false);
+  const evidenceId = useId();
+  const hasDetails = !!(report?.evidence.length || ring?.evidence.length);
+  const takeaway = report?.evidence.find((f) => f.morning)?.morning?.takeaway;
   const waiting = active && status.available && !error && (!view || loading);
   const explanation = briefStatus(status, view);
   return (
@@ -355,8 +356,8 @@ export function DailyBrief(
       {report && (
         <div className="briefCopy">
           <h3>{report.headline}</h3>
-          <p>{report.insight}</p>
-          <p className="briefWatch">{report.watch}</p>
+          {takeaway && <p>{takeaway}</p>}
+          {report.insight && <p>{report.insight}</p>}
         </div>
       )}
       {ring && (
@@ -400,79 +401,31 @@ export function DailyBrief(
           )}
         </div>
       )}
-      {!!facts.length && (
-        <details className="briefEvidence">
-          <summary>
-            <span>
+      {hasDetails && (
+        <>
+          <div className="briefFooter">
+            {report && <BriefAction report={report} {...props} />}
+            <button
+              className="link briefToggle"
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={evidenceId}
+              onClick={() => setExpanded(!expanded)}
+            >
               See why <ChevronDown />
-            </span>
-            {report && (
-              <small>
-                GPT‑6.3 Astra ·{" "}
-                {new Date(report.at).toLocaleTimeString("en-US", {
-                  timeZone: data.settings.zone,
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </small>
+            </button>
+          </div>
+          <div id={evidenceId} hidden={!expanded}>
+            {expanded && (
+              <BriefEvidence
+                report={report}
+                local={ring?.evidence}
+                model={model}
+                trend={trend}
+              />
             )}
-          </summary>
-          {report?.sources?.length ? (
-            <div className="briefCoverage">
-              <span>AI · {report.sources.join(" · ")}</span>
-              {!!report.checked && (
-                <span>
-                  {report.checked}{" "}
-                  {report.checked === 1 ? "comparison" : "comparisons"}
-                </span>
-              )}
-            </div>
-          ) : null}
-          {facts.map((fact, i) => {
-            const key = fact.metric + fact.label + i;
-            const text = (
-              <span>
-                <b>{fact.label}</b>
-                <small>{fact.detail}</small>
-              </span>
-            );
-            if (fact.standalone)
-              return (
-                <div key={key} className="briefFinding">
-                  {text}
-                </div>
-              );
-            return (
-              <div key={key}>
-                {report && ring && i === report.evidence.length && (
-                  <div className="briefCoverage ringCoverage">
-                    Oura · On this device
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    trend(fact.metric, fact.through ?? today, {
-                      period: fact.period ?? (fact.paired ? "90" : "30"),
-                      overlay: fact.overlay,
-                    })
-                  }
-                >
-                  {text}
-                  <ArrowUpRight />
-                </button>
-              </div>
-            );
-          })}
-          <small>
-            {report && "AI can make mistakes. "}
-            {ring &&
-              !report &&
-              "Baseline calculates Oura comparisons on this device. "}
-            {facts.some((f) => f.paired) &&
-              "A pattern alone can’t explain why it happened."}
-          </small>
-        </details>
+          </div>
+        </>
       )}
     </section>
   );

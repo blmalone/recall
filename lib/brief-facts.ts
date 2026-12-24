@@ -1,8 +1,9 @@
 import { dayAt, days, shift } from "./calendar";
-import { groupDifference, mean } from "./metrics";
+import { mean } from "./metrics";
 import type { Habit, Ring, Workout } from "./types";
 import { ringFacts, ringTracks } from "./brief-oura";
 import { checkHistory } from "./brief-history";
+import { compareGroups, type Morning } from "./brief-pattern";
 
 // The 90-day summary uses only these fields. In particular,
 // combined workout-day totals can include Oura and are never used here.
@@ -35,6 +36,28 @@ export type Fact = {
   through?: string;
   // Only overlay measurements recorded against the same calendar date.
   overlay?: string;
+  // A delayed factor is part of the evidence but cannot be overlaid on
+  // the outcome's calendar date.
+  factor?: string;
+  // These numbers are for the evidence display. Only the labelled
+  // observation is sent to the writer. Never save raw series in a brief.
+  reading?: {
+    value: number;
+    avg?: number;
+    n: number;
+    unit: string;
+    method?: string;
+    ago?: number;
+  };
+  comparison?: Comparison;
+  morning?: Morning;
+};
+export type Comparison = {
+  left: { label: string; avg: number; n: number };
+  right: { label: string; avg: number; n: number };
+  unit: string;
+  note?: string;
+  support: "repeated" | "mixed" | "limited" | "even";
 };
 type Series = Record<string, number>;
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -81,11 +104,13 @@ export function briefFacts(input: BriefInput, ring?: Ring): Fact[] {
     matches: Series = {},
     span: Series = {},
     alert: Series = {};
+  const methods: Record<string, string | undefined> = {};
   for (const key of ["reaction", "matches", "digit_span"] as const) {
     const series =
       key === "reaction" ? reaction : key === "matches" ? matches : span;
     const entries = input.tests.filter((t) => t[key] != null && t.day <= today);
     const method = entries.at(-1)?.input;
+    methods[key === "digit_span" ? "digitSpan" : key] = method;
     for (const t of entries) {
       const value = t[key];
       if (t.input === method && value != null) series[t.day] = value;
@@ -115,6 +140,14 @@ export function briefFacts(input: BriefInput, ring?: Ring): Fact[] {
       facts.push({
         metric,
         label,
+        reading: {
+          value,
+          avg: base.n >= 5 ? base.avg : undefined,
+          n: base.n,
+          unit: unit.trim(),
+          ago: latest.indexOf(current),
+          method: methods[metric],
+        },
         detail: `${when(current)} ${value}${unit}${typical}`,
       });
     }
@@ -155,29 +188,31 @@ export function briefFacts(input: BriefInput, ring?: Ring): Fact[] {
   // Use the rating taken with the reaction test, which can differ from the
   // first rating of the day. Don't mix touch, mouse and keyboard readings.
   if (latest.some((d) => reaction[d] != null)) {
-    const high: number[] = [],
-      lower: number[] = [];
+    const pairs = [];
     for (const t of input.tests) {
       if (
         t.day <= history[0] ||
         t.day > today ||
         t.reaction == null ||
-        reaction[t.day] == null
+        t.input !== methods.reaction
       )
         continue;
-      (t.alertness >= 4 ? high : lower).push(t.reaction);
+      pairs.push({ matched: t.alertness >= 4, value: t.reaction });
     }
-    const { yes, no, sensitive } = groupDifference(high, lower, 0, 0);
-    if (
-      !sensitive &&
-      Math.min(yes.n, no.n) >= 7 &&
-      yes.avg != null &&
-      no.avg != null
-    ) {
+    const comparison = compareGroups(
+      pairs,
+      "Rated 4–5/5",
+      "Rated 1–3/5",
+      "ms",
+      "Same input method",
+    );
+    if (comparison) {
+      const { left: yes, right: no } = comparison;
       facts.push({
         metric: "reaction",
         label: "Alertness and reaction time",
         paired: true,
+        comparison,
         detail: `90 days · felt alert (4–5/5) ${Math.round(yes.avg)} ms avg (${yes.n} days) · rated 1–3/5 ${Math.round(no.avg)} ms (${no.n} days). Same input method.`,
       });
     }
@@ -188,25 +223,28 @@ export function briefFacts(input: BriefInput, ring?: Ring): Fact[] {
       ["reaction", "Reaction time", " ms", reaction],
       ["mood", "Mood", "/5", mood],
     ] as const) {
-      const yes: number[] = [],
-        no: number[] = [];
+      const pairs = [];
       for (const d of history) {
         const next = values[shift(d, 1)];
-        if (covered(d) && next != null) (training[d] ? yes : no).push(next);
+        if (covered(d) && next != null)
+          pairs.push({ matched: !!training[d], value: next });
       }
-      const result = groupDifference(yes, no, 0, 0);
-      if (
-        Math.min(yes.length, no.length) < 7 ||
-        result.sensitive ||
-        result.yes.avg == null ||
-        result.no.avg == null
-      )
-        continue;
+      const missing = 90 - pairs.length;
+      const comparison = compareGroups(
+        pairs,
+        "After a Hevy log",
+        "No Hevy log",
+        unit.trim(),
+        `${missing} unpaired`,
+      );
+      if (!comparison) continue;
+      const { left: yes, right: no } = comparison;
       facts.push({
         metric,
         label: label + " the next day",
         paired: true,
-        detail: `90 days · after a Hevy log ${round(result.yes.avg)}${unit} avg (${yes.length} days) · no Hevy log ${round(result.no.avg)}${unit} (${no.length} days). ${90 - result.total} dates unpaired.`,
+        comparison,
+        detail: `90 days · after a Hevy log ${round(yes.avg)}${unit} avg (${yes.n} days) · no Hevy log ${round(no.avg)}${unit} (${no.n} days). ${missing} dates unpaired.`,
       });
     }
   }

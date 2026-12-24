@@ -7,10 +7,11 @@
 .briefActions,
 .briefStatus,
 .briefStatus span,
-.briefEvidence summary,
-.briefEvidence summary span,
+.briefFooter,
+.briefAction,
+.briefExtra summary,
 .briefOvernight,
-.briefEvidence button,
+.briefFinding,
 .briefConsent a {
   display: flex;
   align-items: center;
@@ -64,7 +65,7 @@
   line-height: 1.55;
   text-wrap: pretty;
 }
-.briefCopy .briefWatch {
+.briefCopy p + p {
   color: var(--sub);
   font-size: 14px;
 }
@@ -102,84 +103,269 @@
   display: none;
 }
 .briefStatus svg,
-.briefEvidence svg,
+.briefEvidence .lucide,
+.briefFooter .lucide,
 .briefConsent a svg {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
 }
-.briefEvidence summary {
-  justify-content: space-between;
-  margin: 7px 0 -7px;
-  min-height: 44px;
-  cursor: pointer;
-  list-style: none;
+.briefFooter {
+  gap: 6px 18px;
+  margin: 12px 0 -3px;
+  flex-wrap: wrap;
+}
+.briefAction {
+  min-height: 42px;
+  padding: 8px 13px;
+  background: #8de4c511;
+  border: 1px solid #8de4c52b;
+  border-radius: 12px;
   color: var(--green);
   font-size: 13px;
-  font-weight: 500;
-  border-radius: 5px;
+  font-weight: 540;
+  line-height: 1.35;
+  gap: 7px;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
-.briefEvidence summary span {
-  gap: 4px;
+.briefAction:hover {
+  background: #8de4c51d;
 }
-.briefEvidence summary::-webkit-details-marker {
-  display: none;
-}
-.briefEvidence summary small {
-  font-size: 11px;
+.briefAction span {
+  color: var(--sub);
   font-weight: 400;
-  text-align: right;
-  color: var(--muted);
+  font-size: 12px;
+  border-left: 1px solid #8de4c536;
+  padding-left: 8px;
 }
-.briefEvidence[open] summary svg {
+.briefSources {
+  display: block;
+}
+.briefToggle,
+.briefExtra summary {
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--green);
+  cursor: pointer;
+}
+.briefToggle[aria-expanded="true"] svg,
+.briefExtra[open] summary svg {
   transform: rotate(180deg);
 }
-.briefEvidence[open] summary {
+.briefToggle svg,
+.briefExtra summary svg {
+  transition: transform 0.18s ease;
+}
+.briefEvidence {
+  margin: 14px 0 2px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.briefEvidence small,
+.briefJournal small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.briefSimilar,
+.briefFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 5%;
+}
+.briefSimilar {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  row-gap: 14px;
+}
+.briefSimilar h4 {
+  font-size: 14px;
+  font-weight: 570;
+  margin: 0 0 7px;
+}
+.briefSimilar h4 span {
+  margin-left: 6px;
+  color: var(--green);
+  white-space: nowrap;
+  font-weight: 500;
+}
+.briefSimilar p {
+  color: var(--sub);
+  margin-bottom: 5px;
+}
+.briefMethod {
+  display: block;
+  margin-top: 4px;
+}
+.briefTimeline {
+  position: relative;
+  min-height: 44px;
+  padding-block: 5px;
+  border-radius: 3px;
+}
+.briefTimeline > div {
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  align-items: center;
+  height: 18px;
   margin-bottom: 3px;
 }
-.briefEvidence button,
-.briefFinding {
-  overflow-wrap: anywhere;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-  justify-content: space-between;
+.briefTimeline i {
+  display: block;
+  width: 70%;
+  height: 2px;
+  border-radius: 2px;
+  justify-self: center;
+  background: #454d54;
+}
+.briefTimeline i[data-match="false"] {
+  height: 10px;
+}
+.briefTimeline i[data-match="true"] {
+  height: 15px;
+  background: var(--green);
+}
+.briefTimeline i[data-current="true"] {
+  outline: 1px solid var(--text);
+  outline-offset: 1px;
+}
+.briefTimeline input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
   width: 100%;
+  height: 100%;
+  cursor: ew-resize;
+}
+.briefTimeline:has(:focus-visible) {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.briefTimeline small b {
+  font-weight: 500;
+  color: var(--green);
+}
+.briefSimilar > div > small,
+.briefJournal small,
+.briefText > small,
+.briefReading small {
+  display: block;
+  margin-top: 3px;
+}
+.briefExtra summary {
+  gap: 5px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.briefExtra summary::-webkit-details-marker {
+  display: none;
+}
+.briefFinding {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+button.briefFinding:hover,
+button.briefFinding:hover .lucide {
+  color: var(--green);
+}
+.briefFinding .lucide {
+  color: var(--muted);
+  margin-top: 2px;
+}
+.briefReading,
+.briefText {
+  flex: 1;
+  min-width: 0;
+}
+.briefReading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.briefReading b,
+.briefText b {
+  font-weight: 550;
+}
+.briefValue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 9px;
+  font-size: 19px;
+  font-weight: 540;
+  letter-spacing: -0.04em;
+  margin-top: 3px;
+}
+.briefValue small {
+  color: var(--sub);
+  letter-spacing: -0.01em;
+}
+.briefSpark {
+  width: min(31%, 145px);
+  color: var(--green);
+}
+.briefCompare {
+  display: grid;
+  gap: 8px;
+  margin-top: 9px;
+}
+.briefGroup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.briefGroup b {
+  font-weight: 540;
+  color: var(--text);
   font-size: 13px;
 }
-.briefEvidence button:hover {
-  color: var(--green);
+.briefGroup small {
+  white-space: nowrap;
 }
-.briefEvidence button svg {
-  color: var(--muted);
-}
-.briefEvidence button small,
-.briefFinding small,
-.briefJournal small {
+.briefTrack {
   display: block;
-  margin-top: 2px;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--track);
+  grid-column: 1/-1;
+}
+.briefTrack span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+}
+.briefGroup + .briefGroup .briefTrack span {
+  background: #888fa0;
+}
+.briefGroup[data-today="true"] .briefTrack span {
+  background: var(--lilac);
+}
+.briefLocal {
+  padding: 7px 0;
+  color: var(--lilac);
   font-size: 12px;
 }
-.briefEvidence > small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  margin: 6px 0;
-}
-.briefCoverage {
+.briefEvidence footer {
   display: flex;
   justify-content: space-between;
-  gap: 4px 12px;
-  flex-wrap: wrap;
-  color: var(--green);
-  padding: 7px 0;
-  font-size: 12px;
-}
-.briefCoverage span + span {
   color: var(--muted);
-}
-.ringCoverage {
-  color: var(--lilac);
-  padding-top: 13px;
+  font-size: 12px;
+  gap: 3px 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
 }
 .briefConsent {
   display: grid;
@@ -231,6 +417,29 @@
     padding-block: 8px;
   }
 }
+@media (max-width: 830px) {
+  .briefSimilar,
+  .briefFacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .briefFooter:has(.briefAction) {
+    justify-content: space-between;
+  }
+  .briefAction {
+    min-height: 44px;
+  }
+  .briefSpark {
+    width: 27%;
+  }
+  .briefSimilar {
+    padding: 14px 0;
+  }
+  .briefEvidence footer {
+    font-size: 11px;
+  }
+}
 @media (max-width: 760px) {
   .dailyBrief {
     padding-block: 14px 12px;
@@ -239,7 +448,7 @@
     font-size: 14px;
   }
   .briefOvernight p,
-  .briefCopy .briefWatch {
+  .briefCopy p + p {
     font-size: 13px;
   }
   .briefTop .briefOpt {
@@ -271,7 +480,19 @@
   .briefTop .link {
     font-size: 12px;
   }
-  .briefEvidence summary small {
-    font-size: 10px;
+  .briefFooter {
+    gap: 4px 10px;
+  }
+  .briefAction {
+    padding: 7px 9px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .briefAction span {
+    padding-left: 6px;
+    font-size: 11px;
+  }
+  .briefToggle {
+    font-size: 12px;
   }
 }

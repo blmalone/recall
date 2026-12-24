@@ -760,7 +760,6 @@ test("daily briefs require a matching session, minimize data, share work across 
     const message = {
       headline: "A day to compare",
       insight: "Your mood rating gives you a starting point.",
-      watch: "Check in at a similar time tomorrow.",
       evidence: [0],
     };
     return Response.json({
@@ -955,7 +954,6 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
         : {
             headline: "A recent check-in",
             insight: "You have a mood rating to compare.",
-            watch: "Notice how tomorrow feels.",
             evidence: [0],
           };
     return Response.json({
@@ -1160,8 +1158,18 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
         await new Promise<void>((resolve) => {
           resume = resolve;
         });
+      const nights =
+        address.searchParams.get("start_date") === "2013-01-01"
+          ? Array.from({ length: 100 }, (_, i) => ({
+              ...sleep,
+              id: "hidden-night-" + i,
+              day: shift(today, -i),
+              average_hrv: i % 4 === 0 ? 82 : 64,
+              lowest_heart_rate: i % 4 === 0 ? 48 : 55,
+            }))
+          : [sleep];
       return Response.json({
-        data: outage || !address.pathname.endsWith("/sleep") ? [] : [sleep],
+        data: outage || !address.pathname.endsWith("/sleep") ? [] : nights,
       });
     }
     expect(String(url)).toBe("https://api.openai.com/v1/responses");
@@ -1181,13 +1189,11 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
           ? {
               headline: "Your overnight HRV",
               insight: "Your HRV was 82 ms.",
-              watch: "Compare the next morning.",
               evidence: [index],
             }
           : {
               headline: "A new entry",
               insight: "You logged your mood.",
-              watch: "Compare the next rating.",
               evidence: [0],
             };
     return Response.json({
@@ -1305,6 +1311,27 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
     const expanded = await (await post(update)).json();
     expect(expanded.state).toBe("ready");
     expect(expanded.report.sources).toContain("Oura");
+    expect(expanded.report.evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          metric: "hrv",
+          reading: expect.objectContaining({ n: 30, value: 82 }),
+        }),
+        expect.objectContaining({
+          metric: "rhr",
+          reading: expect.objectContaining({ n: 30, value: 48 }),
+        }),
+        expect.objectContaining({
+          morning: expect.objectContaining({
+            recent: { similar: 7, total: 30 },
+          }),
+        }),
+      ]),
+    );
+    expect((await get()).dailyBrief.saved.report).toEqual(expanded.report);
+    expect(JSON.stringify((await get(true)).dailyBrief.saved)).not.toMatch(
+      /morning|hrv|82 ms/i,
+    );
     expect(providerCalls.at(-1)).toBe("2013-01-01");
     expect(requests.slice(-2).map((r) => r.stage)).toEqual([
       "history_plan",

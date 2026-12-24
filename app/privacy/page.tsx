@@ -147,9 +147,10 @@ export default function Privacy() {
         full brief with a connected ring and Oura’s permission. OpenAI receives
         selected daily sleep, recovery, heart, activity and stress measurements,
         averages and comparisons. The encrypted brief can contain cited
-        readings. Changing the connection clears the Oura brief. Choose{" "}
-        <strong>Use all data</strong> to include a new connection. Invited
-        members’ Oura data stays out of AI requests.
+        readings, group averages and counts, including results from similar
+        mornings. The charts use your dashboard data. Changing the connection
+        clears the Oura brief. Choose <strong>Use all data</strong> to include a
+        new connection. Invited members’ Oura data stays out of AI requests.
       </p>
       <p>
         Baseline excludes individual pulse samples, uploaded Oura files, sign-in

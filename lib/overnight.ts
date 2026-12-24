@@ -63,7 +63,23 @@ export function overnight(model: Model) {
           ? ", near your average"
           : `, ${size} ${direction} your average`;
     }
-    return [{ summary, unusual, fact: { metric: id, label, detail } }];
+    return [
+      {
+        summary,
+        unusual,
+        fact: {
+          metric: id,
+          label,
+          detail,
+          reading: {
+            value: current,
+            n,
+            avg: change == null ? undefined : avg,
+            unit: metric.unit,
+          },
+        },
+      },
+    ];
   });
   if (!observations.length) return;
   const outliers = observations.filter((o) => o.unusual);

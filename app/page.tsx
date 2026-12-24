@@ -851,6 +851,7 @@ export default function Home() {
         <FocusDialog
           model={model}
           requested={panel.focus}
+          test={panel.test}
           reload={read}
           trend={controls.trend}
           close={() => {

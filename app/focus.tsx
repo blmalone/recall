@@ -27,7 +27,7 @@ import { MatchingTask, ReactionTask } from "./focus-tasks";
 import { MemoryTask } from "./memory-task";
 import { RatingScale, timestamp } from "./focus-strip";
 
-const tasks = {
+export const tasks = {
   matching: {
     name: "Symbol matching",
     duration: "90 sec",
@@ -228,12 +228,14 @@ type Revisions = Partial<Record<FocusTest, string>>;
 export function FocusDialog({
   model,
   requested,
+  test,
   trend,
   reload,
   close,
 }: {
   model: Model;
   requested: string | null;
+  test?: FocusTest;
   trend: Controls["trend"];
   reload: Controls["reload"];
   close: () => void;
@@ -241,8 +243,13 @@ export function FocusDialog({
   const [day] = useState(requested === "today" ? model.today : requested);
   const today = day === model.today;
   const check = day ? model.data.focus?.[day] : undefined;
-  const [step, setStep] = useState<Step>(day ? "choose" : "remove");
-  const [attempt, setAttempt] = useState<Attempt>();
+  // A brief can open the instructions, never start a timer or agree to
+  // overwrite an existing result. Redos still go through the test list.
+  const initial = today && test && !check?.[test] ? { test } : undefined;
+  const [step, setStep] = useState<Step>(
+    initial ? "ready" : day ? "choose" : "remove",
+  );
+  const [attempt, setAttempt] = useState<Attempt | undefined>(initial);
   const [alertness, setAlertness] = useState(0);
   const [ratedAt, setRatedAt] = useState(0);
   const [unsaved, setUnsaved] = useState<FocusResult>();

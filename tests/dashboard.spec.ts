@@ -3,6 +3,7 @@ import * as db from "../lib/db";
 import { overviewOrder } from "../lib/overview-order";
 import { parseExport } from "../lib/habitkit";
 import { dayAt, shift } from "../lib/calendar";
+import { prepareHistory } from "../lib/brief-history";
 import { seal } from "../lib/vault";
 import { createHmac } from "node:crypto";
 import { backup, sample, exampleWorkout, sampleSets } from "./fixtures";
@@ -2978,6 +2979,223 @@ test("a saved brief opens immediately and its sleep comparison opens both 90-day
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("phone brief explains matched mornings, opens a test safely and reflects a new result without another paid request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const data = sample();
+  const day = dayAt(new Date(), data.settings.zone);
+  const at = (i: number) => shift(day, -i);
+  for (const source of Object.values(data.sources)) source.connected = false;
+  data.focus = {};
+  data.ring = {};
+  for (let i = 115; i >= 0; i--) {
+    const date = at(i);
+    const matches = i % 4 === 0;
+    data.ring[date] = { hrv: matches ? 41 : 63, rhr: matches ? 62 : 54 };
+    if (i)
+      data.focus[date] = {
+        reaction: {
+          reaction: matches ? 264 : 244,
+          input: "touch",
+          alertness: 3,
+          slow: 0,
+          early: 0,
+          missed: 0,
+          taps: 35,
+          revision: "example",
+          recorded: date + "T14:00Z",
+        },
+      };
+  }
+  delete data.ring[at(2)].rhr;
+  const history = prepareHistory(
+    {
+      today: day,
+      settings: data.settings,
+      workouts: [],
+      habits: [],
+      connected: false,
+      synced: null,
+      focus: data.focus,
+      workRatings: {},
+      journal: {},
+      includeDetails: false,
+    },
+    data.ring,
+  );
+  const index = (name: string) =>
+    history.catalog.series.findIndex((r) => r[2] === name);
+  const { facts } = history.investigate({
+    checks: [
+      {
+        factor: index("HRV"),
+        outcome: index("Reaction time"),
+        split: "median",
+        window: "90",
+        lag: 0,
+      },
+    ],
+    daysAgo: [],
+  });
+  const report = {
+    headline: "Lower HRV and higher resting heart rate",
+    insight: "",
+    at: new Date().toISOString(),
+    sources: ["Oura", "Focus"],
+    evidence: facts.filter((f) => f.morning || (f.reading && f.oura)),
+    comparisons: facts.filter((f) => f.paired && !f.morning),
+  };
+  const calls: unknown[] = [];
+  await page.route("**/api/dashboard", (r) => {
+    if (r.request().method() === "GET")
+      return r.fulfill({
+        json: {
+          ...data,
+          viewTag: "fixture",
+          dailyBrief: {
+            enabled: true,
+            available: true,
+            scope: "history",
+            oura: true,
+            unlimited: true,
+            saved: { day, report },
+          },
+        },
+      });
+    calls.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: { day, state: "ready", canRefresh: true, report },
+    });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  await expect(card.getByText(/20 ms slower/)).toBeVisible();
+  const why = card.getByRole("button", { name: "See why" });
+  await expect(why).toHaveAttribute("aria-expanded", "false");
+  await why.click();
+  const timeline = card.getByRole("slider", { name: "Prior 30 mornings" });
+  await expect(timeline).toBeVisible();
+  await expect(card.locator(".briefSpark")).toHaveCount(2);
+  const current = card.locator('.briefGroup[data-today="true"]');
+  await expect(current).toHaveCount(0);
+  await timeline.press("End");
+  await timeline.press("ArrowLeft");
+  await expect(timeline).toHaveAttribute("aria-valuetext", /Gap/);
+  await timeline.press("ArrowLeft");
+  await timeline.press("ArrowLeft");
+  await expect(timeline).toHaveAttribute(
+    "aria-valuetext",
+    /41 ms.*62 bpm.*Match/,
+  );
+  await timeline.press("Escape");
+  await expect(card.getByText(/Prior 30 days/)).toContainText(
+    "7 matches · 1 gap",
+  );
+  await card.getByText("1 other comparison").click();
+  await expect(card.getByText(/HRV → Reaction time/)).toBeVisible();
+  await noOverflow(page);
+  await card.getByRole("button", { name: /Test reactions/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Start reaction")).toBeDisabled();
+  await dialog.getByText("All tests").click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  // A later sync includes a test taken in another tab and an updated
+  // reading. The old brief must not imply a match to the revised chart.
+  const savedTest = data.focus[at(4)].reaction;
+  if (!savedTest) throw Error("Expected sample result");
+  data.focus[day] = { reaction: { ...savedTest, recorded: day + "T14:00Z" } };
+  data.ring[at(2)].rhr = 55;
+  await page.reload();
+  await expect(
+    card.getByRole("button", { name: /Today · 264 ms/ }),
+  ).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: /Test reactions/ }),
+  ).toHaveCount(0);
+  await why.click();
+  await expect(timeline).toHaveCount(0);
+  await expect(card.locator(".briefSpark")).toHaveCount(1);
+  await expect(current).toContainText("264 ms");
+  await noOverflow(page);
+  await expect.poll(() => calls.length).toBe(2);
+  data.focus[day] = {
+    reaction: { ...savedTest, input: "keyboard", recorded: day + "T14:00Z" },
+  };
+  await page.reload();
+  await why.click();
+  await expect(
+    card
+      .getByRole("region", { name: "Mornings like this" })
+      .locator(".briefCompare"),
+  ).toBeVisible();
+  await expect(current).toHaveCount(0);
+  await expect.poll(() => calls.length).toBe(3);
+  expect(calls).toEqual(Array(3).fill({ op: "dailyBrief", refresh: false }));
+  await card.getByRole("button", { name: /Today · 264 ms/ }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
+});
+
+test("a brief can take you to the mood or work scale without choosing a rating", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const data = sample();
+  for (const source of Object.values(data.sources)) source.connected = false;
+  data.ring = {};
+  data.workRatings = {};
+  data.journal = {};
+  const day = dayAt(new Date(), data.settings.zone);
+  const afternoon = day + "T19:00:00Z";
+  await page.clock.setFixedTime(new Date(afternoon));
+  const posts: unknown[] = [];
+  let metric = "mood";
+  await page.route("**/api/dashboard", (route) => {
+    const saved = {
+      day,
+      report: {
+        at: afternoon,
+        headline: "A recent rating",
+        insight: "Your last entry was yesterday.",
+        evidence: [{ metric, label: "Rating", detail: "Yesterday 3/5" }],
+      },
+    };
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          dailyBrief: {
+            enabled: true,
+            available: true,
+            scope: "summary",
+            saved,
+          },
+        },
+      });
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...saved, state: "ready" } });
+  });
+  for (const [key, action, target] of [
+    ["mood", "Log mood", ".quickMood .moodFaces"],
+    ["workFocus", "Rate work focus", ".focusPanel .workRating .focusScale"],
+  ]) {
+    metric = key;
+    await page.goto("/");
+    await page
+      .getByRole("region", { name: "Today’s brief" })
+      .getByRole("button", { name: action })
+      .click();
+    const scale = page.locator(target);
+    await expect(scale.locator("button").first()).toBeFocused();
+    await expect(scale.locator("button").first()).toBeInViewport();
+    await expect(scale.locator('[aria-pressed="true"]')).toHaveCount(0);
+    await noOverflow(page);
+  }
+  for (const op of posts)
+    expect(op).toEqual({ op: "dailyBrief", refresh: false });
+});
+
 test("owner phone brief shows which sources were used and handles repeated refreshes, retry and opt-out", async ({
   page,
 }) => {
@@ -3062,7 +3280,7 @@ test("owner phone brief shows which sources were used and handles repeated refre
   await expect(card.locator(".briefOvernight")).toHaveCount(0);
   await expect.poll(() => calls).toEqual([false]);
   await card.getByText("See why").click();
-  await expect(card.getByText("AI · Mood · Hevy · Oura")).toBeVisible();
+  await expect(card.getByText("Reviewed · Mood · Hevy · Oura")).toBeVisible();
   await expect(card.getByText("Today · 65 ms")).toBeVisible();
   await noOverflow(page);
   await refresh.click();

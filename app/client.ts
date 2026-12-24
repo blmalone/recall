@@ -1,5 +1,6 @@
 import { Problem, type Provider } from "../lib/types";
 import type { Journal } from "../lib/journal";
+import type { FocusTest } from "../lib/focus";
 import type { Model } from "../lib/metrics";
 export type Panel =
   | "oura"
@@ -8,7 +9,7 @@ export type Panel =
   | "settings"
   | "archive"
   | { remove: Provider }
-  | { focus: string | null };
+  | { focus: string | null; test?: FocusTest };
 export type TrendOptions = {
   period?: "30" | "90" | "365" | "all";
   overlay?: string;

@@ -139,7 +139,6 @@ test("a brief must come from Astra, cite real observations and stay within its e
   const valid = {
     headline: "Your starting point",
     insight: "You logged how you felt today.",
-    watch: "Compare it with your next rating.",
     evidence: [0],
   };
   const message = (data: unknown) => ({
@@ -175,11 +174,13 @@ test("a brief must come from Astra, cite real observations and stay within its e
         { evidence: [-1] },
         { evidence: [3] },
         { evidence: [] },
+        { insight: "" },
+        { watch: "Unexpected field" },
         { insight: "Your mood rating was 3/5." },
         { headline: "Your sleep improved" },
-        { watch: "Change your medication." },
-        { watch: "Read https://example.org" },
-        { watch: "Try this <script>" },
+        { insight: "Change your medication." },
+        { insight: "Read https://example.org" },
+        { insight: "Try this <script>" },
       ].map((change) => ({
         ...body,
         output: [message({ ...valid, ...change })],
@@ -328,7 +329,6 @@ test("the writer accepts cited ring measurements and rejects claims with missing
                 text: JSON.stringify({
                   headline: "Overnight readings",
                   insight: line,
-                  watch: "Compare tomorrow’s reading.",
                   evidence,
                 }),
               },

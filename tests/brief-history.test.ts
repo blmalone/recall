@@ -235,15 +235,36 @@ test("history requests are bounded, untrusted labels are data and note quotation
     response = {
       headline: "Keep this confidential",
       insight: "You checked in today.",
-      watch: "Notice how tomorrow feels.",
       evidence: [0],
     };
     await assert.rejects(interpret(facts, context), /Private note/);
+    const request = check(h, "Hevy workouts");
+    response = { checks: Array(8).fill(request), daysAgo: [] };
+    assert.equal((await planHistory(h.catalog)).checks.length, 8);
+    response = { checks: Array(9).fill(request), daysAgo: [] };
+    await assert.rejects(planHistory(h.catalog));
+    response = {
+      headline: "A new rating",
+      insight: "You checked in today.",
+      evidence: [0],
+    };
+    const large = {
+      ...context,
+      details: [...context.details, { extra: "x".repeat(14000) }],
+    };
+    await interpret(facts, large);
+    const trimmed = JSON.parse(String(calls.at(-1)?.input));
+    assert.equal(trimmed.observations.length, facts.length);
+    assert.deepEqual(
+      trimmed.context.details,
+      JSON.parse(JSON.stringify(context.details)),
+    );
+    assert.equal(large.details.length, context.details.length + 1);
     response = { checks: [], daysAgo: [0, 1, 2, 3] };
     await assert.rejects(planHistory(h.catalog));
     response = { checks: [], daysAgo: [], sql: "invalid" };
     await assert.rejects(planHistory(h.catalog));
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 7);
   } finally {
     globalThis.fetch = savedFetch;
     if (before == null) delete process.env.OPENAI_API_KEY;

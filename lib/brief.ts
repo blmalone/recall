@@ -23,7 +23,7 @@ import type { JournalEntry } from "./journal";
 export type BriefReport = Awaited<ReturnType<typeof interpret>> & {
   at: string;
   sources?: string[];
-  checked?: number;
+  comparisons?: Fact[];
 };
 export type BriefView = {
   day: string;
@@ -305,12 +305,31 @@ export async function dailyBrief(
       if (!active) throw invalidated;
       evidence = history.investigate(plan);
     }
-    const result = await interpret(evidence?.facts ?? facts, evidence?.context);
+    const reviewed = evidence?.facts ?? facts;
+    const result = await interpret(reviewed, evidence?.context);
+    // The personal comparison and its supporting readings are computed
+    // here. Keep them visible even when the writer cites another detail.
+    const morning = reviewed.find((f) => f.morning);
+    const cited = new Set(result.evidence);
+    if (morning?.morning) {
+      cited.add(morning);
+      for (const condition of morning.morning.conditions) {
+        const fact = reviewed.find(
+          (f) =>
+            f.oura &&
+            f.reading &&
+            f.metric === condition.metric &&
+            f.through === day,
+        );
+        if (fact) cited.add(fact);
+      }
+    }
     report = {
       ...result,
+      evidence: [...cited],
+      comparisons: reviewed.filter((f) => f.paired && !cited.has(f)),
       at: new Date().toISOString(),
       sources: evidence?.sources ?? summarySources(facts),
-      checked: evidence?.checked,
     };
   } catch {
     const released = await transaction(

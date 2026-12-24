@@ -6,7 +6,7 @@ import type { Fact } from "./brief-facts";
 
 // Oura assigns a night's readings to the morning on which it ends.
 // Daytime totals, by contrast, are still in progress on the current date.
-const morning = new Set<Signal>([
+const morning = new Set<string>([
   "sleep",
   "hrv",
   "rhr",
@@ -46,6 +46,10 @@ const morning = new Set<Signal>([
   "timing",
   "totalSleepScore",
 ]);
+
+export function morningReading(id: string) {
+  return morning.has(id);
+}
 
 // The short brief has room for these measurements alongside other sources.
 // The history planner can also select from the other daily measurements.
@@ -123,6 +127,12 @@ export function ringFacts(
       metric: id,
       label: track.name,
       through: day,
+      reading: {
+        value: track.values[day],
+        avg: n >= 5 ? avg : undefined,
+        n,
+        unit: track.unit,
+      },
       detail: when + " · " + format(track.values[day]) + typical,
     });
   }
