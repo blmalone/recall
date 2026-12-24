@@ -694,12 +694,13 @@ test("Arrange overview saves across devices, can be cancelled or reset, and keep
   const up = dialog.getByRole("button", { name: "Move Mood up" });
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await page.goto("/");
-  await arrange.click();
+  await arrange.press("Enter");
   await expect(save).toBeDisabled();
   await up.click();
   await expect(up).toBeDisabled();
   await noOverflow(page);
   await page.keyboard.press("Escape");
+  await expect(arrange).toBeFocused();
   await expect(first).toHaveAccessibleName("Daily focus and work");
 
   await arrange.click();

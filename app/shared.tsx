@@ -1,4 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -143,7 +149,8 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
-  useEffect(() => {
+  // Close before React removes the dialog so the browser restores focus.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
