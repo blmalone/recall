@@ -31,11 +31,11 @@ function glyph(type: string) {
 }
 
 function duration(seconds: number) {
-  if (seconds < 60) return Math.round(seconds) + " sec";
+  if (seconds < 60) return `${Math.round(seconds)} sec`;
   const m = Math.round(seconds / 60);
   return m >= 60
-    ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "")
-    : m + " min";
+    ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`
+    : `${m} min`;
 }
 function ActivityRow({
   entry,
@@ -49,7 +49,7 @@ function ActivityRow({
   const Icon = glyph(entry.sport);
   const details = [
     entry.effort && entry.effort[0].toUpperCase() + entry.effort.slice(1),
-    entry.kcal != null && Math.round(entry.kcal) + " kcal",
+    entry.kcal != null && `${Math.round(entry.kcal)} kcal`,
     entry.source,
   ]
     .filter(Boolean)
@@ -77,7 +77,7 @@ function ActivityRow({
           <b>{entry.sport}</b>
           <small>
             {prettyDate(entry.day, "long")}
-            {clock && " · " + clock}
+            {clock && ` · ${clock}`}
           </small>
         </span>
         <span className="activityFacts">
@@ -141,7 +141,7 @@ export function OuraActivities({
       )}
       {rows.slice(0, visible).map((a, i) => {
         const metric =
-          a.sport === "Activity" ? "ringWorkouts" : "activity:" + a.sport;
+          a.sport === "Activity" ? "ringWorkouts" : `activity:${a.sport}`;
         return (
           <ActivityRow
             entry={a}

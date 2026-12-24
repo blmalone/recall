@@ -69,7 +69,7 @@ export function permitted(
 // Guard writes from another tab after this browser changes accounts.
 export function viewTag(owner: string) {
   return createHmac("sha256", secret)
-    .update("baseline/view/" + owner)
+    .update(`baseline/view/${owner}`)
     .digest("base64url");
 }
 export function sign(

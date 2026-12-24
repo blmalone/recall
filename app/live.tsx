@@ -127,7 +127,7 @@ export function LiveChecks({
       }
       setIssue(
         failures.length
-          ? failures.join(" and ") + " couldn’t update. Try Refresh."
+          ? `${failures.join(" and ")} couldn’t update. Try Refresh.`
           : "",
       );
     } catch (e) {

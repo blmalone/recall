@@ -109,8 +109,8 @@ export function activityMeasures(
       label,
       metric: {
         ...sessions,
-        id: sessions.id + ":" + key,
-        name: sessions.name + " · " + label,
+        id: `${sessions.id}:${key}`,
+        name: `${sessions.name} · ${label}`,
         unit,
         values,
         omitted,

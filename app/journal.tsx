@@ -76,7 +76,7 @@ function CalendarPlot({
   const dense = groups.length > 45;
   const rangeLabel = chosen
     ? prettyDate(chosen.start, "long") +
-      (interval === "day" ? "" : " – " + prettyDate(chosen.end, "long"))
+      (interval === "day" ? "" : ` – ${prettyDate(chosen.end, "long")}`)
     : "";
   return (
     <>
@@ -97,7 +97,7 @@ function CalendarPlot({
       <p className="journalCaption">
         {labeled} of {total} days marked. Percentages use marked days.
       </p>
-      <div className={"journalPlot" + (dense ? " dense" : "")}>
+      <div className={`journalPlot${dense ? " dense" : ""}`}>
         {groups.map((g, i) => (
           <div
             key={g.start}
@@ -110,7 +110,7 @@ function CalendarPlot({
                     <span
                       key={key}
                       style={{
-                        height: (100 * g.counts[key]) / g.total + "%",
+                        height: `${(100 * g.counts[key]) / g.total}%`,
                         background: patterns[key].color,
                       }}
                     />
@@ -157,14 +157,14 @@ function CalendarPlot({
                   .filter((k) => chosen.counts[k])
                   .map(
                     (k) =>
-                      (interval === "day" ? "" : chosen.counts[k] + " × ") +
+                      (interval === "day" ? "" : `${chosen.counts[k]} × `) +
                       patterns[k].label,
                   )
                   .join(" · ")
               : "No pattern marked"}
             {chosen.changes.length > 0 &&
               (interval === "day" && marker
-                ? " · " + medication[marker]
+                ? ` · ${medication[marker]}`
                 : " · " +
                   chosen.changes.length +
                   " medication event" +
@@ -176,7 +176,7 @@ function CalendarPlot({
         <p className="journalCompare">
           Previous {total} days · {previous.labeled} marked.{" "}
           {patternKeys
-            .map((k) => patterns[k].label + " " + previous.counts[k])
+            .map((k) => `${patterns[k].label} ${previous.counts[k]}`)
             .join(" · ")}
           . Missing days can affect comparisons.
         </p>
@@ -550,7 +550,7 @@ export function MoodJournal({
                 if (n && day < shift(today, 1 - n)) setDate(undefined);
               }}
             >
-              {n === 365 ? "1Y" : n ? n + "D" : "All"}
+              {n === 365 ? "1Y" : n ? `${n}D` : "All"}
             </button>
           ))}
         </div>
@@ -594,7 +594,7 @@ export function MoodJournal({
           }
         />
       </div>
-      <div className={"journalGrid" + (patternsLogged ? "" : " noContext")}>
+      <div className={`journalGrid${patternsLogged ? "" : " noContext"}`}>
         {patternsLogged && (
           <section className="panel journalHistory">
             <h2>Windows &amp; waves</h2>

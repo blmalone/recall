@@ -322,14 +322,14 @@ function workHistory(size: number) {
     data.focus[d] = {
       reaction: {
         ...check.reaction,
-        recorded: d + "T13:30:00Z",
+        recorded: `${d}T13:30:00Z`,
         missed: 0,
         slow: i % 2 ? 5 : 0,
       },
-      matching: { ...check.matching, recorded: d + "T13:30:00Z" },
+      matching: { ...check.matching, recorded: `${d}T13:30:00Z` },
     };
     data.workRatings[d] = {
-      recorded: d + "T20:00:00Z",
+      recorded: `${d}T20:00:00Z`,
       score: i % 2 ? 1 : 5,
       revision: recorded.revision,
     };
@@ -341,8 +341,8 @@ test("work compares the same morning and prior workout, skipping unknown days an
   const data = workHistory(8);
   delete data.workRatings[day(1)];
   delete data.focus[day(0)];
-  savedResult(data.focus[day(2)].reaction).recorded = day(2) + "T17:00:00Z"; // exactly noon
-  savedResult(data.focus[day(3)].reaction).recorded = day(3) + "T21:00:00Z";
+  savedResult(data.focus[day(2)].reaction).recorded = `${day(2)}T17:00:00Z`; // exactly noon
+  savedResult(data.focus[day(3)].reaction).recorded = `${day(3)}T21:00:00Z`;
   savedResult(data.focus[day(4)].reaction).input = "mouse";
   data.ring[day(0)] = { sleep: 460 };
   data.ring[day(1)] = { sleep: 500 };
@@ -392,10 +392,10 @@ test("work estimates use only completed morning spans and leave out adaptive acc
   for (let i = 0; i < 22; i++)
     data.focus[day(i)].memory = {
       ...recorded,
-      recorded: day(i) + "T13:30:00Z",
+      recorded: `${day(i)}T13:30:00Z`,
       ...(i % 2 ? { span: 4, correct: 2 } : { span: 7, correct: 4 }),
     };
-  savedResult(data.focus[day(20)].memory).recorded = day(20) + "T20:00:00Z";
+  savedResult(data.focus[day(20)].memory).recorded = `${day(20)}T20:00:00Z`;
   savedResult(data.focus[day(19)].memory).input = "keyboard";
   const report = workPatterns(
     buildModel(data, day(23)),
@@ -437,7 +437,7 @@ test("partial days skip missing tests and a later test cannot move a morning res
   data.focus[day(0)] = {
     matching: {
       ...check.matching,
-      recorded: day(0) + "T14:10:00Z",
+      recorded: `${day(0)}T14:10:00Z`,
       alertness: 2,
       matches: 24,
     },
@@ -446,19 +446,19 @@ test("partial days skip missing tests and a later test cannot move a morning res
     reaction: {
       ...check.reaction,
       input: "keyboard",
-      recorded: today + "T21:30:00Z",
+      recorded: `${today}T21:30:00Z`,
       alertness: 1,
     },
     matching: {
       ...check.matching,
-      recorded: today + "T13:30:00Z",
+      recorded: `${today}T13:30:00Z`,
       alertness: 5,
       matches: 48,
     },
     memory: {
       ...recorded,
       input: "mouse",
-      recorded: today + "T14:00:00Z",
+      recorded: `${today}T14:00:00Z`,
       alertness: 3,
       span: 5,
       correct: 2,
@@ -466,7 +466,7 @@ test("partial days skip missing tests and a later test cannot move a morning res
   };
   data.workRatings[today] = {
     revision: recorded.revision,
-    recorded: today + "T21:00:00Z",
+    recorded: `${today}T21:00:00Z`,
     score: 4,
   };
   const model = buildModel(data, today);
@@ -502,7 +502,7 @@ test("work patterns find each test’s latest input independently of overall che
   delete data.focus[day(11)].matching;
   data.focus[day(11)].memory = {
     ...recorded,
-    recorded: day(11) + "T15:25:00Z",
+    recorded: `${day(11)}T15:25:00Z`,
     input: "mouse",
     span: 3,
     correct: 1,

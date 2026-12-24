@@ -20,7 +20,7 @@ test("production rejects local mode, missing sessions, unverified and non-owner 
   const auth = await import("../lib/auth");
   const req = (token = "", host = "example.org") =>
     new NextRequest("https://example.org/", {
-      headers: { host, cookie: auth.cookie + "=" + token },
+      headers: { host, cookie: `${auth.cookie}=${token}` },
     });
   const identity = (request: NextRequest) =>
     Effect.runPromise(auth.identity(request));
@@ -65,7 +65,7 @@ test("provider notifications share the login host allowlist and require authenti
         "untrusted.example.org",
       ]) {
         const response = await POST(
-          new NextRequest("https://" + host + "/api/hooks/" + provider, {
+          new NextRequest(`https://${host}/api/hooks/${provider}`, {
             method: "POST",
             headers: { host },
             body: "{}",
@@ -113,7 +113,7 @@ test("logout expires the host-only session and pending authorizations with the r
     "__Host-oura-state",
     "__Host-passkey-state",
   ]) {
-    const expired = cookies.find((v) => v.startsWith(name + "=;"));
+    const expired = cookies.find((v) => v.startsWith(`${name}=;`));
     assert.ok(expired);
     assert.match(expired, /Secure/);
     assert.match(expired, /HttpOnly/);
@@ -133,7 +133,7 @@ test("only a fixed Settings destination can be carried through Google sign-in", 
   ]) {
     const response = await GET(
       new NextRequest(
-        "https://example.org/auth/login?next=" + encodeURIComponent(next),
+        `https://example.org/auth/login?next=${encodeURIComponent(next)}`,
         {
           headers: { host: "example.org" },
         },
@@ -150,7 +150,7 @@ test("only a fixed Settings destination can be carried through Google sign-in", 
     assert.ok(
       response.headers
         .get("set-cookie")
-        ?.startsWith("__Host-recall-state=" + state + ";"),
+        ?.startsWith(`__Host-recall-state=${state};`),
     );
     assert.equal(
       destination.searchParams.get("redirect_uri"),

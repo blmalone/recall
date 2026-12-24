@@ -146,7 +146,7 @@ export function QuickMood({
             ? prettyDate(day, "short")
             : today
               ? "How’s your mood today?"
-              : "Mood · " + prettyDate(day)}
+              : `Mood · ${prettyDate(day)}`}
         </h2>
         {choose ? (
           <DateNav
@@ -160,7 +160,7 @@ export function QuickMood({
           <a
             className="link"
             aria-label="Mood history"
-            href={today ? "#journal" : "#journal/" + day}
+            href={today ? "#journal" : `#journal/${day}`}
           >
             History <ArrowUpRight />
           </a>
@@ -190,7 +190,7 @@ export function QuickMood({
           {hasDetails ? <NotebookPen /> : <Plus />}
           {hasDetails
             ? entry?.pattern
-              ? patterns[entry.pattern].label + " · Edit"
+              ? `${patterns[entry.pattern].label} · Edit`
               : "Edit details"
             : "Window, wave or note"}
         </button>
@@ -244,7 +244,7 @@ export function QuickMood({
                 data-mood={level}
                 aria-label={
                   prettyDate(d, "full") +
-                  (level ? ", " + moods[level - 1] : ", no mood logged")
+                  (level ? `, ${moods[level - 1]}` : ", no mood logged")
                 }
                 aria-current={d === day ? "date" : undefined}
                 disabled={saving}

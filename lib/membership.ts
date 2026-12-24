@@ -40,7 +40,7 @@ export async function invite(primary: string, account: Member, cancel = false) {
       where health.member_access.passkey is null returning expires`;
     if (!row) throw joined();
     return {
-      link: account.origin + "/#join=" + key,
+      link: `${account.origin}/#join=${key}`,
       expires: row.expires.toISOString() as string,
     };
   });

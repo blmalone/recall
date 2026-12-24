@@ -23,7 +23,7 @@ export function hevyAuthorization(owner: string, vault: string) {
   return (
     "Bearer " +
     createHmac("sha256", vault)
-      .update("baseline/hevy/v1/" + owner)
+      .update(`baseline/hevy/v1/${owner}`)
       .digest("base64url")
   );
 }
@@ -36,7 +36,7 @@ export function validHevyDelivery(
 }
 function challengeSecret(client: string, owner: string) {
   return createHmac("sha256", client)
-    .update("baseline/oura/v1/" + owner)
+    .update(`baseline/oura/v1/${owner}`)
     .digest("hex");
 }
 export function challenge(
@@ -98,7 +98,7 @@ export async function registerOura(
   grant: Grant,
   origin: string,
 ) {
-  const callback = origin + "/api/hooks/oura";
+  const callback = `${origin}/api/hooks/oura`;
   const headers = {
     "x-client-id": grant.clientId,
     "x-client-secret": grant.clientSecret,
@@ -154,7 +154,7 @@ export async function registerOura(
         const subscriptionData = current
           ? Date.parse(current.expiration_time) > Date.now() + 7 * 86400000
             ? current
-            : await call("/renew/" + current.id, "PUT")
+            : await call(`/renew/${current.id}`, "PUT")
           : await call("", "POST", {
               ...entry,
               callback_url: callback,

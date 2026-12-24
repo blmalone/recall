@@ -230,7 +230,7 @@ function performanceLine(metric: string, c: Comparison) {
   const unit =
     metric === "matches" ? "match" : metric === "digitSpan" ? "digit" : "point";
   const plural =
-    amount === 1 ? unit : unit === "match" ? "matches" : unit + "s";
+    amount === 1 ? unit : unit === "match" ? "matches" : `${unit}s`;
   return `${base}, your ${outcome} averaged ${amount} ${plural} ${gap > 0 ? "higher" : "lower"} than on other days.`;
 }
 

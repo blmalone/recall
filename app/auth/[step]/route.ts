@@ -36,7 +36,7 @@ export async function GET(
   const google = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
-    origin + "/auth/callback",
+    `${origin}/auth/callback`,
   );
   if (step === "login") {
     // Only allow this fixed in-app destination. Bind it to the existing
@@ -58,7 +58,7 @@ export async function GET(
   const q = req.nextUrl.searchParams;
   const code = q.get("code");
   const denied = (reason = "retry") => {
-    const response = NextResponse.redirect(origin + "/?denied=" + reason, {
+    const response = NextResponse.redirect(`${origin}/?denied=${reason}`, {
       headers: noStore,
     });
     response.cookies.set(stateName, "", expired);
@@ -86,7 +86,7 @@ export async function GET(
         return denied("account");
       const setup = q.get("state")?.startsWith("passkey.");
       const response = NextResponse.redirect(
-        setup ? origin + "/#settings/passkey" : origin,
+        setup ? `${origin}/#settings/passkey` : origin,
         { headers: noStore },
       );
       response.cookies.set(stateName, "", expired);
@@ -119,7 +119,7 @@ export async function GET(
               user.sub,
             ),
           );
-          response.headers.set("location", origin + "/#link-google");
+          response.headers.set("location", `${origin}/#link-google`);
           return setChallenge(response, origin, state);
         }
         if (google.subject !== user.sub) return denied("account");

@@ -32,6 +32,6 @@ export function members(): Member[] {
     .map((email) => ({
       origin,
       email,
-      owner: "member:" + createHash("sha256").update(email).digest("base64url"),
+      owner: `member:${createHash("sha256").update(email).digest("base64url")}`,
     }));
 }

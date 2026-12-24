@@ -21,8 +21,8 @@ const d = (n: number) => shift(first, n);
 test("Oura preserves the local start and measures elapsed time through a clock change", () => {
   const a = ringActivity({
     day: first,
-    start_datetime: first + "T01:30:00-05:00",
-    end_datetime: first + "T03:15:00-04:00",
+    start_datetime: `${first}T01:30:00-05:00`,
+    end_datetime: `${first}T03:15:00-04:00`,
     activity: "running",
     intensity: "hard",
     source: "live_third_party_heart_rate",
@@ -60,8 +60,8 @@ test("Oura discards a partial collection, and successful refresh replaces only t
   const row = {
     day: first,
     id: "one",
-    start_datetime: first + "T11:00:00Z",
-    end_datetime: first + "T11:30:00Z",
+    start_datetime: `${first}T11:00:00Z`,
+    end_datetime: `${first}T11:30:00Z`,
     activity: "walking",
   };
   t.mock.method(globalThis, "fetch", async (url: URL) => {
@@ -212,7 +212,7 @@ test("Hevy totals do not double count Oura and stay inside the selected dates", 
     exampleWorkout(d(1)),
   ];
   data.sources.hevy = {
-    synced: d(5) + "T13:00:00Z",
+    synced: `${d(5)}T13:00:00Z`,
     connected: true,
     revision: "test",
   };

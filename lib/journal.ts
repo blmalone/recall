@@ -154,9 +154,7 @@ export function journalTimeline(journal: Journal, start: string, end: string) {
 // Escaping includes spreadsheet formula prefixes, even after whitespace.
 function csvCell(value: string | number | undefined) {
   const s = String(value ?? "");
-  return (
-    '"' + (/^\s*[=+@-]/u.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"'
-  );
+  return `"${/^\s*[=+@-]/u.test(s) ? "'" : ""}${s.replaceAll('"', '""')}"`;
 }
 export function journalCsv(
   journal: Journal,
@@ -194,5 +192,5 @@ export function journalCsv(
     if (notes) row.push(e.note);
     rows.push(row.map(csvCell).join(","));
   }
-  return rows.join("\r\n") + "\r\n";
+  return `${rows.join("\r\n")}\r\n`;
 }

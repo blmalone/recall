@@ -290,11 +290,7 @@ export function MatchingTask({
         {key.map((id, i) => {
           const SymbolIcon = symbols[id];
           return (
-            <span
-              key={id}
-              aria-label={labels[id] + " is " + (i + 1)}
-              role="img"
-            >
+            <span key={id} aria-label={`${labels[id]} is ${i + 1}`} role="img">
               <SymbolIcon />
               {i + 1}
             </span>

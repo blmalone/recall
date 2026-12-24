@@ -67,7 +67,7 @@ function TestList({
               <span>
                 <b>{name}</b>
                 <small>
-                  {saved ? "Saved at " + timestamp(model, saved) : hint}
+                  {saved ? `Saved at ${timestamp(model, saved)}` : hint}
                 </small>
               </span>
               <span className="testAction">
@@ -124,7 +124,7 @@ function Results({
               <b style={{ color: metric.color }}>
                 {format(metric, metric.values[day], false, compact)}
               </b>
-              <small title={n + " previous tests"}>
+              <small title={`${n} previous tests`}>
                 {format(metric, avg, false, compact)}
               </small>
               <ArrowUpRight />
@@ -171,7 +171,7 @@ function Results({
                 <button
                   type="button"
                   className="link"
-                  aria-label={"Remove " + tasks[test].name}
+                  aria-label={`Remove ${tasks[test].name}`}
                   onClick={() => remove(test)}
                 >
                   Remove

@@ -49,7 +49,7 @@ function Gauge({ score, color }: { score?: number; color: string }) {
             cy="56"
             r="47"
             pathLength="360"
-            strokeDasharray={fill * 2.9 + " 360"}
+            strokeDasharray={`${fill * 2.9} 360`}
             strokeWidth="7"
             stroke={color}
             fill="none"
@@ -92,7 +92,7 @@ function Change({ metric, date }: { metric: Metric; date: string }) {
     value = metric.values[date];
   const delta = avg != null && value != null ? value - avg : undefined;
   return (
-    <span className="baseline" title={n + " previous days with a reading"}>
+    <span className="baseline" title={`${n} previous days with a reading`}>
       <span>Avg {format(metric, avg, false, true)}</span>
       {delta != null && (
         <span className="change" style={{ color: metric.color }}>
@@ -117,7 +117,7 @@ function Scores({
         const m = model.metrics[id];
         return (
           <button
-            className={"score panel " + id}
+            className={`score panel ${id}`}
             type="button"
             key={id}
             onClick={() => trend(m.id, date)}
@@ -173,7 +173,7 @@ function Signals({
               {m.name}
             </span>
             <b>{format(m, m.values[date])}</b>
-            <span title={n + " prior readings"}>{format(m, avg)}</span>
+            <span title={`${n} prior readings`}>{format(m, avg)}</span>
           </button>
         );
       })}

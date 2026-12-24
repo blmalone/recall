@@ -77,7 +77,7 @@ function localDate(value: string, offset?: number | null) {
   if (!validDay(label)) throw new Problem("A HabitKit date is invalid.");
   if (value.length === 10 || offset == null) return label;
   const stamp = Date.parse(
-    /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : value + "Z",
+    /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`,
   );
   if (!Number.isFinite(stamp))
     throw new Problem("Unrecognized HabitKit timestamp.");

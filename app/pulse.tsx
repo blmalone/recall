@@ -36,7 +36,7 @@ export function TodayPulse({
     const path = coords
       .map(
         ({ x, y }, i) =>
-          (gap(i) ? "M" : "L") + x.toFixed(3) + " " + y.toFixed(2),
+          `${(gap(i) ? "M" : "L") + x.toFixed(3)} ${y.toFixed(2)}`,
       )
       .join(" ");
     const dots = coords.filter((_, i) => gap(i) && gap(i + 1));
@@ -77,7 +77,7 @@ export function TodayPulse({
         aria-valuemin={1}
         aria-valuemax={points.length}
         aria-valuenow={index + 1}
-        aria-valuetext={bpm + " bpm at " + label}
+        aria-valuetext={`${bpm} bpm at ${label}`}
         onPointerMove={(e) => {
           if (e.pointerType !== "mouse" && !e.buttons) return;
           const box = e.currentTarget.getBoundingClientRect();
@@ -133,11 +133,11 @@ export function TodayPulse({
           />
         </svg>
         {dots.map(({ x, y }) => (
-          <i key={x + "-" + y} style={{ left: x + "%", top: y + "%" }} />
+          <i key={`${x}-${y}`} style={{ left: `${x}%`, top: `${y}%` }} />
         ))}
         <i
           className="pulseSelected"
-          style={{ left: coords[index].x + "%", top: coords[index].y + "%" }}
+          style={{ left: `${coords[index].x}%`, top: `${coords[index].y}%` }}
         />
       </div>
       <div className="pulseReading">

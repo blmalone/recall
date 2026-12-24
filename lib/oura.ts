@@ -39,14 +39,14 @@ export function authorize(
   revision: string | null,
   extended = false,
 ) {
-  const redirect = origin + "/api/oura/callback";
+  const redirect = `${origin}/api/oura/callback`;
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
   const params = new URLSearchParams({
     client_id: client.clientId,
     redirect_uri: redirect,
     response_type: "code",
-    scope: extended ? standard + " " + expanded : standard,
+    scope: extended ? `${standard} ${expanded}` : standard,
     state,
     code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256",
@@ -62,7 +62,7 @@ export function authorize(
   };
   return {
     pending,
-    url: "https://cloud.ouraring.com/oauth/authorize?" + params,
+    url: `https://cloud.ouraring.com/oauth/authorize?${params}`,
   };
 }
 
@@ -140,7 +140,7 @@ export function finish(p: Pending, origin: string, q: URLSearchParams) {
     !code ||
     q.get("state") !== p.state ||
     p.until < Date.now() ||
-    p.redirect !== origin + "/api/oura/callback"
+    p.redirect !== `${origin}/api/oura/callback`
   )
     throw new Problem("Oura connection expired. Please try again.");
   return exchange(
@@ -151,7 +151,7 @@ export function finish(p: Pending, origin: string, q: URLSearchParams) {
       redirect_uri: p.redirect,
       code_verifier: p.verifier,
     },
-    (p.extended ? standard + " " + expanded : standard).split(" "),
+    (p.extended ? `${standard} ${expanded}` : standard).split(" "),
   );
 }
 // Oura returns just its account identifier without the personal/email scopes.
@@ -162,7 +162,7 @@ export async function ouraSubject(access: string) {
       "Oura",
       "https://api.ouraring.com/v2/usercollection/personal_info",
       {
-        headers: { Authorization: "Bearer " + access },
+        headers: { Authorization: `Bearer ${access}` },
       },
       AbortSignal.timeout(4500),
     );
@@ -205,7 +205,7 @@ async function* pages<T extends { next_token?: string | null }>(
     const raw = await provider(
       "Oura",
       url,
-      { headers: { Authorization: "Bearer " + token } },
+      { headers: { Authorization: `Bearer ${token}` } },
       stop,
     );
     const result = schema.safeParse(raw);
@@ -329,9 +329,9 @@ export async function heartRates(
     while (chunks.length) {
       const bounds = chunks.pop();
       if (!bounds) return;
-      const url = new URL(apiRoot + "heartrate");
-      const from = bounds.start + "T00:00:00+00:00",
-        to = bounds.end + "T00:00:00+00:00";
+      const url = new URL(`${apiRoot}heartrate`);
+      const from = `${bounds.start}T00:00:00+00:00`,
+        to = `${bounds.end}T00:00:00+00:00`;
       const first = Date.parse(from),
         last = Date.parse(to);
       url.searchParams.set("start_datetime", from);

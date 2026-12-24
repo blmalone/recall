@@ -104,7 +104,7 @@ test("a lift’s top set is a real set, separate from total reps and warm-ups", 
 test("progress respects the selected date, orders same-day sessions, and counts the last 28 days inclusively", () => {
   const atNight = {
     ...lift(28, "Squat", 65, 9),
-    start: date(28) + "T23:00:00Z",
+    start: `${date(28)}T23:00:00Z`,
     id: "evening",
   };
   const { history } = exerciseHistory(
@@ -144,12 +144,12 @@ test("training days reconcile overlapping sources, preserve explicit skips and n
   data.sources.hevy = {
     connected: true,
     revision: "test",
-    synced: date(10) + "T12:00:00Z",
+    synced: `${date(10)}T12:00:00Z`,
   };
   data.workouts = [
     lift(0, "Squat"),
     { ...lift(0, "Leg Press"), id: "other" },
-    { ...lift(1, "Bench press"), start: date(2) + "T03:00:00Z" },
+    { ...lift(1, "Bench press"), start: `${date(2)}T03:00:00Z` },
   ];
   data.ring = {
     [date(0)]: { ringWorkouts: 2 },

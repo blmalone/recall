@@ -160,7 +160,7 @@ async function reserve(
     ).length;
     const saved =
       row.report_day === day && row.report
-        ? unseal<Stored>(owner, "brief/" + day, row.report)
+        ? unseal<Stored>(owner, `brief/${day}`, row.report)
         : undefined;
     const report = saved?.report;
     // The route can run for 180 seconds, including the live ring fetch.
@@ -295,7 +295,7 @@ export async function dailyBrief(
     };
   }
   const { fingerprint } = prepared;
-  const content = seal(owner, "brief/" + day, { report, fingerprint });
+  const content = seal(owner, `brief/${day}`, { report, fingerprint });
   const saved = await transaction(
     owner,
     async (sql) => sql`update health.daily_briefs set request_id=null,

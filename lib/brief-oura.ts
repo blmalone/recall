@@ -114,13 +114,13 @@ export function ringFacts(
     );
     const format = (n: number) =>
       String(Number(n.toFixed(id === "temperature" ? 2 : 1))) +
-      (track.unit ? " " + track.unit : "");
+      (track.unit ? ` ${track.unit}` : "");
     const age = recent.indexOf(day);
     const when =
-      age === 0 ? "Today" : age === 1 ? "Yesterday" : age + " days ago";
+      age === 0 ? "Today" : age === 1 ? "Yesterday" : `${age} days ago`;
     const typical =
       avg != null && n >= 5
-        ? " · prior 30 days " + format(avg) + " avg (" + n + " days)"
+        ? ` · prior 30 days ${format(avg)} avg (${n} days)`
         : "";
     facts.push({
       oura: true,
@@ -133,7 +133,7 @@ export function ringFacts(
         n,
         unit: track.unit,
       },
-      detail: when + " · " + format(track.values[day]) + typical,
+      detail: `${when} · ${format(track.values[day])}${typical}`,
     });
   }
   return facts;

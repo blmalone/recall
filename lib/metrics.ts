@@ -143,7 +143,7 @@ export function buildModel(
   for (const event of activities) {
     if (event.sport === "Activity") continue;
     eventsByDay.set(event.day, (eventsByDay.get(event.day) ?? 0) + 1);
-    const id = "activity:" + event.sport;
+    const id = `activity:${event.sport}`;
     const metric: Metric = types.get(id) ?? {
       id,
       name: event.sport,
@@ -337,7 +337,7 @@ export function buildModel(
     totals.values[day] = 0;
   }
   for (const h of data.habits) {
-    const id = "habit:" + h.id;
+    const id = `habit:${h.id}`;
     const values = { ...h.values };
     const dates = Object.keys(values).sort();
     const first = [dates[0], h.start].filter(Boolean).sort()[0];
@@ -726,13 +726,13 @@ export function format(
   if (m.unit === "clock" && !delta) return clockLabel(value);
   if (m.unit === "min" || m.unit === "clock") {
     const minutes = Math.round(n);
-    if (minutes === 0) return n > 0 ? sign + "<1m" : "0m";
-    if (minutes < 60) return sign + minutes + "m";
+    if (minutes === 0) return n > 0 ? `${sign}<1m` : "0m";
+    if (minutes < 60) return `${sign + minutes}m`;
     return (
       sign +
       Math.floor(minutes / 60) +
       "h" +
-      (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") + "m" : "")
+      (minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}m` : "")
     );
   }
   const precise =

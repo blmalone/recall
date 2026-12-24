@@ -122,7 +122,7 @@ export function ArchiveImport({ data, busy, close, submit }: SetupProps) {
                 <small>
                   {prettyDate(dates[0], "long")}
                   {dates.length > 1
-                    ? " – " + prettyDate(dates[dates.length - 1], "long")
+                    ? ` – ${prettyDate(dates[dates.length - 1], "long")}`
                     : ""}
                 </small>
                 <small>
@@ -157,7 +157,7 @@ export function ArchiveImport({ data, busy, close, submit }: SetupProps) {
           <button
             type="button"
             disabled={busy}
-            className={"button confirm" + (clear ? " destructive" : "")}
+            className={`button confirm${clear ? " destructive" : ""}`}
             onClick={save}
           >
             {busy ? "Saving…" : clear ? "Remove export" : "Save history"}

@@ -155,7 +155,7 @@ export function WorkInsights({
             <span>
               {total === 1
                 ? "1 afternoon rating"
-                : "Average across " + total + " afternoons"}
+                : `Average across ${total} afternoons`}
             </span>
           </div>
           <p>{result.summary}</p>

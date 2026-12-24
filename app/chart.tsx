@@ -92,7 +92,7 @@ function axis(m: Metric, dates: string[], height: number) {
               ":" +
               String(Math.round(value % 60)).padStart(2, "0")
             : value >= 10000
-              ? +(value / 1000).toFixed(1) + "k"
+              ? `${+(value / 1000).toFixed(1)}k`
               : String(value),
     };
   });
@@ -242,7 +242,7 @@ export function Chart({
       <svg aria-hidden="true" width="100%" height={height + 47}>
         {axes.map(({ labels }, i) =>
           labels.map((t) => (
-            <g key={i + "-" + t.label}>
+            <g key={`${i}-${t.label}`}>
               {!i && (
                 <line
                   x1={left}
@@ -269,7 +269,7 @@ export function Chart({
             (j * (dates.length - 1)) / Math.max(1, labelCount - 1),
           );
           const label = monthTicks
-            ? prettyDate(dates[i]).slice(0, 3) + " ’" + dates[i].slice(2, 4)
+            ? `${prettyDate(dates[i]).slice(0, 3)} ’${dates[i].slice(2, 4)}`
             : prettyDate(dates[i]);
           return (
             <text
@@ -320,7 +320,7 @@ export function Chart({
           const paths = segments.map((indices) =>
             indices
               .map(
-                (n) => x(n).toFixed(2) + "," + y(m.values[dates[n]]).toFixed(2),
+                (n) => `${x(n).toFixed(2)},${y(m.values[dates[n]]).toFixed(2)}`,
               )
               .join(" L"),
           );
@@ -336,7 +336,7 @@ export function Chart({
               <defs>
                 {partial.length > 0 && (
                   <pattern
-                    id={id + "partial" + i}
+                    id={`${id}partial${i}`}
                     width="6"
                     height="6"
                     patternUnits="userSpaceOnUse"
@@ -352,10 +352,7 @@ export function Chart({
                 </linearGradient>
               </defs>
               {partial.length > 0 && (
-                <path
-                  d={partial.join(" ")}
-                  fill={"url(#" + id + "partial" + i + ")"}
-                />
+                <path d={partial.join(" ")} fill={`url(#${id}partial${i})`} />
               )}
               {m.bars ? (
                 <path
@@ -379,11 +376,11 @@ export function Chart({
                             " Z",
                         )
                         .join(" ")}
-                      fill={"url(#" + id + i + ")"}
+                      fill={`url(#${id}${i})`}
                     />
                   )}
                   <path
-                    d={paths.map((p) => "M" + p).join(" ")}
+                    d={paths.map((p) => `M${p}`).join(" ")}
                     stroke={c}
                     strokeWidth={dates.length > 160 ? 1.45 : 2.15}
                     strokeLinejoin="round"

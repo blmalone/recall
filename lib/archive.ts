@@ -53,7 +53,7 @@ function nested(row: Fields, key: string) {
   if (key === "spo2_percentage" && numeric(raw) != null)
     out.average = Number(raw);
   for (const [field, value] of Object.entries(row)) {
-    if (!field.startsWith(key + "_")) continue;
+    if (!field.startsWith(`${key}_`)) continue;
     const n = numeric(value);
     if (n != null) out[field.slice(key.length + 1)] = n;
   }
@@ -91,7 +91,7 @@ export async function parseOuraFile(file: File, zone: string) {
         if (endpoint === "heartrate") {
           const raw = data.timestamp;
           const at = Date.parse(
-            /[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw + "Z",
+            /[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw}Z`,
           );
           const bpm = numeric(data.bpm);
           if (!Number.isFinite(at) || !bpm || bpm < 0) {

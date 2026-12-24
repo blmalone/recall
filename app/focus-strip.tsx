@@ -175,7 +175,7 @@ function WorkRating({ model, date, reload, afternoon, trend }: Props) {
         {busy
           ? "Saving rating…"
           : rating
-            ? "Work rating saved, " + rating.score + " out of 5"
+            ? `Work rating saved, ${rating.score} out of 5`
             : ""}
       </span>
       {error && <p role="alert">{error}</p>}
@@ -206,7 +206,7 @@ export function FocusStrip(props: Props) {
             <b>Daily focus</b>
             <small>
               {count
-                ? count + " of " + focusTests.length + " complete"
+                ? `${count} of ${focusTests.length} complete`
                 : "90 sec – 3 min"}
             </small>
           </span>

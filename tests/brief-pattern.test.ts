@@ -50,7 +50,7 @@ function example(count = 410) {
     input.focus[d] = {
       reaction: {
         input: "touch",
-        recorded: d + "T09:00Z",
+        recorded: `${d}T09:00Z`,
         revision: "synthetic",
         alertness: 3,
         missed: 0,
@@ -136,7 +136,7 @@ test("on-device comparisons use the same days and outcomes with no ring access f
   for (let i = 1; i <= 300; i++)
     input.journal[day(i)] = {
       entry: { mood: i % 4 === 0 ? 4 : 2, note: "Private text" },
-      recorded: day(i) + "T16:00Z",
+      recorded: `${day(i)}T16:00Z`,
       revision: "sample",
     };
   assert.equal(local()?.pattern?.metric, "mood");
@@ -209,7 +209,7 @@ test("the first covered outcome wins, even when it shows no gap or a different d
     const d = day(i);
     const r = present(input.focus[d].reaction);
     input.workRatings[d] = {
-      recorded: d + "T19:00Z",
+      recorded: `${d}T19:00Z`,
       revision: "synthetic",
       score: i % 4 ? 1 : 5,
     };
@@ -254,7 +254,7 @@ test("single-day reversals and sparse cohorts are not promoted", () => {
     input.workRatings[d] = {
       score: i % 4 ? 3 : 5,
       revision: "x",
-      recorded: d + "T21:00Z",
+      recorded: `${d}T21:00Z`,
     };
   }
   assert.equal(present(pattern()).comparison, undefined);
@@ -264,8 +264,8 @@ test("planner questions cannot run backwards through sleep, reuse a check with a
   const { input, ring } = example(130);
   for (let i = 0; i < 10; i++)
     input.habits.push({
-      id: "h" + i,
-      name: "Habit " + i,
+      id: `h${i}`,
+      name: `Habit ${i}`,
       unit: "min",
       values: Object.fromEntries(
         Array.from({ length: 124 }, (_, d) => [day(d), d % 4 === 1 ? 30 : 0]),

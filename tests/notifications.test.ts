@@ -32,7 +32,7 @@ test("notification credentials are bound to one connection and signed Oura paylo
       .toUpperCase(),
   });
   assert.ok(validOuraDelivery("test", headers, body, now));
-  assert.ok(!validOuraDelivery("test", headers, body + " ", now));
+  assert.ok(!validOuraDelivery("test", headers, `${body} `, now));
   assert.ok(!validOuraDelivery("test", headers, body, now + 301000));
   assert.ok(ouraDelivery.safeParse(JSON.parse(body)).success);
   assert.ok(!hevyDelivery.safeParse({ workoutId: "malformed" }).success);

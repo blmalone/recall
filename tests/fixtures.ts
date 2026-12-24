@@ -37,9 +37,9 @@ export function backup() {
 }
 export function exampleWorkout(date: string): WorkoutDetail {
   return {
-    id: "test-" + date,
+    id: `test-${date}`,
     title: "Upper body",
-    start: date + "T13:00:00Z",
+    start: `${date}T13:00:00Z`,
     minutes: 55,
     sets: 2,
     volume: 720,
@@ -106,7 +106,7 @@ export function sample(): Dashboard {
     "Hydration",
     "Outside",
     "Piano",
-  ].map((name, i) => ({ name, id: "h" + i, values: {} }));
+  ].map((name, i) => ({ name, id: `h${i}`, values: {} }));
   for (let i = 0; i < 120; i++) {
     const day = shift(today, -i);
     if (i !== 5) {

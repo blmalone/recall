@@ -24,11 +24,11 @@ function sampleInput(): HistoryInput {
     workouts: [],
     includeDetails: false,
     connected: true,
-    synced: today + "T20:00Z",
+    synced: `${today}T20:00Z`,
   };
 }
 const entry = (date: string) => ({
-  recorded: date + "T21:00Z",
+  recorded: `${date}T21:00Z`,
   revision: "fixture",
 });
 const emptyContext = { details: [], heightCm: undefined, weightKg: undefined };
@@ -60,7 +60,7 @@ test("history uses local workout days, same-input tests, observed ratings and no
   assert.deepEqual(prepareHistory(data).facts, []);
   data.workouts.push({
     ...exampleWorkout(today),
-    start: today + "T01:00:00Z",
+    start: `${today}T01:00:00Z`,
     minutes: 37,
   });
   data.journal[today] = {
@@ -110,7 +110,7 @@ test("next-day comparisons omit sparse, missing and single-day-sensitive outcome
   for (const rating of Object.values(data.workRatings)) rating.score = 3;
   data.workRatings[day(1)].score = 5;
   assert.equal(paired(), undefined);
-  data.synced = day(18) + "T15:00Z";
+  data.synced = `${day(18)}T15:00Z`;
   assert.equal(paired(), undefined);
 });
 
@@ -140,7 +140,7 @@ test("the on-device note uses available ring data and keeps associations separat
     data.ring[day(i)] = { hrv: 60, sleep: i % 2 === 0 ? 460 : 390 };
     data.focus[day(i)] = {
       reaction: {
-        recorded: day(i) + "T10:00Z",
+        recorded: `${day(i)}T10:00Z`,
         revision: "test",
         input: "touch",
         alertness: 3,
@@ -203,7 +203,7 @@ test("a brief must come from Astra, cite real observations and stay within its e
     assert.equal(calls, 0);
     for (const bad of [
       { ...body, status: "incomplete" },
-      { ...body, model: model + "-mini" },
+      { ...body, model: `${model}-mini` },
       { ...body, output: [] },
       {
         ...body,
@@ -228,7 +228,7 @@ test("a brief must come from Astra, cite real observations and stay within its e
       response = bad;
       await assert.rejects(interpret(facts, emptyContext));
     }
-    response = { ...body, model: model + "-2026-12-10" };
+    response = { ...body, model: `${model}-2026-12-10` };
     assert.deepEqual(await interpret(facts, emptyContext), {
       ...valid,
       evidence: facts,
@@ -247,7 +247,7 @@ test("alertness is paired with its own reaction check and excludes other devices
     data.focus[date] = {
       matching: {
         ...entry(date),
-        recorded: date + "T17:35Z",
+        recorded: `${date}T17:35Z`,
         input: "touch",
         matches: 41,
         errors: 0,

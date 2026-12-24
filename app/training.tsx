@@ -245,14 +245,14 @@ function Session({
                 <div className="row" key={j}>
                   <small>
                     Set {j + 1}
-                    {s.type !== "normal" ? " · " + s.type : ""}
+                    {s.type !== "normal" ? ` · ${s.type}` : ""}
                   </small>
                   <b>
                     {[
                       s.kg != null ? weightLabel(s.kg, unit) : "",
-                      s.reps != null ? s.reps + " reps" : "",
-                      s.seconds != null ? s.seconds + " s" : "",
-                      s.meters != null ? s.meters + " m" : "",
+                      s.reps != null ? `${s.reps} reps` : "",
+                      s.seconds != null ? `${s.seconds} s` : "",
+                      s.meters != null ? `${s.meters} m` : "",
                     ]
                       .filter(Boolean)
                       .join(" · ") || "—"}
@@ -346,7 +346,7 @@ function WorkoutButton({
         <small>
           <Clock3 />
           {Math.round(w.minutes)} min · {w.sets} sets
-          {w.volume > 0 && " · " + weightLabel(w.volume, unit)}
+          {w.volume > 0 && ` · ${weightLabel(w.volume, unit)}`}
         </small>
       </span>
       <ChevronRight />

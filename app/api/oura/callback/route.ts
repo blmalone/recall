@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
       result = "credentials";
     else if (err instanceof Problem && err.status === 409) result = "changed";
   }
-  const response = NextResponse.redirect(origin + "/#oura-" + result, {
+  const response = NextResponse.redirect(`${origin}/#oura-${result}`, {
     status: 303,
     headers,
   });

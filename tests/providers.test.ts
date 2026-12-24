@@ -33,7 +33,7 @@ test("Oura requests only Daily and Stress, binds PKCE/state/redirect and rotates
       return Response.json({
         access_token: "temporary",
         expires_in: 7200,
-        refresh_token: "next-" + bodies.length,
+        refresh_token: `next-${bodies.length}`,
         scope: "daily",
       });
     },

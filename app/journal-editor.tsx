@@ -47,7 +47,7 @@ function Scale({
             <button
               type="button"
               key={label}
-              aria-label={n + " · " + label}
+              aria-label={`${n} · ${label}`}
               aria-pressed={value === n}
               onClick={() => onChange(value === n ? undefined : n)}
             >
@@ -221,7 +221,7 @@ function Screen({
             <label key={label}>
               <input
                 type="radio"
-                name={"question" + i}
+                name={`question${i}`}
                 checked={answers[i] === n}
                 onChange={() => {
                   const next = answers.slice();

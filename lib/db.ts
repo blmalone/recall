@@ -125,7 +125,7 @@ export async function dashboard(
             day,
             report: unseal<{ report: BriefReport }>(
               owner,
-              "brief/" + day,
+              `brief/${day}`,
               brief.report,
             ).report,
           }
@@ -264,7 +264,7 @@ export async function trackingRecords(
   const entries = await sql<(Entry & { content: string })[]>`
       select day::text,recorded,revision,content from health.journal order by day`;
   for (const { day, recorded, revision, content } of entries) {
-    const entry = unseal<JournalEntry>(owner, "journal/" + day, content);
+    const entry = unseal<JournalEntry>(owner, `journal/${day}`, content);
     if (!includeDetails && entry.mood == null) continue;
     journal[day] = {
       recorded: recorded.toISOString(),
@@ -402,7 +402,7 @@ export function saveJournal(
       const [removed] =
         await sql`delete from health.journal where day=${day} and revision=${revision} returning content`;
       if (!removed) throw journalConflict();
-      prior = unseal<JournalEntry>(owner, "journal/" + day, removed.content);
+      prior = unseal<JournalEntry>(owner, `journal/${day}`, removed.content);
       if (prior.mood != null && entry?.mood == null) await clearBrief(sql);
       else if (
         Object.entries(prior).some(
@@ -426,7 +426,7 @@ export function saveJournal(
       if (
         recent.some(
           (row) =>
-            unseal<JournalEntry>(owner, "journal/" + row.day, row.content).phq,
+            unseal<JournalEntry>(owner, `journal/${row.day}`, row.content).phq,
         )
       )
         throw new Problem(
@@ -434,7 +434,7 @@ export function saveJournal(
           409,
         );
     }
-    const content = seal(owner, "journal/" + day, entry);
+    const content = seal(owner, `journal/${day}`, entry);
     const [saved] =
       await sql`insert into health.journal(day,content) values(${day},${content}) on conflict do nothing returning revision,recorded`;
     if (!saved) throw journalConflict();
@@ -955,7 +955,7 @@ export async function enableDelivery(
   if (!source) throw new Problem("Connect the source first.");
   if (provider === "hevy")
     return {
-      url: origin + "/api/hooks/hevy",
+      url: `${origin}/api/hooks/hevy`,
       authorization: hevyAuthorization(owner, source.vault),
     };
   const result = await registerOura(

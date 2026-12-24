@@ -23,7 +23,7 @@ export function MoodInsights({
   const labels = nights
     ? threshold == null
       ? ["Longer sleep", "Shorter sleep"]
-      : [cutoff + " or more", "Under " + cutoff]
+      : [`${cutoff} or more`, `Under ${cutoff}`]
     : ["Workout logged", "No workout logged"];
 
   return (
@@ -94,7 +94,7 @@ export function MoodInsights({
               </div>
               {enough && avg != null && (
                 <div className="bar" aria-hidden="true">
-                  <span style={{ width: avg * 20 + "%" }} />
+                  <span style={{ width: `${avg * 20}%` }} />
                 </div>
               )}
             </div>

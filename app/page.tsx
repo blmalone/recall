@@ -263,7 +263,7 @@ export default function Home() {
             ? "invite"
             : section === "#journal"
               ? "journal"
-              : (pages.find(([id]) => location.hash === "#" + id)?.[0] ??
+              : (pages.find(([id]) => location.hash === `#${id}`)?.[0] ??
                 "overview");
       setJournalDate(
         current === "journal" && date && validDay(date) && date >= "2013-01-01"
@@ -274,12 +274,13 @@ export default function Home() {
       setPanel(location.hash === "#focus" ? { focus: "today" } : undefined);
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
-      document.title =
-        (current === "invite"
+      document.title = `${
+        current === "invite"
           ? "Account setup"
           : current === "journal"
             ? "Mood history"
-            : pages.find(([id]) => id === current)?.[1]) + " · Baseline";
+            : pages.find(([id]) => id === current)?.[1]
+      } · Baseline`;
     }
     navigate();
     window.addEventListener("hashchange", navigate);
@@ -541,7 +542,7 @@ export default function Home() {
             reload = true;
             if (p === "oura") setOura(undefined);
           }
-          issues.push(names[p] + " · " + message(e));
+          issues.push(`${names[p]} · ${message(e)}`);
         }
       }
       if (reload) await read();
@@ -557,7 +558,7 @@ export default function Home() {
                 (!changed
                   ? "No new HabitKit entries"
                   : actions.length === 1
-                    ? names[actions[0]] + " updated"
+                    ? `${names[actions[0]]} updated`
                     : "Sources updated"),
               issue: !!issues.length,
               access: needsAccess,
@@ -569,7 +570,7 @@ export default function Home() {
   useEffect(() => {
     if (!data || busy || pending.current || panel) return;
     const connection = data.sources.oura;
-    const id = connection?.revision + "/" + data.settings.zone;
+    const id = `${connection?.revision}/${data.settings.zone}`;
     if (connection?.connected && loadedOura.current !== id) {
       loadedOura.current = id;
       // Local comparisons need the same year of daily readings, plus
@@ -720,7 +721,7 @@ export default function Home() {
           <nav aria-label="Main">
             {pages.map(([id, title, Icon]) => (
               <a
-                href={"#" + id}
+                href={`#${id}`}
                 key={id}
                 aria-current={
                   (page === "journal" ? "overview" : page) === id
@@ -737,18 +738,18 @@ export default function Home() {
             {busy ? (
               <small role="status">
                 {names[busy as Provider]
-                  ? "Updating " + names[busy as Provider]
+                  ? `Updating ${names[busy as Provider]}`
                   : "Saving…"}
               </small>
             ) : last ? (
               <small title={new Date(last).toLocaleString()}>
                 {ring?.synced
-                  ? "Oura " + ago(last)
+                  ? `Oura ${ago(last)}`
                   : hevy?.synced
-                    ? "Hevy " + ago(last)
+                    ? `Hevy ${ago(last)}`
                     : !ring && !hevy && model.latest
-                      ? "Last entry " + prettyDate(model.latest)
-                      : "HabitKit " + ago(last)}
+                      ? `Last entry ${prettyDate(model.latest)}`
+                      : `HabitKit ${ago(last)}`}
               </small>
             ) : null}
             {!!(busy || syncable || data.sources.habitkit) && (

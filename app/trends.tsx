@@ -244,7 +244,7 @@ export function Trends({
           : "This month"
         : from === range.to
           ? prettyDate(from)
-          : prettyDate(from) + " – " + prettyDate(range.to);
+          : `${prettyDate(from)} – ${prettyDate(range.to)}`;
     return { label, value: plot.series[index].values[from] };
   }
   function axisLabel(metric: Metric) {
@@ -385,7 +385,7 @@ export function Trends({
               (plot
                 ? "Workout days show the share of tracked days. "
                 : "Bar · Workout logged. Dot · No log. ")}
-            {partialBars && "Stripes mark a partial " + scale + "."}
+            {partialBars && `Stripes mark a partial ${scale}.`}
           </div>
         )}
       </section>

@@ -22,7 +22,7 @@ export async function provider(
     });
     if (response.status === 429)
       throw new Problem(
-        name + " is limiting requests. Wait a few minutes before trying again.",
+        `${name} is limiting requests. Wait a few minutes before trying again.`,
         429,
       );
     if ([401, 403, 400].includes(response.status))
@@ -34,15 +34,12 @@ export async function provider(
       );
     if (!response.ok)
       throw new Problem(
-        name + " could not complete the request. Try again later.",
+        `${name} could not complete the request. Try again later.`,
         502,
       );
     return await response.json();
   } catch (error) {
     if (error instanceof Problem) throw error;
-    throw new Problem(
-      "Couldn’t reach " + name + ". Try again in a moment.",
-      502,
-    );
+    throw new Problem(`Couldn’t reach ${name}. Try again in a moment.`, 502);
   }
 }

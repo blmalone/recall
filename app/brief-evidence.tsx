@@ -187,7 +187,7 @@ function Compare({
           </b>
           {bars && (
             <span className="briefTrack" aria-hidden="true">
-              <span style={{ width: (group.avg / max) * 100 + "%" }} />
+              <span style={{ width: `${(group.avg / max) * 100}%` }} />
             </span>
           )}
         </span>
@@ -345,7 +345,7 @@ function Similar({
 
 function Finding({ fact, model, trend }: Props & { fact: Fact }) {
   const { metric, label, reading, comparison, period, paired } = fact;
-  const window = period === "all" ? "All history" : (period ?? "90") + " days";
+  const window = period === "all" ? "All history" : `${period ?? "90"} days`;
   const content = reading ? (
     <Observation model={model} fact={fact} reading={reading} />
   ) : (

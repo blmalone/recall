@@ -25,7 +25,7 @@ const origin = "https://baseline.test";
 const primary = "synthetic-google-1";
 const primaryEmail = "primary@example.org";
 const memberEmail = "member@example.org";
-const extra = "synthetic-" + randomBytes(8).toString("hex") + "@gmail.com";
+const extra = `synthetic-${randomBytes(8).toString("hex")}@gmail.com`;
 const credentials = { clientId: "demo-app", clientSecret: "synthetic-secret" };
 const today = dayAt(new Date(), "America/New_York");
 const date = shift(today, -2);
@@ -112,7 +112,7 @@ async function device(page: Page) {
       automaticPresenceSimulation: true,
     },
   });
-  await page.route(origin + "/**", (route) =>
+  await page.route(`${origin}/**`, (route) =>
     route.fulfill({
       contentType: "text/html",
       body: "<!doctype html><title>Test</title>",
@@ -192,7 +192,7 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
     const issued = await write({ op: "invite", email });
     expect(issued.status).toBe(200);
     const url = new URL((await issued.json()).link);
-    expect(url.origin + url.pathname).toBe(origin + "/");
+    expect(url.origin + url.pathname).toBe(`${origin}/`);
     expect(url.search).toBe("");
     expect(url.hash).toMatch(/^#join=[\w-]{43}$/);
     return url.hash.slice(6);
@@ -216,7 +216,7 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
     httpOnly: true,
     sameSite: "strict",
   });
-  const stateCookie = state?.name + "=" + state?.value;
+  const stateCookie = `${state?.name}=${state?.value}`;
   const registration = {
     op: "finish",
     response: await credential(page, await start.json()),
@@ -231,7 +231,7 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
   expect(loginOptions.allowCredentials ?? []).toEqual([]);
   expect(JSON.stringify(loginOptions)).not.toContain("example.org");
   const authState = login.cookies.get("__Host-passkey-state");
-  const challengeCookie = authState?.name + "=" + authState?.value;
+  const challengeCookie = `${authState?.name}=${authState?.value}`;
   const loginAnswer = {
     op: "finish",
     response: await credential(page, loginOptions),
@@ -245,7 +245,7 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
     httpOnly: true,
     sameSite: "lax",
   });
-  const memberCookie = auth.cookie + "=" + session?.value;
+  const memberCookie = `${auth.cookie}=${session?.value}`;
   const memberView = await (await read(memberCookie)).json();
   expect(memberView).toMatchObject({
     email: memberEmail,
@@ -305,7 +305,7 @@ test("a private invitation enrolls only its addressee, verifies a passkey and is
     await db.saveWorkouts(
       owner,
       [w],
-      seal(owner, "hevy", "demo-" + name),
+      seal(owner, "hevy", `demo-${name}`),
       null,
       new Date(),
     );
@@ -398,7 +398,7 @@ test("a shared Oura app routes authenticated events only to the matching ring", 
     const signature = createHmac("sha256", credentials.clientSecret)
       .update(timestamp + body)
       .digest("hex");
-    const req = new NextRequest(origin + "/api/hooks/oura", {
+    const req = new NextRequest(`${origin}/api/hooks/oura`, {
       method: "POST",
       body,
       headers: {
@@ -453,7 +453,7 @@ test("Google can only link to an enrolled member with their own passkey", async 
   ) => {
     const value = r.cookies.get(name)?.value;
     expect(value).toBeTruthy();
-    return name + "=" + value;
+    return `${name}=${value}`;
   };
   const payload = {
     email: extra.toUpperCase(),
@@ -473,9 +473,9 @@ test("Google can only link to an enrolled member with their own passkey", async 
     verified = { ...payload, ...overrides };
     return GET(
       request(
-        "/auth/callback?code=test&state=" + state,
+        `/auth/callback?code=test&state=${state}`,
         undefined,
-        "__Host-recall-state=" + saved,
+        `__Host-recall-state=${saved}`,
       ),
       { params: Promise.resolve({ step: "callback" }) },
     );
@@ -522,12 +522,12 @@ test("Google can only link to an enrolled member with their own passkey", async 
       { email: primaryEmail, sub: primary },
       "passkey.owner",
     );
-    expect(owner.headers.get("location")).toBe(origin + "/#settings/passkey");
+    expect(owner.headers.get("location")).toBe(`${origin}/#settings/passkey`);
     expect(
       (await (await read(cookie(owner, auth.cookie))).json()).canInvite,
     ).toBe(true);
     const first = await callback();
-    expect(first.headers.get("location")).toBe(origin + "/#link-google");
+    expect(first.headers.get("location")).toBe(`${origin}/#link-google`);
     expect(first.cookies.get(auth.cookie)).toBeUndefined();
     const pending = cookie(first);
     expect(pending).not.toContain(payload.sub);
@@ -548,7 +548,7 @@ test("Google can only link to an enrolled member with their own passkey", async 
     expect((await post(finish, pending)).status).toBeGreaterThanOrEqual(400);
     await refused({ sub: "another-google-id" });
     const next = await callback();
-    expect(next.headers.get("location")).toBe(origin + "/");
+    expect(next.headers.get("location")).toBe(`${origin}/`);
     const google = cookie(next, auth.cookie);
     const view = await (await read(google)).json();
     expect(view).toMatchObject({
@@ -585,14 +585,14 @@ test("Google can only link to an enrolled member with their own passkey", async 
     };
     expect((await post(answer, cookie(unlink), tag)).status).toBe(403);
     expect(
-      (await post(answer, cookie(unlink) + "; " + google, tag)).status,
+      (await post(answer, `${cookie(unlink)}; ${google}`, tag)).status,
     ).toBe(200);
     expect((await read(google)).status).toBe(401);
     expect((await (await read(passkeySession)).json()).googleLinked).toBe(
       false,
     );
     expect((await callback()).headers.get("location")).toBe(
-      origin + "/#link-google",
+      `${origin}/#link-google`,
     );
   } finally {
     Object.assign(proto, { getToken, verifyIdToken });
@@ -618,7 +618,7 @@ test("owner passkey opens the same dashboard, requires Google to change and revo
     const value = res.cookies.get("__Host-passkey-state");
     expect(value?.httpOnly).toBe(true);
     expect(value?.secure).toBe(true);
-    return value?.name + "=" + value?.value;
+    return `${value?.name}=${value?.value}`;
   };
   const call = (body: unknown, session = "", view = "", source = origin) =>
     passkey.POST(request("/api/passkey", body, session, view, source));
@@ -663,7 +663,7 @@ test("owner passkey opens the same dashboard, requires Google to change and revo
     const pending = state(start);
     const setup = { op: "finish", response: await credential(page, options) };
     const register = (session: string) =>
-      call(setup, session + "; " + pending, tag);
+      call(setup, `${session}; ${pending}`, tag);
     expect((await register(await googleAt(20))).status).toBe(403);
     expect((await register(stale)).status).toBe(428);
     expect((await register(google)).status).toBe(200);
@@ -699,8 +699,7 @@ test("owner passkey opens the same dashboard, requires Google to change and revo
     expect((await call(signIn, state(login))).status).toBeGreaterThanOrEqual(
       400,
     );
-    const keySession =
-      auth.cookie + "=" + result.cookies.get(auth.cookie)?.value;
+    const keySession = `${auth.cookie}=${result.cookies.get(auth.cookie)?.value}`;
     const same = await (await read(keySession)).json();
     expect(same.viewTag).toBe(tag);
     expect(same.member).toBeFalsy();
@@ -1013,7 +1012,7 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
       ]);
       await db.saveJournal(owner, today, {
         mood: 4,
-        note: "Journal for " + name,
+        note: `Journal for ${name}`,
         pattern: "mixed",
         symptoms: ["fatigue"],
         medication: "missed",
@@ -1193,7 +1192,7 @@ test("the owner can refresh the brief and members without a grant stay limited",
         address.searchParams.get("start_date") === "2013-01-01"
           ? Array.from({ length: 100 }, (_, i) => ({
               ...sleep,
-              id: "hidden-night-" + i,
+              id: `hidden-night-${i}`,
               day: shift(today, -i),
               average_hrv: i % 4 === 0 ? 82 : 64,
               lowest_heart_rate: i % 4 === 0 ? 48 : 55,
@@ -1482,7 +1481,7 @@ async function checkMemberBrief(unlimited: boolean) {
         average_hrv: i % 4 === 0 ? 78 : 64,
         lowest_heart_rate: i % 4 === 0 ? 47 : 55,
         average_heart_rate: 56,
-        id: "secret-night-" + i,
+        id: `secret-night-${i}`,
       }));
       return Response.json({
         data: address.pathname.endsWith("/sleep") ? nights : [],

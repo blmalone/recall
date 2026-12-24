@@ -63,7 +63,7 @@ function timestampReader(zone: string) {
       match[4] +
       ":" +
       (match[5] ?? "00");
-    const wall = Date.parse(local + "Z");
+    const wall = Date.parse(`${local}Z`);
     let instant = wall;
     // Round-trip the zone offset, including daylight saving changes. Fail
     // closed when a nonexistent spring-forward time cannot be represented.
@@ -134,7 +134,7 @@ export function parseWorkouts(csv: string, zone: string): WorkoutFile {
   for (const row of result.data) {
     const start = timestamp(row.start_time),
       end = timestamp(row.end_time);
-    const id = "csv-" + Date.parse(start);
+    const id = `csv-${Date.parse(start)}`;
     const workout = sessions.get(id) ?? {
       id,
       title: row.title,

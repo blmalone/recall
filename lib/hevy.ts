@@ -59,7 +59,7 @@ export const workoutFile = z
       })
       .refine(
         (w) =>
-          w.id === "csv-" + Date.parse(w.start_time) &&
+          w.id === `csv-${Date.parse(w.start_time)}` &&
           Date.parse(w.end_time) >= Date.parse(w.start_time),
       ),
   )
@@ -117,7 +117,7 @@ export async function workouts(apiKey: string) {
   async function get(n: number) {
     const response = await provider(
       "Hevy",
-      "https://api.hevyapp.com/v1/workouts?page=" + n + "&pageSize=10",
+      `https://api.hevyapp.com/v1/workouts?page=${n}&pageSize=10`,
       { headers: { "api-key": apiKey } },
       signal,
     );
@@ -171,14 +171,14 @@ export async function workoutChanges(key: string, since: Date) {
   const stop = AbortSignal.timeout(30000);
   for (let i = 1; i <= (count ?? 1); i++) {
     const query = new URLSearchParams({
-      since: since.toISOString().slice(0, 19) + "Z",
+      since: `${since.toISOString().slice(0, 19)}Z`,
       page: String(i),
       pageSize: "10",
     });
     const parsed = events.safeParse(
       await provider(
         "Hevy",
-        "https://api.hevyapp.com/v1/workouts/events?" + query,
+        `https://api.hevyapp.com/v1/workouts/events?${query}`,
         { headers: { "api-key": key } },
         stop,
       ),
@@ -210,7 +210,7 @@ export async function fetchWorkout(key: string, id: string) {
   const parsed = workout.safeParse(
     await provider(
       "Hevy",
-      "https://api.hevyapp.com/v1/workouts/" + encodeURIComponent(id),
+      `https://api.hevyapp.com/v1/workouts/${encodeURIComponent(id)}`,
       { headers: { "api-key": key } },
     ),
   );

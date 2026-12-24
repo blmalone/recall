@@ -85,7 +85,7 @@ function sourceUpdate(
   if (backup === "review") return "Backup differs. Check it in Update import.";
   if (backup === "error") return "Last backup check failed. Try Refresh.";
   if (backup) {
-    const checked = "Checked " + ago(backup.at);
+    const checked = `Checked ${ago(backup.at)}`;
     if (!backup.backupAt) return checked;
     const saved = new Date(backup.backupAt).toLocaleString("en-US", {
       year: "numeric",
@@ -95,12 +95,12 @@ function sourceUpdate(
       minute: "2-digit",
       timeZone: zone,
     });
-    return "Backup from " + saved + " · " + checked;
+    return `Backup from ${saved} · ${checked}`;
   }
   if (!status.connected && provider === "hevy" && status.synced)
-    return "File imported " + ago(status.synced);
+    return `File imported ${ago(status.synced)}`;
   if (!status.connected && status.archiveAt)
-    return "Imported " + ago(status.archiveAt);
+    return `Imported ${ago(status.archiveAt)}`;
   if (status.synced)
     return (
       (provider === "oura"
@@ -136,7 +136,7 @@ function OuraDetails({
         <small className="sourceNote">
           {status.activities.length === 1
             ? "1 activity loaded"
-            : status.activities.length.toLocaleString() + " activities loaded"}
+            : `${status.activities.length.toLocaleString()} activities loaded`}
         </small>
       )}
       {status.unavailable?.length ? (
@@ -182,10 +182,10 @@ function OuraDetails({
 function sourceSummary(provider: Provider, model: SourceProps["model"]) {
   const { settings, habits, workouts, ring } = model.data;
   function describe(n: number, unit: string, last?: string) {
-    const count = n.toLocaleString() + " " + unit + (n === 1 ? "" : "s");
+    const count = `${n.toLocaleString()} ${unit}${n === 1 ? "" : "s"}`;
     if (!last) return count;
     const sameYear = last.slice(0, 4) === model.today.slice(0, 4);
-    return count + " · Latest " + prettyDate(last, sameYear ? "short" : "long");
+    return `${count} · Latest ${prettyDate(last, sameYear ? "short" : "long")}`;
   }
   switch (provider) {
     case "oura": {
@@ -327,7 +327,7 @@ function SourceRow({
             disabled={!!busy}
             className="icon danger"
             type="button"
-            aria-label={"Remove " + names[provider]}
+            aria-label={`Remove ${names[provider]}`}
             onClick={() => open({ remove: provider })}
           >
             <Trash2 />

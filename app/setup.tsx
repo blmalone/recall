@@ -244,7 +244,7 @@ function OuraSetup({ data, submit, ...dialog }: SetupProps) {
   const [copy, setCopy] = useState<"idle" | "done" | "manual">("idle");
   if (!data.secureSetup)
     return <EncryptionRequired provider="oura" close={dialog.close} />;
-  const redirect = location.origin + "/api/oura/callback";
+  const redirect = `${location.origin}/api/oura/callback`;
   return (
     <SetupForm
       {...dialog}
@@ -658,10 +658,10 @@ function HabitKitSetup({ data, submit, busy, close }: SetupProps) {
             {habits.length} habits · {delta.entries.toLocaleString()} entries
           </b>
           <small>
-            {latest && "Last entry " + prettyDate(latest, "long") + ". "}
+            {latest && `Last entry ${prettyDate(latest, "long")}. `}
             {previous &&
               !linkOnly &&
-              delta.newEntries + " new, " + delta.changed + " increased. "}
+              `${delta.newEntries} new, ${delta.changed} increased. `}
             Notes and reminders stay on this device.
           </small>
           {linkOnly && (

@@ -58,7 +58,7 @@ function value(s: Track, n: number) {
 const ago = (today: string, day: string) =>
   Math.round((Date.parse(today) - Date.parse(day)) / 86400000);
 const when = (n: number) =>
-  n === 0 ? "Today" : n === 1 ? "Yesterday" : n + " days ago";
+  n === 0 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`;
 function label(s: string, length = 60) {
   return s
     .replace(/https?:\/\/\S+|\S+@\S+|\b(?:sk-|key-)[\w-]{12,}/gi, "[redacted]")
@@ -154,7 +154,7 @@ function tracksFor(source: HistoryInput) {
       const track: Track = exercises.get(key) ?? {
         id: "sets",
         group: "Hevy",
-        name: name + " working sets",
+        name: `${name} working sets`,
         unit: "sets",
         values: {},
         standalone: true,
@@ -199,7 +199,7 @@ function describe(track: Track, today: string) {
       " · " +
       value(track, values[last]) +
       typical +
-      (method ? " · " + method : ""),
+      (method ? ` · ${method}` : ""),
     through: last,
     standalone: track.standalone,
     reading: {
@@ -309,7 +309,7 @@ export function checkHistory(
   const { left: yes, right: no } = comparison;
   const difference = yes.avg - no.avg;
   const timing =
-    lag === 0 ? "same day" : lag === 1 ? "next day" : lag + " days later";
+    lag === 0 ? "same day" : lag === 1 ? "next day" : `${lag} days later`;
   const change =
     round(yes.avg) === round(no.avg) || round(difference) === 0
       ? "No measurable gap"
@@ -320,8 +320,8 @@ export function checkHistory(
   return {
     metric: b.id,
     ...((a.group === "Oura" || b.group === "Oura") && { oura: true }),
-    label: a.name + " → " + b.name + " (" + timing + ")",
-    detail: `${window === "all" ? "All history" : window + " days"} · ${highLabel} → ${value(b, yes.avg)} avg (${yes.n} days) · ${lowLabel} → ${value(b, no.avg)} (${no.n} days) · ${change}. ${range.length - pairs.length} unpaired.${input}${context}`,
+    label: `${a.name} → ${b.name} (${timing})`,
+    detail: `${window === "all" ? "All history" : `${window} days`} · ${highLabel} → ${value(b, yes.avg)} avg (${yes.n} days) · ${lowLabel} → ${value(b, no.avg)} (${no.n} days) · ${change}. ${range.length - pairs.length} unpaired.${input}${context}`,
     comparison,
     paired: true,
     period: window,
@@ -431,12 +431,10 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
     const workouts = track.id === "workouts";
     if (workouts && (current.n !== 7 || prior.n !== 7)) continue;
     const figure = (avg: number, n: number) =>
-      workouts
-        ? value(track, avg * 7)
-        : value(track, avg) + " avg (" + n + " days)";
+      workouts ? value(track, avg * 7) : `${value(track, avg)} avg (${n} days)`;
     weekly.push({
       metric: track.id,
-      label: track.name + " · Weekly",
+      label: `${track.name} · Weekly`,
       detail: `Last 7 completed days ${figure(current.avg, current.n)} · week before ${figure(prior.avg, prior.n)}`,
       through: shift(today, -1),
     });

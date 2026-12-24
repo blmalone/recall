@@ -172,7 +172,7 @@ test("authenticated Oura setup keeps secrets out of redirect and rejects a misma
     { maxRedirects: 0 },
   );
   expect(denied.status()).toBe(303);
-  expect(denied.headers().location).toBe(origin + "/#oura-expired");
+  expect(denied.headers().location).toBe(`${origin}/#oura-expired`);
   expect(await db.revision(owner, "oura")).toBe(null);
 });
 test("private import strips notes, previews, keeps repeats idempotent, guards replacements, deletes on request", async ({
@@ -490,7 +490,7 @@ test("public policy pages explain private use and do not load a dashboard", asyn
     ["privacy", "Privacy policy"],
     ["terms", "Terms of service"],
   ]) {
-    await page.goto("/" + slug);
+    await page.goto(`/${slug}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.locator("body")).not.toContainText("demo@example.org");
     await noOverflow(page);
@@ -534,7 +534,7 @@ test("a linked folder updates on open and during use, skips repeats and refuses 
       async ({ stamp, json }) => {
         const dir = await navigator.storage.getDirectory();
         const file = await dir.getFileHandle(
-          "habitkit_backup_fixture_" + stamp + ".json",
+          `habitkit_backup_fixture_${stamp}.json`,
           { create: true },
         );
         const stream = await file.createWritable();
@@ -712,7 +712,7 @@ test("Hevy refresh applies workout corrections and preserves a good import when 
       page_count: 2,
       workouts: [
         {
-          id: "fixture" + page,
+          id: `fixture${page}`,
           title: "Session",
           start_time: "2026-01-10T15:00:00Z",
           end_time: "2026-01-10T15:40:00Z",
@@ -811,7 +811,7 @@ test("a Hevy save can arrive before the change feed, and repeated delivery keeps
     expect(new Headers(init?.headers).get("api-key")).toBe("sample-api-key");
     if (path === "/v1/workouts/events")
       return Response.json({ page: 1, page_count: 0, events: [] });
-    expect(path).toBe("/v1/workouts/" + id);
+    expect(path).toBe(`/v1/workouts/${id}`);
     return Response.json({
       id,
       title: "Test session",
@@ -1006,7 +1006,7 @@ test("today's heart rate is time-stamped and a notification refreshes it during 
 test("signed Oura change is an owner-scoped signal with no body saved, and removal ends delivery", async () => {
   await populate();
   const host = "owner.example.org";
-  process.env.APP_URL = "https://" + host;
+  process.env.APP_URL = `https://${host}`;
   process.env.HEALTH_WEBHOOK_OWNER = owner;
   try {
     const { NextRequest } = await import("next/server.js");
@@ -1023,7 +1023,7 @@ test("signed Oura change is an owner-scoped signal with no body saved, and remov
       .digest("hex");
     const send = (body: string) =>
       POST(
-        new NextRequest("https://" + host + "/api/hooks/oura", {
+        new NextRequest(`https://${host}/api/hooks/oura`, {
           method: "POST",
           headers: {
             host,
@@ -1034,7 +1034,7 @@ test("signed Oura change is an owner-scoped signal with no body saved, and remov
         }),
         { params: Promise.resolve({ provider: "oura" }) },
       );
-    expect((await send(raw + " ")).status).toBe(401);
+    expect((await send(`${raw} `)).status).toBe(401);
     expect((await db.activity(owner)).oura.notified).toBeUndefined();
     expect((await send(raw)).status).toBe(200);
     expect((await db.activity(owner)).oura.notified).toBeTruthy();
@@ -1147,14 +1147,14 @@ test("Oura export and approved API storage stay separate, preserve credentials a
   globalThis.fetch = async (url) => {
     const path = new URL(String(url)).pathname;
     const data = path.endsWith("/heartrate")
-      ? [{ bpm: 68, source: "awake", timestamp: day + "T17:00:00Z" }]
+      ? [{ bpm: 68, source: "awake", timestamp: `${day}T17:00:00Z` }]
       : path.endsWith("/daily_sleep") && !corrected
         ? [{ day, score: 73 }]
         : [];
     return Response.json({ data });
   };
   try {
-    const now = new Date(day + "T19:00Z");
+    const now = new Date(`${day}T19:00Z`);
     const transient = await db.syncOura(owner, false, now, undefined, true);
     expect(transient.trace?.points).toHaveLength(1);
     expect((await db.dashboard(owner, "test@example.org")).ring).toEqual({
@@ -1390,7 +1390,7 @@ async function setHour(hour: number) {
   const zone =
     offset === 0
       ? "UTC"
-      : "Etc/GMT" + (offset < 0 ? "+" : "-") + Math.abs(offset);
+      : `Etc/GMT${offset < 0 ? "+" : "-"}${Math.abs(offset)}`;
   await db.saveSettings(owner, { zone, weight: "kg" });
   return dayAt(now, zone);
 }
@@ -1562,7 +1562,7 @@ async function completeMatching(page: Page, touch = false) {
       .locator(".matchTarget svg")
       .getAttribute("aria-label");
     const answer = await dialog
-      .locator('.matchKey [aria-label^="' + prompt + ' is"]')
+      .locator(`.matchKey [aria-label^="${prompt} is"]`)
       .getAttribute("aria-label");
     const key = Number(answer?.slice(-1));
     const digit = String(i === 0 ? (key % 6) + 1 : key);
@@ -1589,8 +1589,8 @@ async function completeMemory(page: Page, perfect = false) {
     .evaluate((el: HTMLButtonElement) => el.click());
   const lengths = perfect ? [4, 5, 6, 7, 8, 9, 9, 9] : [4, 5, 5, 4, 5, 6, 6, 7];
   for (const [i, length] of lengths.entries()) {
-    await expect(round).toContainText("Round " + (i + 1) + " of 8");
-    await expect(round).toContainText(length + " digits");
+    await expect(round).toContainText(`Round ${i + 1} of 8`);
+    await expect(round).toContainText(`${length} digits`);
     if (i === 1) {
       await page.clock.runFor(1200);
       await page.evaluate(() => window.dispatchEvent(new Event("blur")));
@@ -2319,12 +2319,12 @@ test("mobile invitations keep the private link out of the address bar and open p
   await page.route("**/api/dashboard", (route) =>
     route.fulfill({ status: 401, json: { passkey: true, error: "Sign in." } }),
   );
-  await page.goto("/#join=" + "x".repeat(43));
+  await page.goto(`/#join=${"x".repeat(43)}`);
   const form = page.locator("form.enrolling");
   await expect(
     form.getByRole("button", { name: "Create my passkey" }),
   ).toBeVisible();
-  await expect(page).toHaveURL(origin + "/");
+  await expect(page).toHaveURL(`${origin}/`);
   await expect(form.getByRole("textbox")).toHaveCount(1);
   await expect(form).toContainText("admin can access saved data");
   await noOverflow(page);
@@ -2332,7 +2332,7 @@ test("mobile invitations keep the private link out of the address bar and open p
   const privacy = page.waitForEvent("popup");
   await form.getByRole("link", { name: "Details" }).click();
   const policy = await privacy;
-  await expect(policy).toHaveURL(origin + "/privacy");
+  await expect(policy).toHaveURL(`${origin}/privacy`);
   await policy.close();
   await expect(form.getByLabel("Email address")).toHaveValue(
     "invitee@example.org",
@@ -3071,7 +3071,7 @@ test("a member can refresh an older brief with their ring and refresh again from
   const inputs: unknown[] = [];
   const report = () => ({
     at: new Date().toISOString(),
-    headline: generated ? "Fresh brief " + generated : "Earlier today",
+    headline: generated ? `Fresh brief ${generated}` : "Earlier today",
     insight: "Your most recent session was shorter.",
     evidence: [{ label: "Session", metric: "training", detail: "35 min" }],
     sources: generated ? ["Oura", "Hevy", "Mood"] : ["Hevy", "Mood"],
@@ -3188,7 +3188,7 @@ test("a member sees a year of local morning comparisons and can only retry a fai
       data.journal[date] = {
         entry: { mood: matched ? 3 : 4 },
         revision: "test",
-        recorded: date + "T17:00Z",
+        recorded: `${date}T17:00Z`,
       };
   }
   const briefs: unknown[] = [];
@@ -3278,7 +3278,7 @@ test("a saved brief opens immediately and its sleep comparison opens both 90-day
     data.ring[date] = { sleep: i % 2 === 0 ? 410 : 470 };
     data.journal[date] = {
       entry: { mood: i % 2 === 0 ? 3 : 4 },
-      recorded: date + "T17:00:00Z",
+      recorded: `${date}T17:00:00Z`,
       revision: "example",
     };
   }
@@ -3365,7 +3365,7 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
           missed: 0,
           taps: 35,
           revision: "example",
-          recorded: date + "T14:00Z",
+          recorded: `${date}T14:00Z`,
         },
       };
   }
@@ -3466,7 +3466,7 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
   // reading. The old brief must not imply a match to the revised chart.
   const savedTest = data.focus[at(4)].reaction;
   if (!savedTest) throw Error("Expected sample result");
-  data.focus[day] = { reaction: { ...savedTest, recorded: day + "T14:00Z" } };
+  data.focus[day] = { reaction: { ...savedTest, recorded: `${day}T14:00Z` } };
   data.ring[at(2)].rhr = 55;
   await page.reload();
   await expect(
@@ -3482,7 +3482,7 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
   await noOverflow(page);
   await expect.poll(() => calls.length).toBe(2);
   data.focus[day] = {
-    reaction: { ...savedTest, input: "keyboard", recorded: day + "T14:00Z" },
+    reaction: { ...savedTest, input: "keyboard", recorded: `${day}T14:00Z` },
   };
   await page.reload();
   await why.click();
@@ -3508,7 +3508,7 @@ test("a brief can take you to the mood or work scale without choosing a rating",
   data.workRatings = {};
   data.journal = {};
   const day = dayAt(new Date(), data.settings.zone);
-  const afternoon = day + "T19:00:00Z";
+  const afternoon = `${day}T19:00:00Z`;
   await page.clock.setFixedTime(new Date(afternoon));
   const posts: unknown[] = [];
   let metric = "mood";
@@ -3572,7 +3572,7 @@ test("owner phone brief shows which sources were used and handles repeated refre
   let release: (() => void) | undefined;
   const report = () => ({
     at: new Date().toISOString(),
-    headline: "A quieter night " + count,
+    headline: `A quieter night ${count}`,
     insight: "Your overnight HRV was near your average.",
     watch: "See how you feel after lunch.",
     evidence: [

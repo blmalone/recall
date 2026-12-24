@@ -22,7 +22,7 @@ type Credential = { subject: string; handle: string; key: StoredKey };
 const conflict = () =>
   new Problem("Your passkey changed. Check Settings and try again.", 409);
 function decode(scope: string, id: string, value: string) {
-  return unseal<Credential>(scope, "owner-passkey/" + id, value);
+  return unseal<Credential>(scope, `owner-passkey/${id}`, value);
 }
 export function ownerCredential(origin: string) {
   const scope = ownerScope(origin);
@@ -60,7 +60,7 @@ export function storeOwnerKey(
   lastChallenge?: number,
 ) {
   const scope = ownerScope(origin);
-  const ciphertext = seal(scope, "owner-passkey/" + id, credential);
+  const ciphertext = seal(scope, `owner-passkey/${id}`, credential);
   return transaction(scope, async (sql) => {
     const [row] = await sql`update health.owner_passkeys set
       credential=${ciphertext}, created_at=coalesce(created_at,now()), last_challenge=${issued}

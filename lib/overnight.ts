@@ -121,8 +121,8 @@ export function overnight(model: Model) {
   }
   return {
     pattern,
-    summary: main.summary + ".",
-    pair: next ? next.summary + "." : pair?.summary,
+    summary: `${main.summary}.`,
+    pair: next ? `${next.summary}.` : pair?.summary,
     evidence,
   };
 }
@@ -212,7 +212,7 @@ function recoveryLinks(model: Model): { summary: string; fact: Fact }[] {
         !h.inverse &&
         !/^(workout|exercise)$/i.test(h.name.trim()),
     )
-    .map((h) => metrics["habit:" + h.id])
+    .map((h) => metrics[`habit:${h.id}`])
     .filter((m) => m?.values[yesterday] > 0)
     .map((m) => ({ metric: m, n: coverage(m) }))
     .filter((row) => row.n >= 7)
@@ -260,14 +260,13 @@ function recoveryLinks(model: Model): { summary: string; fact: Fact }[] {
         ? "a Hevy log"
         : "a logged workout";
     const timing = isHabit
-      ? "on nights after days when " + subject
-      : "after " + subject;
+      ? `on nights after days when ${subject}`
+      : `after ${subject}`;
     links.push({
       summary: `${duration ? "Sleep" : "HRV"} averaged ${delta} ${timing}.`,
       fact: {
         metric: outcome.id,
-        label:
-          name + " and " + (duration ? "sleep that night" : "next-morning HRV"),
+        label: `${name} and ${duration ? "sleep that night" : "next-morning HRV"}`,
         paired: true,
         detail: `90 days · after a log, ${format(outcome, yes.avg)} (${yes.n} mornings) · no log, ${format(outcome, no.avg)} (${no.n} mornings). ${90 - total} unpaired.`,
       },

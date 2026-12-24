@@ -98,8 +98,8 @@ export function Orbit() {
             cy={-10 * Math.cos(a * 5)}
             rx={170 - a * 18}
             ry={120 - a * 50}
-            transform={"rotate(" + (a * 165 - 65) + ")"}
-            stroke={"url(#" + id + ")"}
+            transform={`rotate(${a * 165 - 65})`}
+            stroke={`url(#${id})`}
             strokeWidth={0.85}
             opacity={0.25 + a * 0.58}
           />
@@ -110,7 +110,7 @@ export function Orbit() {
 }
 export function SourceMark({ source }: { source: Provider }) {
   return (
-    <span className={"sourceMark " + source} aria-hidden="true">
+    <span className={`sourceMark ${source}`} aria-hidden="true">
       {source === "hevy" ? (
         <Dumbbell />
       ) : source === "habitkit" ? (

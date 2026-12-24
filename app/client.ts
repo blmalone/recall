@@ -93,7 +93,7 @@ export const names = { oura: "Oura Ring", hevy: "Hevy", habitkit: "HabitKit" };
 export function ago(s: string) {
   const seconds = (Date.now() - Date.parse(s)) / 1000;
   if (seconds < 60) return "just now";
-  if (seconds < 3600) return Math.floor(seconds / 60) + "m ago";
-  if (seconds < 86400) return Math.floor(seconds / 3600) + "h ago";
-  return Math.floor(seconds / 86400) + "d ago";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+  return `${Math.floor(seconds / 86400)}d ago`;
 }

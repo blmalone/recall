@@ -189,7 +189,7 @@ function FocusInsights({ model, dates }: { model: Model; dates: string[] }) {
         </p>
         <p>
           Only the latest input method
-          {input ? " (" + input + ")" : ""} counts. Excluded · {unknown} other
+          {input ? ` (${input})` : ""} counts. Excluded · {unknown} other
           inputs, {missing} missing readings. The median is the middle paired
           value. Practice, device and timing may affect results. This can’t
           establish cause.
@@ -291,7 +291,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
     combined || exposure.id === "workouts" || exposure.id === "ringWorkouts";
   const meditation = exposure.id === "sessions";
   const selectedHabit = model.data.habits.find(
-    (h) => "habit:" + h.id === exposure.id,
+    (h) => `habit:${h.id}` === exposure.id,
   );
   const hasGoal =
     selectedHabit?.targets?.some((g) => g.amount !== 1) &&
@@ -313,7 +313,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
   const negative = (yes.avg ?? 0) < 0 || (no.avg ?? 0) < 0;
   const signed = outcome.unit === "°C" && negative;
   const groups = activity
-    ? [exposure.name, "No " + exposure.name.toLowerCase() + " logged"]
+    ? [exposure.name, `No ${exposure.name.toLowerCase()} logged`]
     : split
       ? ["Lower body", "Upper body"]
       : meditation
@@ -469,9 +469,9 @@ export function Insights({ model, busy, sync, trend }: Controls) {
                   <div className={signed ? "bar signed" : "bar"}>
                     <span
                       style={{
-                        width: w + "%",
+                        width: `${w}%`,
                         marginLeft: signed
-                          ? 50 - ((avg ?? 0) < 0 ? w : 0) + "%"
+                          ? `${50 - ((avg ?? 0) < 0 ? w : 0)}%`
                           : "0",
                       }}
                     />
