@@ -2241,6 +2241,9 @@ test("everyday settings hide setup controls and only the owner can open the sepa
   );
   await page.goto("/#settings");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  const sourceTitles = page.locator(".sourceSettings .sourceTitle");
+  const integrations = [/^Oura Ring/, /^Hevy/, /^HabitKit/];
+  await expect(sourceTitles).toHaveText(integrations);
   const add = page.getByRole("button", { name: /Add a passkey/ });
   await add.click();
   const confirm = page.getByRole("link", { name: "Confirm with Google" });
@@ -2267,6 +2270,7 @@ test("everyday settings hide setup controls and only the owner can open the sepa
   await expect(page.getByLabel("Email address")).toHaveCount(0);
   await page.goto("/#settings");
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(sourceTitles).toHaveText(integrations);
   await expect(add).toHaveCount(0);
 });
 
@@ -2406,94 +2410,6 @@ test("owner passkey setup leaves the password manager visible and clickable", as
     );
     await expect(create).toBeEnabled();
   }
-});
-
-test("Strava import stays private on mobile, pages through history and safely replaces or removes it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const csv = [
-    "Activity ID,Activity Date,Activity Type,Activity Name,Elapsed Time,Distance,Moving Time,Distance,Average Heart Rate,Elevation Gain",
-    ...Array.from({ length: 6 }, (_, i) =>
-      [
-        100 + i,
-        '"Jan ' + (i + 4) + ', 2026, 02:36:15 PM"',
-        i === 5 ? "MountainBikeRide" : "Run",
-        "private title",
-        3600,
-        3.1,
-        3200,
-        5000,
-        140,
-        55,
-      ].join(","),
-    ),
-  ].join("\n");
-  const { zipSync, strToU8 } = await import("fflate");
-  const zip = zipSync({
-    "activities.csv": strToU8(csv),
-    "activities/route.gpx": strToU8("private track"),
-    "profile.csv": strToU8("private name"),
-  });
-  const settings = page
-    .locator(".sourceSettings")
-    .filter({ hasText: "Strava" });
-  const dialog = page.getByRole("dialog");
-  const feed = page.getByRole("region", { name: "Strava activities" });
-  await page.goto("/#settings");
-  for (const round of [1, 2]) {
-    await settings
-      .getByRole("button", { name: round === 1 ? "Set up" : "Update import" })
-      .click();
-    await dialog.getByLabel("Strava export file").setInputFiles(
-      round === 1
-        ? {
-            name: "export.zip",
-            mimeType: "application/zip",
-            buffer: Buffer.from(zip),
-          }
-        : {
-            name: "activities.csv",
-            mimeType: "text/csv",
-            buffer: Buffer.from(csv),
-          },
-    );
-    await expect(dialog).toContainText("6 activities");
-    const save = dialog.getByRole("button", { name: "Import activities" });
-    if (round === 2) {
-      await expect(save).toBeDisabled();
-      await dialog.getByRole("checkbox").check();
-    }
-    const request = page.waitForRequest(
-      (r) => r.method() === "POST" && r.postDataJSON()?.op === "stravaFile",
-    );
-    await save.click();
-    expect((await request).postData()).not.toContain("private");
-    await expect(feed.locator("summary")).toHaveCount(5);
-    await expect(feed).toContainText("Mountain Bike Ride");
-    await feed.locator("summary").first().click();
-    await expect(
-      feed.locator("details[open]").getByText(/140 bpm avg/),
-    ).toBeVisible();
-    await expect(
-      feed.getByRole("link", { name: "View on Strava" }),
-    ).toHaveAttribute("href", "https://www.strava.com/activities/105");
-    await noOverflow(page);
-    await feed.getByRole("button", { name: "Older" }).click();
-    await expect(feed.locator("summary")).toHaveCount(1);
-    await feed.getByRole("button", { name: "Newer" }).click();
-    await expect(feed.locator("summary")).toHaveCount(5);
-    await page.getByLabel("Overview date").fill("2026-01-05");
-    await expect(feed.locator("summary")).toHaveCount(2);
-    await expect(feed.locator("summary").first()).toContainText("Jan 5, 2026");
-    await page.getByRole("link", { name: "Settings" }).click();
-    await expect(settings).toContainText("File imported");
-  }
-  await page.reload();
-  await settings.getByLabel("Remove Strava").click();
-  await dialog.getByRole("button", { name: "Remove data" }).click();
-  await expect(settings.getByRole("button", { name: "Set up" })).toBeVisible();
-  expect(await db.revision(owner, "strava")).toBeNull();
 });
 
 test("individual Oura activities on mobile and desktop link to trends and next-morning comparisons", async ({

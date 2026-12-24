@@ -86,8 +86,7 @@ export async function dashboard(owner: string, email: string) {
       workouts: [],
     };
     const rows =
-      await sql`select provider,revision,synced_at,notified_at,subscribed_until,vault is not null as connected,
-        case when provider <> 'strava' then snapshot end as snapshot,
+      await sql`select provider,revision,synced_at,notified_at,subscribed_until,vault is not null as connected,snapshot,
         case when provider='hevy' then (select jsonb_object_agg(id,exercises) from health.sessions) end as exercises
         from health.sources`;
     for (const row of rows) {

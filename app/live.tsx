@@ -20,7 +20,7 @@ type WatchProps = {
     times: { synced: string } | { notified: string },
   ) => void;
   read: Controls["reload"];
-  refresh: (source: "oura" | "habitkit" | "strava") => Promise<void>;
+  refresh: (source: "oura" | "habitkit") => Promise<void>;
 };
 type Markers = Partial<
   Record<
@@ -40,13 +40,7 @@ export function LiveChecks({
   refresh,
 }: WatchProps) {
   const running = useRef(false);
-  const last = useRef({
-    hevy: 0,
-    oura: 0,
-    strava: 0,
-    folder: Date.now(),
-    renew: 0,
-  });
+  const last = useRef({ hevy: 0, oura: 0, folder: Date.now(), renew: 0 });
   const [issue, setIssue] = useState("");
   const check = useEffectEvent(async () => {
     if (
@@ -56,16 +50,15 @@ export function LiveChecks({
       !navigator.onLine
     )
       return;
-    const { oura, hevy, habitkit, strava } = data.sources;
-    if (!oura?.connected && !hevy?.connected && !strava?.connected && !folder)
-      return;
+    const { oura, hevy, habitkit } = data.sources;
+    if (!oura?.connected && !hevy?.connected && !folder) return;
     running.current = true;
     const now = Date.now();
     const failures: string[] = [];
     try {
       const marks = await api<Markers>({ op: "activity" });
       if (
-        (["oura", "hevy", "habitkit", "strava"] as const).some(
+        (["oura", "hevy", "habitkit"] as const).some(
           (p) => marks[p]?.revision !== data.sources[p]?.revision,
         )
       ) {
@@ -127,18 +120,6 @@ export function LiveChecks({
             failures.push("Oura notifications");
           }
         }
-      }
-      const stravaCheck = strava
-        ? Math.max(last.current.strava, since(strava))
-        : 0;
-      if (
-        strava?.connected &&
-        (now - stravaCheck >= 3 * 60000 ||
-          (Date.parse(marks.strava?.notified ?? "") > stravaCheck &&
-            now - stravaCheck >= 10000))
-      ) {
-        last.current.strava = now;
-        await refresh("strava");
       }
       if (folder && habitkit && now - last.current.folder >= 60000) {
         last.current.folder = now;

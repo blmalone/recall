@@ -1,6 +1,6 @@
 # Baseline
 
-A private dashboard for mood, focus, recovery and training. Sign in with Google or a passkey. New members join by private invitation. Each person has their own records, settings and connections. Use [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data), [Hevy](https://developers.hevy.com/) and [Strava](https://www.strava.com/) without sharing data with an AI service.
+A private dashboard for mood, focus, recovery and training. Sign in with Google or a passkey. New members join by private invitation. Each person has their own records, settings and connections. Use [Oura](https://api.ouraring.com/v2/docs), [HabitKit](https://habitkit.app/help/data-backup-and-sync/export-and-import-your-data), and [Hevy](https://developers.hevy.com/) without sharing data with an AI service.
 
 - **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
 - **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
@@ -80,6 +80,8 @@ Individual Oura workout and meditation counts remain available separately. For t
 
 Use **Trends → Oura activities** to chart the number of sessions of a particular type. In **Insights**, choose that activity and an outcome such as HRV. Two runs on a day count as two sessions in Trends and one running day in Insights. Comparison days need coverage after the first log for that type, including complete activity details. A day without a run can still include a ride or a lift.
 
+For Strava workouts, enable imports on each phone in **Oura → Settings → App integrations → Strava**. [Oura imports only the current day](https://support.ouraring.com/hc/en-us/articles/10766662499219-Strava-Integration). Baseline shows workouts already in Oura by activity type. The original app may be unknown.
+
 ### Optional Oura file import
 
 Under **Settings → Oura Ring → Import Oura export**, choose the ZIP of CSV files from the [Oura Membership Hub](https://support.ouraring.com/hc/en-us/articles/4409086524819-Oura-Membership), or one CSV with its original filename. Check the dates and metric count, then choose **Save history**. This works with or without an API connection. A browser worker opens recognized files on your device. The server accepts only dates and numeric daily summaries. No tags, notes, raw sample lists, credentials or original files are uploaded.
@@ -111,23 +113,6 @@ Workouts use the local start date in your chosen zone. Volume sums positive reco
 **Exercise progress** uses working sets with at least one rep. Exercises match by name ignoring case and extra spaces, so equipment variations stay distinct. The top set is the heaviest set, with more reps breaking ties. Unweighted movements use the most reps in a set. Assisted movements use the least recorded assistance. A single session can have a different top set and total rep record.
 
 The chart shows the top set for each training date, spaced by training day. The table and the latest and previous session comparison keep separate workouts on the same date. Personal bests use all available sessions through the day selected on Overview. Frequency counts sessions in the 28 calendar days ending on that day. Use **Hevy history** to open older workouts and the volume chart.
-
-### Strava
-
-**New workouts via Oura.** On each phone, open **Oura → Settings → App integrations → Strava** and enable imports. [Oura imports the current day only](https://support.ouraring.com/hc/en-us/articles/10766662499219-Strava-Integration). Sync both apps that day. Baseline shows workouts Oura makes available. Its API does not reliably identify the original app, so a workout may appear under its activity type alone.
-
-**Historical activities.** In **Settings → Strava**, choose the original [Strava export](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data) ZIP or its English `activities.csv`. This works without developer credentials. Preview and confirm. The browser reads the file locally and sends summaries including private activities, excluding names, notes, GPS tracks and photos. Limits are 15,000 activities, a 32 MB CSV and a 1 GB ZIP. Only an unambiguous raw distance in metres is used. Repeated IDs count once. A newer export fully replaces the previous import after confirmation.
-
-Browse the separate Strava list on Overview or change the date to jump back. Times use the selected time zone. The list does not add to workout totals or comparisons, so a workout also recorded by Oura cannot count twice. Remove the import from Settings to delete the encrypted summaries.
-
-#### Optional direct Strava sign-in
-
-Leave the Strava variables blank for the file and Oura options. [Creating a Strava application requires a subscription](https://developers.strava.com/docs/getting-started/). Check the [API policy](https://www.strava.com/legal/api_policy) and [athlete capacity](https://developers.strava.com/docs/rate-limits/) before setting up multiple accounts. New apps initially allow only the developer.
-
-1. Register your HTTPS hostname in [Strava API settings](https://www.strava.com/settings/api). Baseline uses `/api/strava/callback` on that host. Configure the client ID, secret and a stable webhook owner. Generate an independent `STRAVA_WEBHOOK_TOKEN` with `openssl rand -hex 32`. Store it in the server environment and deploy.
-2. [Register a single webhook subscription](https://developers.strava.com/docs/webhooks/) with the callback URL `https://example.org/api/strava/events/<token>` using your own host and the generated token. Keep the URL private. Use `baseline` as the challenge verification value. Set `STRAVA_SUBSCRIPTION_ID` to the returned ID and redeploy. The server checks the callback path and subscription. Notifications prompt an authenticated recheck. Their payloads cannot add activities or revoke access on their own.
-3. Each person selects **Settings → Strava → Connect** and authorizes their own athlete. Access is read-only. Private activities are opt-in. Each athlete can link to one dashboard. Connecting replaces any previous file after confirmation. Live summaries are fetched in pages and never saved in the database. Only encrypted credentials, an opaque account match and update markers persist.
-4. An open dashboard checks for changes and refreshes about every three minutes as a fallback. Removing the connection also requests revocation. In case of an outage, remove access in [Strava My Apps](https://www.strava.com/settings/apps).
 
 ### Automatic updates
 
@@ -168,13 +153,14 @@ psql recall -v ON_ERROR_STOP=1 -f migrations/009_independent_focus.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/010_private_journal.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/011_owner_passkey.sql
 psql recall -v ON_ERROR_STOP=1 -f migrations/012_strava.sql
+psql recall -v ON_ERROR_STOP=1 -f migrations/013_oura_activities.sql
 psql recall -c '\password recall_app'
 openssl rand -hex 32
 ```
 
 In `.env.local`, set the restricted role’s database URL and the generated `HEALTH_ENCRYPTION_KEY`. Only run local mode on a loopback address with a disposable local database. Start with `npm run dev` and open [127.0.0.1:3127](http://127.0.0.1:3127). Development mode with `RECALL_LOCAL=true` bypasses Google for the local test owner. Production builds reject that bypass.
 
-Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 012. Migration 012 adds Strava to the existing private sources. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
+Postgres roles are cluster-wide. If you already created the restricted role in another database, skip the role creation statement when applying the first migration there. Apply only the migrations your installation is missing. Existing Recall deployments need 003 through 013. Apply 012 and 013 in order. Migration 013 retires direct Strava imports. If any still exist, it stops without deleting them. Review and remove those imports in the previous version before upgrading. Migration 011 adds optional passkey sign-in for the Google owner. Migration 010 adds separate encrypted journals and passkey accounts without changing any existing focus rows. For an upgrade from 008, stop new check submissions while switching versions, apply 009 with a database administrator able to see every row, then reopen the updated app. The migration separates the old combined results in one transaction. Each test keeps the original shared time, alertness and input because separate values were never collected. No memory result is added to days without one. The dashboard does not use the old learning tables.
 
 ### Verification
 
@@ -214,8 +200,6 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth credentials |
 | GOOGLE_SUB | Optional Google subject restriction |
 | HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
-| STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET | Optional server credentials for direct Strava access |
-| STRAVA_WEBHOOK_TOKEN, STRAVA_SUBSCRIPTION_ID | Random 64-character lowercase hex callback token and numeric subscription ID for direct access |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
 | OURA_API_STORAGE_APPROVED | Leave false unless Oura has given prior written permission for API storage. Independent of personal file imports. |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |

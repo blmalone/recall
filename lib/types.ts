@@ -1,7 +1,7 @@
 import type { Journal } from "./journal";
 import type { Signal } from "./signals";
 import type { FocusCheck, WorkRating } from "./focus";
-export type Provider = "oura" | "habitkit" | "hevy" | "strava";
+export type Provider = "oura" | "habitkit" | "hevy";
 export type Weight = "kg" | "lb";
 export type Settings = {
   zone: string;
@@ -102,7 +102,6 @@ export type Dashboard = {
   passkey?: boolean;
   canInvite?: boolean;
   sharedOura?: boolean;
-  stravaReady?: boolean;
   email: string;
   settings: Settings;
   secureSetup: boolean;

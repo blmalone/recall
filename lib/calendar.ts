@@ -19,18 +19,6 @@ export function dayAt(time: string | Date, zone: string) {
   return cal.format(new Date(time));
 }
 const hours = new Map<string, Intl.DateTimeFormat>();
-// First second past a local date. A calendar day can span 23 or 25 hours.
-export function afterDay(day: string, zone: string) {
-  const midnight = Date.parse(day) / 1000;
-  let low = midnight - 86400,
-    high = midnight + 172800;
-  while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
-    if (dayAt(new Date(middle * 1000), zone) > day) high = middle;
-    else low = middle;
-  }
-  return high;
-}
 export function fromNoon(time: Date | string, zone: string) {
   let clock = hours.get(zone);
   if (!clock) {

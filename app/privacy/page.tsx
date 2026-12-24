@@ -80,29 +80,6 @@ export default function Privacy() {
         notes, photos and descriptions are omitted. If you use a workout CSV,
         filtering takes place in your browser before upload.
       </p>
-      <h2>Strava</h2>
-      <p>
-        Your browser opens exports locally. Baseline encrypts the summaries you
-        save, including private activities. Each summary can include an ID,
-        date, time, sport, duration, moving time, distance, elevation gain and
-        average heart rate. Routes, names, photos and notes stay on your device.
-      </p>
-      <p>
-        Where available, a direct connection uses read-only access. Baseline
-        encrypts your connection and uses an account identifier to route
-        updates. Live activity summaries stay in the open view. Strava
-        activities appear separately from health comparisons. Strava may collect
-        and use usage data for business purposes including support, product
-        improvements and compliance.
-      </p>
-      <p>
-        Remove an import or disconnect in{" "}
-        <Link href="/#settings">Settings</Link>. You can also revoke access in{" "}
-        <a href="https://www.strava.com/settings/apps" rel="noreferrer">
-          Strava My Apps
-        </a>
-        .
-      </p>
       <h2>Focus</h2>
       <p>
         Daily focus is optional. Each test runs in your browser and saves

@@ -27,10 +27,6 @@ export default function Terms() {
           rel="noreferrer"
         >
           Oura API agreement
-        </a>{" "}
-        and the{" "}
-        <a href="https://www.strava.com/legal/api_policy" rel="noreferrer">
-          Strava API policy
         </a>
         , continue to apply. Baseline is independent and is not endorsed by any
         of the connected services.

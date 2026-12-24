@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -29,27 +29,30 @@ function glyph(type: string) {
   return Activity;
 }
 
-export function duration(seconds: number) {
+function duration(seconds: number) {
   if (seconds < 60) return Math.round(seconds) + " sec";
   const m = Math.round(seconds / 60);
   return m >= 60
     ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "")
     : m + " min";
 }
-type Entry = Pick<
-  RingActivity,
-  "sport" | "elapsed" | "meters" | "day" | "time"
->;
-export function ActivityRow({
+function ActivityRow({
   entry,
   unit,
-  children,
+  viewTrend,
 }: {
-  entry: Entry;
+  entry: RingActivity;
   unit: Weight;
-  children: ReactNode;
+  viewTrend: () => void;
 }) {
   const Icon = glyph(entry.sport);
+  const details = [
+    entry.effort && entry.effort[0].toUpperCase() + entry.effort.slice(1),
+    entry.kcal != null && Math.round(entry.kcal) + " kcal",
+    entry.source,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const miles = unit === "lb";
   const distance =
     entry.meters && entry.meters > 0
@@ -80,7 +83,12 @@ export function ActivityRow({
         </span>
         <ChevronDown aria-hidden="true" />
       </summary>
-      <div className="activityExtra">{children}</div>
+      <div className="activityExtra">
+        {details && <small>{details}</small>}
+        <button className="link" type="button" onClick={viewTrend}>
+          View trend <ArrowUpRight />
+        </button>
+      </div>
     </details>
   );
 }
@@ -129,11 +137,6 @@ export function OuraActivities({
         </small>
       )}
       {rows.slice(0, visible).map((a, i) => {
-        const facts = [
-          a.effort && a.effort[0].toUpperCase() + a.effort.slice(1),
-          a.kcal != null && Math.round(a.kcal) + " kcal",
-          a.source,
-        ].filter(Boolean);
         const metric =
           a.sport === "Activity" ? "ringWorkouts" : "activity:" + a.sport;
         return (
@@ -141,16 +144,8 @@ export function OuraActivities({
             entry={a}
             unit={model.data.settings.weight}
             key={[a.day, a.time, a.sport, i].join("/")}
-          >
-            {facts.length > 0 && <small>{facts.join(" · ")}</small>}
-            <button
-              className="link"
-              type="button"
-              onClick={() => trend(metric, date)}
-            >
-              View trend <ArrowUpRight />
-            </button>
-          </ActivityRow>
+            viewTrend={() => trend(metric, date)}
+          />
         );
       })}
       <div className="row activityNav">

@@ -20,14 +20,6 @@ import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
-import { deliveryOwners } from "../../../lib/notifications";
-import { stravaReady, startStrava } from "../../../lib/strava";
-import { stravaFile } from "../../../lib/strava-activity";
-import {
-  saveStrava,
-  stravaPage,
-  disconnectStrava,
-} from "../../../lib/strava-store";
 import { Problem } from "../../../lib/types";
 import { keyReady, seal } from "../../../lib/vault";
 
@@ -107,26 +99,6 @@ const action = z.discriminatedUnion("op", [
     replace: z.boolean(),
   }),
   z.object({ op: z.literal("hevy"), apiKey: secret.optional() }),
-  z.strictObject({
-    op: z.literal("stravaStart"),
-    includePrivate: z.boolean(),
-    revision: z.uuid().optional(),
-  }),
-  z
-    .strictObject({
-      op: z.literal("stravaFile"),
-      items: stravaFile,
-      revision: z.uuid().optional(),
-      replace: z.boolean(),
-    })
-    .refine((a) => !a.revision || a.replace),
-  z.strictObject({
-    op: z.literal("stravaPage"),
-    revision: z.uuid(),
-    page: z.int().min(1).max(3000),
-    before: z.int().positive().max(4102444800).optional(),
-  }),
-  z.strictObject({ op: z.literal("stravaDisconnect"), revision: z.uuid() }),
   z.object({ op: z.literal("delivery"), provider: z.enum(["oura", "hevy"]) }),
   z.object({ op: z.literal("activity") }),
   z.object({ op: z.literal("changes") }),
@@ -197,8 +169,6 @@ export async function GET(req: NextRequest) {
     if (!user) return authError(req);
     const accounts = members();
     const dashboard = await db.dashboard(user.owner, user.email);
-    dashboard.stravaReady =
-      stravaReady() && dashboard.secureSetup && dashboard.delivery;
     const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
     if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);
@@ -293,35 +263,6 @@ export async function POST(req: NextRequest) {
       }
       case "hevy":
         return json({ workouts: await db.syncHevy(owner, a.apiKey) });
-      case "stravaStart": {
-        if (!stravaReady() || !deliveryOwners().includes(owner))
-          throw new Problem("Use an export to import Strava activities.", 503);
-        const revision = await db.revision(owner, "strava");
-        if ((a.revision ?? null) !== revision)
-          throw new Problem(
-            "Your Strava connection changed. Refresh and try again.",
-            409,
-          );
-        const { url, pending } = startStrava(
-          origin,
-          revision,
-          a.includePrivate,
-        );
-        const response = json({ url });
-        response.cookies.set(
-          local ? "strava-state" : "__Host-strava-state",
-          seal(owner, "strava/oauth", pending),
-          { ...cookieOptions, secure: !local, maxAge: 600 },
-        );
-        return response;
-      }
-      case "stravaPage":
-        return json(await stravaPage(owner, a.revision, a.page, a.before));
-      case "stravaFile":
-        await saveStrava(owner, a.revision ?? null, { items: a.items });
-        break;
-      case "stravaDisconnect":
-        return json(await disconnectStrava(owner, a.revision));
       case "delivery":
         return json(await db.enableDelivery(owner, a.provider, origin));
       case "activity":

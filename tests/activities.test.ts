@@ -3,25 +3,11 @@ import assert from "node:assert/strict";
 import { ringActivity, replaceActivities } from "../lib/activities";
 import { history } from "../lib/oura";
 import { buildModel, compare } from "../lib/metrics";
-import { afterDay, shift, days } from "../lib/calendar";
+import { shift, days } from "../lib/calendar";
 import { sample } from "./fixtures";
 
 const first = "2026-03-08";
 const d = (n: number) => shift(first, n);
-test("activity date cutoffs are exclusive and follow daylight saving in the selected zone", () => {
-  assert.equal(
-    afterDay(first, "America/New_York"),
-    Date.parse("2026-03-09T04:00:00Z") / 1000,
-  );
-  assert.equal(
-    afterDay("2026-11-01", "America/New_York"),
-    Date.parse("2026-11-02T05:00:00Z") / 1000,
-  );
-  assert.equal(
-    afterDay(first, "Asia/Kathmandu"),
-    Date.parse("2026-03-08T18:15:00Z") / 1000,
-  );
-});
 test("Oura preserves the local start and measures elapsed time through a clock change", () => {
   const a = ringActivity({
     day: first,
@@ -49,7 +35,7 @@ test("Oura preserves the local start and measures elapsed time through a clock c
     activity: "",
     label: "private",
     intensity: "private",
-    source: "strava",
+    source: "unknown_provider",
     calories: null,
     distance: undefined,
   });

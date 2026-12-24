@@ -1,11 +1,3 @@
-.sourceMark.strava {
-  color: #ffc19f;
-  background: #392720;
-}
-.activityHint {
-  display: grid;
-  gap: 6px;
-}
 .activityFeed {
   margin-top: var(--gap);
   padding: var(--pad) var(--pad) calc(var(--pad) - 12px);
@@ -21,8 +13,7 @@
   font-size: 13px;
   max-width: 100%;
 }
-.activityFeed > small,
-.activityFeed > .link {
+.activityFeed > small {
   display: flex;
   margin: 12px 0;
 }
@@ -81,21 +72,12 @@
 .activityExtra .link {
   min-height: 38px;
 }
-.activityExtra .stravaLink {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  font-weight: 700;
-}
 .activityNav:not(:empty) {
   border-top: 1px solid var(--line);
   padding: 7px 0 0;
 }
 .activityNav button {
   min-height: 39px;
-}
-.activityNav svg.spin {
-  width: 16px;
 }
 @media (max-width: 550px) {
   .activityFeed > .row:first-child {
