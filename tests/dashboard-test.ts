@@ -89,7 +89,7 @@ export async function mockRing(page: Page) {
         ring,
         from,
         full,
-        stressAvailable: true,
+        loaded: ["Activity", "Stress", "Workouts"],
         synced: new Date().toISOString(),
       },
     });

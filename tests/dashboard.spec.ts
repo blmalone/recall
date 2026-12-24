@@ -509,8 +509,7 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
       json: {
         ring,
         activities,
-        loaded: ["Workouts"],
-        stressAvailable: true,
+        loaded: ["Workouts", "Stress"],
         revision,
         from: shift(today, -119),
         full: true,

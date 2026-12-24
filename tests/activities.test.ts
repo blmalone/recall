@@ -6,6 +6,8 @@ import {
   replaceActivities,
 } from "../lib/activities";
 import { history } from "../lib/oura";
+import { updateOuraView } from "../lib/ring";
+import type { OuraView } from "../lib/types";
 import {
   buildModel,
   compare,
@@ -92,6 +94,85 @@ test("Oura discards a partial collection, and successful refresh replaces only t
     ["Walking", "Running"],
   );
   assert.deepEqual(replaceActivities(result, [], first, first), [prior[0]]);
+});
+
+test("partial Oura refresh keeps failed readings but honors corrections and deletions", () => {
+  const previous: OuraView = {
+    revision: "one",
+    from: first,
+    full: true,
+    synced: `${first}T12:00:00Z`,
+    activities: [{ day: first, sport: "Walking" }],
+    ring: { [first]: { stress: 30, steps: 500, ringWorkouts: 1, hrv: 50 } },
+  };
+  const refresh = {
+    ...previous,
+    synced: `${first}T14:00:00Z`,
+    loaded: ["Sleep periods", "Activity", "Workouts"],
+    unavailable: ["Stress"],
+    ring: { [first]: { steps: 900 } },
+    activities: [],
+  };
+  const view = updateOuraView(previous, refresh, "UTC", false);
+  assert.deepEqual(view.ring, { [first]: { steps: 900, stress: 30 } });
+  assert.deepEqual(view.activities, []);
+  assert.deepEqual(view.unavailable, ["Stress"]);
+  assert.equal(previous.ring[first].hrv, 50);
+
+  const recovered = {
+    ...refresh,
+    unavailable: [],
+    loaded: [...refresh.loaded, "Stress"],
+  };
+  assert.deepEqual(
+    updateOuraView(view, recovered, "UTC", false).ring,
+    refresh.ring,
+  );
+  const reconnected = { ...refresh, revision: "two" };
+  assert.deepEqual(
+    updateOuraView(previous, reconnected, "UTC", true),
+    reconnected,
+  );
+});
+
+test("a recent Oura refresh keeps earlier weeks and in-progress heart rate history", () => {
+  const previous: OuraView = {
+    revision: "ring",
+    from: d(-60),
+    full: true,
+    synced: `${first}T12:00:00Z`,
+    ring: {
+      [d(-30)]: { steps: 100 },
+      [first]: { steps: 400, ringWorkouts: 1 },
+    },
+    activities: [{ day: first, sport: "Walking" }],
+    pulse: "loading",
+    pulseTo: d(-7),
+    pulseFrom: d(-30),
+  };
+  const next: OuraView = {
+    revision: previous.revision,
+    from: d(-6),
+    full: false,
+    synced: `${first}T15:00:00Z`,
+    ring: { [first]: { steps: 750, dailyHeart: 65 } },
+    loaded: ["Activity"],
+    unavailable: ["Workouts"],
+    pulse: "ready",
+    trace: { day: first, points: [[123, 65]] },
+  };
+  const view = updateOuraView(previous, next, "UTC", true);
+  assert.deepEqual(view.ring, {
+    [d(-30)]: { steps: 100 },
+    [first]: { steps: 750, ringWorkouts: 1, dailyHeart: 65 },
+  });
+  assert.deepEqual(view.activities, previous.activities);
+  assert.deepEqual(view.trace, next.trace);
+  assert.equal(view.pulse, "loading");
+  assert.equal(view.pulseTo, previous.pulseTo);
+  assert.equal(view.pulseFrom, previous.pulseFrom);
+  assert.equal(view.from, previous.from);
+  assert.equal(view.full, true);
 });
 
 test("activity insights count one outcome per day, skipping missing details, non-wear and incomplete days", () => {

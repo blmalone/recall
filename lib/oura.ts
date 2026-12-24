@@ -294,7 +294,6 @@ export async function history(
   return {
     ring: values,
     ...(activities && { activities }),
-    stressAvailable: loaded.includes("Stress"),
     loaded: loaded.sort(),
     unavailable: unavailable.sort(),
   };

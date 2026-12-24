@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { dayAt, prettyDate } from "../lib/calendar";
 import { latestHabitDay } from "../lib/habitkit";
+import { collectionNames } from "../lib/ring";
 import type { Signal } from "../lib/signals";
 import type { Provider, SourceStatus } from "../lib/types";
 import { ago, names, providers, type Controls } from "./client";
@@ -114,6 +115,10 @@ function sourceUpdate(
     : "Awaiting first refresh";
 }
 
+function missingStress(status: SourceStatus) {
+  return status.loaded && !status.loaded.includes(collectionNames.daily_stress);
+}
+
 function OuraDetails({
   model,
   trend,
@@ -126,25 +131,26 @@ function OuraDetails({
   return (
     <>
       {status.loaded &&
-        !status.loaded.includes("Workouts") &&
-        !status.unavailable?.includes("Workouts") && (
+        !status.loaded.includes(collectionNames.workout) &&
+        !status.unavailable?.includes(collectionNames.workout) && (
           <small className="sourceNote">
             Reconnect with Workouts to see activities.
           </small>
         )}
-      {status.activities && !status.unavailable?.includes("Workouts") && (
-        <small className="sourceNote">
-          {status.activities.length === 1
-            ? "1 activity loaded"
-            : `${status.activities.length.toLocaleString()} activities loaded`}
-        </small>
-      )}
+      {status.activities &&
+        !status.unavailable?.includes(collectionNames.workout) && (
+          <small className="sourceNote">
+            {status.activities.length === 1
+              ? "1 activity loaded"
+              : `${status.activities.length.toLocaleString()} activities loaded`}
+          </small>
+        )}
       {status.unavailable?.length ? (
         <small className="sourceWarning">
           {status.unavailable.join(", ")} unavailable. Check Oura permissions.
         </small>
       ) : (
-        status.stressAvailable === false && (
+        missingStress(status) && (
           <small className="sourceWarning">
             Reconnect with Stress enabled to include stress and recovery.
           </small>
@@ -260,7 +266,7 @@ function SourceRow({
       ? update
       : status.unavailable?.length ||
           status.pulse === "failed" ||
-          status.stressAvailable === false
+          missingStress(status)
         ? "Some readings unavailable"
         : undefined;
   const connection = linked

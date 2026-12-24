@@ -21,8 +21,7 @@ import {
   type Provider,
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
-import { mergeRing, replaceReadings } from "../lib/ring";
-import { replaceActivities } from "../lib/activities";
+import { mergeRing, updateOuraView } from "../lib/ring";
 import { Passkey, SetupLink } from "./access";
 import {
   SignInRequired,
@@ -467,67 +466,20 @@ export default function Home() {
           } else if (p === "oura") {
             const current = data.sources.oura;
             if (!current?.connected) continue;
+            const latestWeek = recent && !!current.from;
             const view = await api<OuraView>({
               op: p,
               full: full || !!current.full,
               from: from ?? current.from,
-              recent: recent && !!current.from,
+              recent: latestWeek,
             });
             if (view.revision !== current.revision) {
               reload = true;
               continue;
             }
-            setOura((previous) => {
-              if (previous?.revision !== view.revision) return view;
-              if (!recent || !current.from)
-                return {
-                  ...view,
-                  activities:
-                    view.activities ??
-                    (view.unavailable?.includes("Workouts")
-                      ? previous.activities
-                      : undefined),
-                  ring: view.unavailable?.includes("Workouts")
-                    ? replaceReadings(
-                        previous.ring,
-                        view.ring,
-                        view.from,
-                        dayAt(view.synced, data.settings.zone),
-                        view.loaded ?? [],
-                        view.pulse === "ready",
-                      )
-                    : view.ring,
-                  trace: view.pulse ? previous.trace : undefined,
-                };
-              const backfill =
-                !!previous.pulseTo && previous.pulse === "loading";
-              return {
-                ...view,
-                from: previous.from,
-                full: previous.full,
-                pulse: backfill ? "loading" : view.pulse,
-                pulseTo: backfill ? previous.pulseTo : undefined,
-                pulseFrom: backfill ? previous.pulseFrom : undefined,
-                trace: view.trace ?? (view.pulse ? previous.trace : undefined),
-                activities:
-                  view.activities || view.unavailable?.includes("Workouts")
-                    ? replaceActivities(
-                        previous.activities,
-                        view.activities,
-                        view.from,
-                        dayAt(view.synced, data.settings.zone),
-                      )
-                    : undefined,
-                ring: replaceReadings(
-                  previous.ring,
-                  view.ring,
-                  view.from,
-                  dayAt(view.synced, data.settings.zone),
-                  view.loaded ?? [],
-                  view.pulse === "ready",
-                ),
-              };
-            });
+            setOura((previous) =>
+              updateOuraView(previous, view, data.settings.zone, latestWeek),
+            );
           } else if (p === "hevy") {
             await api({ op: p });
             reload = true;

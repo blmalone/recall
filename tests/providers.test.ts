@@ -145,7 +145,7 @@ test("Oura pages merge by date and select only the longest main sleep, convertin
   );
   const result = await history("fixture", "2026-06-01", day);
   assert.equal(mock.mock.callCount(), 7);
-  assert.equal(result.stressAvailable, true);
+  assert.ok(result.loaded.includes("Stress"));
   assert.deepEqual(result.ring, {
     [day]: {
       activity: 79,
@@ -176,7 +176,6 @@ test("declining Stress leaves daily data usable, but denial of Daily stops the r
   });
   assert.deepEqual(await history("fixture", "2026-04-01", "2026-04-02"), {
     ring: { "2026-04-02": { readiness: 89 } },
-    stressAvailable: false,
     unavailable: ["Stress"],
     loaded: [
       "Activity",

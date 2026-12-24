@@ -48,7 +48,6 @@ export type OuraView = {
   synced: string;
   from: string;
   full: boolean;
-  stressAvailable: boolean;
 } & Coverage;
 type SetLog = {
   type: string;
@@ -100,7 +99,6 @@ export type SourceStatus = {
   archiveAt?: string;
   from?: string;
   full?: boolean;
-  stressAvailable?: boolean;
 } & Coverage;
 export type Dashboard = {
   dailyBrief?: {

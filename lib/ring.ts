@@ -1,4 +1,6 @@
-import { Problem, type Daily, type Ring } from "./types";
+import { Problem, type Daily, type OuraView, type Ring } from "./types";
+import { dayAt } from "./calendar";
+import { replaceActivities } from "./activities";
 import type { Signal } from "./signals";
 
 type Field = readonly [key: Signal, field: string, divisor?: number];
@@ -242,4 +244,48 @@ export function replaceReadings(
     else delete values[date];
   }
   return mergeRing(values, patch);
+}
+
+// A recent sync covers just one week. A full sync can also be partial when
+// an optional collection fails. Never merge data across connections.
+export function updateOuraView(
+  previous: OuraView | undefined,
+  next: OuraView,
+  zone: string,
+  recent: boolean,
+): OuraView {
+  if (previous?.revision !== next.revision) return next;
+  const through = dayAt(next.synced, zone);
+  const view = { ...next };
+  if (recent || next.unavailable?.length) {
+    view.ring = replaceReadings(
+      previous.ring,
+      next.ring,
+      next.from,
+      through,
+      next.loaded ?? [],
+      next.pulse === "ready",
+    );
+  }
+  if (next.unavailable?.includes(collectionNames.workout))
+    view.activities = previous.activities;
+  else if (recent && next.activities)
+    view.activities = replaceActivities(
+      previous.activities,
+      next.activities,
+      next.from,
+      through,
+    );
+  if (next.pulse && !next.trace) view.trace = previous.trace;
+  if (recent) {
+    view.from = previous.from;
+    view.full = previous.full;
+    // A foreground refresh may finish while older samples are still loading.
+    if (previous.pulse === "loading" && previous.pulseTo) {
+      view.pulse = "loading";
+      view.pulseTo = previous.pulseTo;
+      view.pulseFrom = previous.pulseFrom;
+    }
+  }
+  return view;
 }
