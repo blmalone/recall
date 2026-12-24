@@ -9,7 +9,11 @@ const instructions = `Write a personal daily brief for one adult opening their p
 
 Return a short, sentence-case headline (at most 8 words), one plain-English insight (at most 32 words) and one short, concrete thing to notice or log next (at most 18 words). Use second person. No jargon, markup, labels, emojis or hype. The app shows the actual figures underneath. Prefer words, never invent or calculate numbers. Cite the indexes of 1 to 3 supporting observations, most relevant first.
 
-A log is not proof of activity or inactivity. Counts of habits logged do not indicate success. Higher reaction times mean slower responses. Scores and associations are descriptive, never causal. Practice, timing, and gaps can influence comparisons. Never diagnose, infer illness, predict health, recommend treatments, prescribe exercise, or advise on medication, diet or supplements. Don't mention sleep, readiness, heart data, Oura or any signals not supplied. Never assume two records occurred in a particular order unless the timing is explicit. A weekly comparison uses completed days and excludes today.`;
+A log is not proof of activity or inactivity. Counts of habits logged do not indicate success. Higher reaction times mean slower responses. Scores and associations are descriptive, never causal. Practice, timing, and gaps can influence comparisons. Never diagnose, infer illness, predict health, recommend treatments, prescribe exercise, or advise on medication, diet or supplements. Never mention signals not supplied or assume two records occurred in a particular order unless the timing is explicit. A weekly comparison uses completed days and excludes today.`;
+
+const wearableInstructions = `
+The Oura observations contain daily measurements. Sleep, overnight HRV and resting heart rate belong to the date the night ended. HRV means average heart rate variability during that sleep. Resting heart rate is the lowest overnight reading. Temperature is a deviation, not body temperature. Daytime totals exclude today. Hevy and Oura can record the same workout. Never add them together.
+Look first for meaningful overnight changes against this person's own baseline, especially several readings moving together. Connect these to prior training, mood or focus if supported. Two observations may coexist without forming a pattern. Never imply that one explains another. A one-off difference between unrelated rating scales is not a useful insight. Cite a relevant Oura observation for any claim about a wearable measurement. Do not give a medical interpretation or coaching advice.`;
 
 const line = (length: number) =>
   z
@@ -19,7 +23,7 @@ const line = (length: number) =>
     .max(length)
     .refine(
       (s) =>
-        !/[\r\n<>*#]|https?:|\b(?:diagnos\w*|medication\w*|disease|illness|infection|oura|hrv|sick|sleep|readiness|antidepressant\w*|prescri\w*|dosage|caused|causes|causing)\b/i.test(
+        !/[\r\n<>*#]|https?:|\b(?:diagnos\w*|medication\w*|disease|illness|infection|sick|fever|antidepressant\w*|prescri\w*|dosage|caused|causes|causing)\b/i.test(
           s,
         ),
     );
@@ -127,7 +131,10 @@ export async function planHistory(catalog: History["catalog"]) {
   const { $schema: _, ...schema } = z.toJSONSchema(planner);
   const answer = await complete(
     "history_plan",
-    planInstructions,
+    planInstructions +
+      (catalog.series.some((s) => s[1] === "Oura")
+        ? "\nOura sleep and recovery are dated by wake day. Compare Hevy or habit logs with the following morning at lag 1, or sleep with mood or cognitive tests on the same day at lag 0. Use median for Oura factors. Avoid comparisons between related Oura scores."
+        : ""),
     JSON.stringify(catalog),
     schema,
     48000,
@@ -143,20 +150,30 @@ export async function interpret(
   facts: Fact[],
   context?: ReturnType<History["investigate"]>["context"],
 ) {
-  if (!facts.length || facts.length > 20) throw new Error("Brief unavailable");
-  const observations = facts.map(({ label, detail }, index) => ({
+  const wearable = facts.some((f) => f.oura);
+  if (!facts.length || facts.length > (wearable ? 41 : 20))
+    throw new Error("Brief unavailable");
+  const observations = facts.map(({ label, detail, oura }, index) => ({
     index,
+    ...(oura && { source: "Oura" }),
     label,
     detail,
   }));
   const input = JSON.stringify(
     context ? { observations, context } : observations,
   );
-  if (input.length > (context ? 11000 : 3600))
+  if (
+    input.length >
+    (context ? (wearable ? 14000 : 11000) : wearable ? 8000 : 3600)
+  )
     throw new Error("Brief input too long");
   const answer = await complete(
     "daily_brief",
-    instructions + (context ? historyInstructions : ""),
+    instructions +
+      (wearable
+        ? wearableInstructions
+        : "\nNo wearable readings are supplied. Do not mention sleep, heart measurements or Oura.") +
+      (context ? historyInstructions : ""),
     input,
     reportSchema,
     85000,
@@ -167,6 +184,28 @@ export async function interpret(
   const allNumbers = (s: string) => s.match(/\d+(?:\.\d+)?/g) ?? [];
   const measured = new Set(cited.flatMap((f) => allNumbers(f.detail)));
   const copy = Object.values(text).join(" ");
+  const ringEvidence = cited.filter((f) => f.oura);
+  const supports = (id: string) =>
+    ringEvidence.some((f) => f.metric === id || f.overlay === id);
+  if (
+    (!ringEvidence.length &&
+      /\b(?:oura|hrv|rhr|sleep\w*|slept|readiness|heart rate|blood oxygen|temperature|steps)\b/i.test(
+        copy,
+      )) ||
+    (/\b(?:hrv|heart rate variability)\b/i.test(copy) && !supports("hrv")) ||
+    (/\b(?:rhr|resting heart rate)\b/i.test(copy) && !supports("rhr")) ||
+    (/\b(?:slept|(?:shorter|longer|less|more) sleep|sleep duration)\b/i.test(
+      copy,
+    ) &&
+      !supports("sleep")) ||
+    (/\bsleep score\b/i.test(copy) && !supports("sleepScore")) ||
+    (/\btemperature\b/i.test(copy) &&
+      !supports("temperature") &&
+      !supports("tempTrend")) ||
+    (/\bblood oxygen\b/i.test(copy) && !supports("oxygen")) ||
+    (/\breadiness\b/i.test(copy) && !supports("readiness"))
+  )
+    throw new Error("Unsupported wearable claim");
   if (allNumbers(copy).some((n) => !measured.has(n)))
     throw new Error("Unsupported value");
   if (context) {

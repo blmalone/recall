@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
+import { ringFacts, ringTracks } from "./brief-oura";
 import { median, readingFor, type FocusCheck, type WorkRating } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
 import { buildModel, groupDifference, mean, type Metric } from "./metrics";
-import type { Habit, Settings, WorkoutDetail } from "./types";
+import type { Habit, Ring, Settings, WorkoutDetail } from "./types";
 
 // No general-purpose query language, external tools or access to a database.
 // The planner may reference only numbered series in this account's snapshot.
@@ -227,6 +228,8 @@ export function checkHistory(
     lag < 0 ||
     lag > 7 ||
     (a.group === "Hevy" && b.group === "Hevy" && !lag) ||
+    (a.group === "Oura" && b.group === "Oura" && !lag) ||
+    (a.group === "Oura" && split === "logged") ||
     (a.group === "HabitKit" &&
       b.group === "HabitKit" &&
       !lag &&
@@ -298,6 +301,7 @@ export function checkHistory(
     a.standalone || b.standalone ? " Hevy session days only." : "";
   return {
     metric: b.id,
+    ...((a.group === "Oura" || b.group === "Oura") && { oura: true }),
     label: a.name + " → " + b.name + " (" + timing + ")",
     detail: `${window === "all" ? "All history" : window + " days"} · ${highLabel} → ${value(b, yes.avg)} avg (${yes.n} days) · ${lowLabel} → ${value(b, no.avg)} (${no.n} days) · ${change}. ${range.length - pairs.length} unpaired.${input}${context}`,
     paired: true,
@@ -328,9 +332,11 @@ function clock(time: string, zone: string) {
   }).format(new Date(time));
 }
 
-export function prepareHistory(source: HistoryInput) {
+export function prepareHistory(source: HistoryInput, ring?: Ring) {
   const { today, settings, focus, workRatings, includeDetails } = source;
   const { tracks, journal, sessions } = tracksFor(source);
+  const wearable = ring ? ringTracks(ring, today) : [];
+  tracks.push(...wearable);
   const rows = tracks
     .flatMap((track) => {
       const d = describe(track, today);
@@ -369,7 +375,7 @@ export function prepareHistory(source: HistoryInput) {
       .map((day) => ago(today, day)),
   };
   const recent = index
-    .filter((row) => row.age <= 7)
+    .filter((row) => row.age <= 7 && row.track.group !== "Oura")
     .slice(0, 12)
     .map((row) => row.fact);
   const weekly: Fact[] = [];
@@ -404,6 +410,7 @@ export function prepareHistory(source: HistoryInput) {
     if (weekly.length === 3) break;
   }
   recent.push(...weekly);
+  recent.push(...ringFacts(wearable, today));
   if (includeDetails && journalAges.length && journalAges[0] <= 7) {
     const e = journal[shift(today, -journalAges[0])].entry;
     if (Object.keys(e).some((k) => k !== "mood"))
@@ -453,6 +460,8 @@ export function prepareHistory(source: HistoryInput) {
     for (const age of offsets) {
       if (!Number.isInteger(age) || age < 0 || age > 40000) continue;
       const day = shift(today, -age);
+      // Keep the example days useful across providers even with many
+      // wearable measurements on the same day.
       const samples = index.flatMap(({ track }, i) => {
         const v = track.values[day];
         return v == null ||
@@ -492,6 +501,11 @@ export function prepareHistory(source: HistoryInput) {
         tests: tests.length ? tests : undefined,
         work: workRatings[day]?.score,
         measurements: samples
+          .sort(
+            ([i], [j]) =>
+              Number(index[i].track.group === "Oura") -
+              Number(index[j].track.group === "Oura"),
+          )
           .slice(0, 24)
           .map(([i, v]) => [index[i].track.name, v, index[i].track.unit]),
       };

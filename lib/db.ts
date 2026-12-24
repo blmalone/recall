@@ -78,7 +78,7 @@ export async function dashboard(owner: string, email: string) {
   return transaction(owner, async (sql) => {
     const settings = await preferences(sql);
     const [brief] =
-      await sql`select enabled,scope,report_day::text,report from health.daily_briefs`;
+      await sql`select enabled,scope,oura_enabled,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
     // Show today's brief with the first paint. No fingerprint, past report
     // or attempt timestamps need to leave the server.
@@ -101,6 +101,7 @@ export async function dashboard(owner: string, email: string) {
               available,
               enabled: !!brief?.enabled,
               scope: brief?.scope ?? "summary",
+              ...(brief?.enabled && brief.oura_enabled && { oura: true }),
               saved,
             }
           : undefined,
@@ -245,6 +246,13 @@ async function clearBrief(sql: Tx, scope?: "journal" | "expanded") {
   // reserving a generation in a transaction that hasn't committed yet.
   await sql`update health.daily_briefs set request_id=null, report_day=null, report=null
     where enabled and (${scope == null} or scope='journal' or (${scope === "expanded"} and scope='history'))`;
+}
+
+// Connecting a different ring must never carry permission over from
+// the old one. Also cancel any brief being generated from that source.
+async function forgetBriefRing(sql: Tx) {
+  await sql`update health.daily_briefs set oura_enabled=false,
+    request_id=null,report_day=null,report=null where oura_enabled`;
 }
 
 async function deleteTest(
@@ -586,10 +594,12 @@ export async function connectOura(
     };
   const vault = seal(owner, "oura", grant);
   return transaction(owner, async (sql) => {
-    if (!rev) return snapshot(sql, "oura", null, {}, vault, null);
-    verifyWrite(
-      await sql`update health.sources set vault=${vault},snapshot=snapshot-'saved',synced_at=null,subscribed_until=null,notified_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
-    );
+    if (!rev) await snapshot(sql, "oura", null, {}, vault, null);
+    else
+      verifyWrite(
+        await sql`update health.sources set vault=${vault},snapshot=snapshot-'saved',synced_at=null,subscribed_until=null,notified_at=null,revision=gen_random_uuid() where provider='oura' and revision=${rev} returning provider`,
+      );
+    await forgetBriefRing(sql);
   });
 }
 // Reuse the client without exposing it to the browser or combining it with
@@ -640,6 +650,22 @@ function ouraAccess(owner: string) {
     };
   });
 }
+// Run only for a reserved brief. No wearable data comes from the caller.
+// Use daily measurements, including overnight HR, without retrieving pulse
+// traces or activity descriptions. The readings live for this request only.
+export async function briefRing(owner: string, today: string, full: boolean) {
+  const source = await ouraAccess(owner);
+  const start = full ? "2013-01-01" : shift(today, -90);
+  const result = await history(
+    source.access,
+    start,
+    today,
+    source.scopes,
+    true,
+  );
+  return result.ring;
+}
+
 export async function syncOura(
   owner: string,
   full: boolean,
@@ -773,7 +799,8 @@ export async function details(owner: string, id: string) {
 export function remove(owner: string, name: Provider) {
   return transaction(owner, async (sql) => {
     await sql`delete from health.sources where provider=${name}`;
-    if (name !== "oura") await clearBrief(sql);
+    if (name === "oura") await forgetBriefRing(sql);
+    else await clearBrief(sql);
   });
 }
 

@@ -2977,3 +2977,121 @@ test("a saved brief opens immediately and its sleep comparison opens both 90-day
     page.getByRole("button", { name: "90D", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 });
+
+test("owner phone brief shows which sources were used and handles repeated refreshes, retry and opt-out", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const data = sample();
+  for (const s of Object.values(data.sources)) s.connected = false;
+  const day = dayAt(new Date(), data.settings.zone);
+  const calls: boolean[] = [];
+  let count = 0;
+  let include = true;
+  let release: (() => void) | undefined;
+  const report = () => ({
+    at: new Date().toISOString(),
+    headline: "A quieter night " + count,
+    insight: "Your overnight HRV was near your average.",
+    watch: "See how you feel after lunch.",
+    evidence: [
+      {
+        metric: "hrv",
+        label: "HRV",
+        detail: "Today · 65 ms",
+        oura: true,
+        through: day,
+      },
+    ],
+    sources: ["Mood", "Hevy", "Oura"],
+  });
+  await page.route("**/api/dashboard", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          viewTag: "fixture",
+          dailyBrief: {
+            enabled: true,
+            available: true,
+            scope: "summary",
+            unlimited: true,
+            oura: include,
+            saved: include ? { day, report: report() } : undefined,
+          },
+        },
+      });
+    const body = route.request().postDataJSON();
+    if (body.op === "briefPreference") {
+      expect(body).toEqual({
+        op: "briefPreference",
+        enabled: true,
+        scope: "summary",
+      });
+      include = false;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (body.op !== "dailyBrief") return route.abort();
+    calls.push(body.refresh);
+    if (!include)
+      return route.fulfill({
+        json: { day, state: "available", canRefresh: true },
+      });
+    if (body.refresh) {
+      if (!count)
+        await new Promise<void>((r) => {
+          release = r;
+        });
+      count++;
+    }
+    const missing = count === 2;
+    return route.fulfill({
+      json: {
+        day,
+        state: missing ? "ouraUnavailable" : "ready",
+        report: missing
+          ? { ...report(), headline: "A quieter night 1" }
+          : report(),
+        canRefresh: true,
+      },
+    });
+  });
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Today’s brief" });
+  const refresh = card.getByRole("button", { name: "Refresh brief" });
+  await expect(refresh).toBeInViewport();
+  await expect(card.locator(".briefOvernight")).toHaveCount(0);
+  await expect.poll(() => calls).toEqual([false]);
+  await card.getByText("See why").click();
+  await expect(card.getByText("AI · Mood · Hevy · Oura")).toBeVisible();
+  await expect(card.getByText("Today · 65 ms")).toBeVisible();
+  await noOverflow(page);
+  await refresh.click();
+  await expect(refresh).toBeDisabled();
+  await expect.poll(() => !!release).toBe(true);
+  release?.();
+  await expect(card).toContainText("A quieter night 1");
+  await refresh.click();
+  await expect(card).toContainText("Oura unavailable");
+  await expect(card).toContainText("A quieter night 1");
+  await refresh.click();
+  await expect(card).toContainText("A quieter night 3");
+  expect(calls).toEqual([false, true, true, true]);
+  await card.getByRole("button", { name: "Daily brief settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Daily brief" });
+  await expect(dialog).toContainText("Each refresh uses API credit");
+  const toggle = dialog.getByRole("checkbox", {
+    name: /Include Oura readings/,
+  });
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await noOverflow(page);
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(
+    card.getByRole("button", { name: "Generate brief" }),
+  ).toBeVisible();
+  await expect(refresh).toHaveCount(0);
+  await expect(card.getByText("A quieter night 3")).toHaveCount(0);
+  await expect(card.locator(".briefOvernight")).toBeVisible();
+  expect(calls).toEqual([false, true, true, true, false]);
+});

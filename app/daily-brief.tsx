@@ -31,8 +31,9 @@ export function BriefSettings({
   const [error, setError] = useState("");
   const { enabled } = status;
   const [scope, setScope] = useState<BriefScope>("history");
+  const [oura, setOura] = useState(false);
   const expanded = scope !== "summary";
-  const changed = !enabled || scope !== status.scope;
+  const changed = !enabled || scope !== status.scope || oura !== !!status.oura;
   async function change(next: boolean) {
     setSaving(true);
     setError("");
@@ -41,6 +42,7 @@ export function BriefSettings({
         op: "briefPreference",
         enabled: next,
         ...(next ? { scope } : {}),
+        ...(next && oura && status.oura != null ? { oura: true } : {}),
       });
       if (!(await reload())) throw new Error();
       setOpen(false);
@@ -66,6 +68,7 @@ export function BriefSettings({
         onClick={() => {
           setError("");
           setScope(enabled ? (status.scope ?? "summary") : "history");
+          setOura(!!status.oura);
           setOpen(true);
         }}
       >
@@ -103,7 +106,9 @@ export function BriefSettings({
         >
           <div className="briefConsent">
             <p>
-              GPT‑6.3 Astra writes one brief a day, plus an optional update.
+              {status.unlimited
+                ? "Daily with GPT‑6.3 Astra. Refresh anytime. Each refresh uses API credit."
+                : "GPT‑6.3 Astra writes one brief a day, plus an optional update."}
             </p>
             <fieldset className="segmented" aria-label="Brief history">
               <button
@@ -125,9 +130,25 @@ export function BriefSettings({
             </fieldset>
             <p>
               {expanded
-                ? "OpenAI can compare Hevy workouts, habits, mood and focus across all days. It gets exercise and habit names, selected logs and any saved height and weight."
-                : "OpenAI gets 90-day summaries of workouts, habit counts, mood and focus. No names or journal details."}
+                ? "OpenAI gets exercise and habit names, selected logs, mood, focus and any saved height and weight."
+                : "OpenAI gets workout totals, habit counts, mood and focus. No names or journal details."}
             </p>
+            {status.oura != null && (
+              <label className="briefJournal">
+                <input
+                  type="checkbox"
+                  checked={oura}
+                  disabled={saving}
+                  onChange={(e) => setOura(e.target.checked)}
+                />
+                <span>
+                  Include Oura readings
+                  <small>
+                    Send daily ring data to OpenAI with Oura’s permission.
+                  </small>
+                </span>
+              </label>
+            )}
             {expanded && (
               <label className="briefJournal">
                 <input
@@ -147,8 +168,9 @@ export function BriefSettings({
               </label>
             )}
             <small>
-              Oura is analyzed separately on this device. OpenAI may retain
-              requests for up to 30 days.{" "}
+              {status.oura == null &&
+                "Oura is analyzed separately on this device. "}
+              OpenAI may retain requests for up to 30 days.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy <ArrowUpRight />
               </a>
@@ -190,7 +212,9 @@ function useReport({ model, busy, reload }: Controls) {
   const enabled = data.dailyBrief?.enabled && data.dailyBrief.available;
   const saved = data.dailyBrief?.saved;
   const [view, setView] = useState<BriefView | undefined>(() =>
-    enabled && saved?.day === today ? { ...saved, state: "ready" } : undefined,
+    enabled && saved?.day === today
+      ? { ...saved, state: "ready", canRefresh: data.dailyBrief?.unlimited }
+      : undefined,
   );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -206,7 +230,7 @@ function useReport({ model, busy, reload }: Controls) {
       if (document.visibilityState !== "visible") return;
       const refresh = manual.current;
       manual.current = false;
-      setLoading(refresh);
+      if (refresh) setLoading(true);
       setError("");
       try {
         const next = await api<BriefView>({ op: "dailyBrief", refresh });
@@ -253,48 +277,80 @@ function useReport({ model, busy, reload }: Controls) {
     loading,
     error,
     refresh() {
-      manual.current = !!view?.canRefresh && !error;
+      if (loading || manual.current) return;
+      manual.current =
+        !!view?.canRefresh && (!error || !!data.dailyBrief?.unlimited);
+      setLoading(true);
       setVersion((v) => v + 1);
     },
   };
 }
 
+function briefStatus(status?: Status, view?: BriefView) {
+  if (status?.enabled && !status.available) return "AI is unavailable.";
+  switch (view?.state) {
+    case "empty":
+      return "Log your mood, take a focus test or add a workout to start.";
+    case "ouraUnavailable":
+      return view.report
+        ? "Oura unavailable. Showing the previous brief."
+        : "No recent Oura readings. Sync your ring and retry.";
+    case "limit":
+      return "Daily limit reached. Your next brief is tomorrow.";
+    case "failed":
+      if (status?.unlimited)
+        return view.report
+          ? "Couldn’t refresh. Showing the previous brief."
+          : "Couldn’t generate your brief.";
+      return view.canRefresh
+        ? "No brief yet. You can try once more today."
+        : "Couldn’t update. Try again tomorrow.";
+    case "changed":
+      return "New data available.";
+  }
+}
+
 export function DailyBrief(
   props: Controls & { ring: ReturnType<typeof overnight> },
 ) {
-  const { model, ring, trend, reload } = props;
+  const { model, trend, reload } = props;
   const { data, today } = model;
   const status = data.dailyBrief;
   const { view, error, loading, refresh } = useReport(props);
   const report = view?.report;
+  const ring = report?.sources?.includes("Oura") ? undefined : props.ring;
   const active = status?.enabled;
   const state = view?.state;
+  const showRefresh = !!(status?.unlimited && status.available && report);
   const facts: Fact[] = [
     ...(report?.evidence ?? []),
     ...(ring?.evidence ?? []),
   ];
   const waiting = active && status.available && !error && (!view || loading);
-  const explanation =
-    !status?.available && active
-      ? "AI is unavailable."
-      : state === "empty"
-        ? "Log your mood, take a focus test or add a workout to start."
-        : state === "limit"
-          ? "Daily limit reached. Your next brief is tomorrow."
-          : state === "failed"
-            ? view?.canRefresh
-              ? "No brief yet. You can try once more today."
-              : "Couldn’t update. Try again tomorrow."
-            : state === "changed"
-              ? "New data available."
-              : undefined;
+  const explanation = briefStatus(status, view);
   return (
     <section className="panel dailyBrief" aria-label="Today’s brief">
       <div className="row briefTop">
         <h2>
           <Sunrise /> Today’s brief
         </h2>
-        {status && <BriefSettings status={status} reload={reload} compact />}
+        {status && (
+          <div className="briefActions">
+            {showRefresh && (
+              <button
+                type="button"
+                className="link briefRefresh"
+                aria-label="Refresh brief"
+                title="Generate a new brief using API credit"
+                onClick={refresh}
+                disabled={waiting || !!props.busy || !view?.canRefresh}
+              >
+                <RefreshCw className={waiting ? "spin" : undefined} /> Refresh
+              </button>
+            )}
+            <BriefSettings status={status} reload={reload} compact />
+          </div>
+        )}
       </div>
       {report && (
         <div className="briefCopy">
@@ -327,7 +383,7 @@ export function DailyBrief(
           ) : (
             (error || explanation) && <span>{error || explanation}</span>
           )}
-          {!waiting && (error || view?.canRefresh) && (
+          {!showRefresh && !waiting && (error || view?.canRefresh) && (
             <button
               className="link"
               type="button"
@@ -335,7 +391,11 @@ export function DailyBrief(
               onClick={refresh}
             >
               <RefreshCw />
-              {error || state === "failed" ? "Retry" : "Update brief"}
+              {error || state === "failed" || state === "ouraUnavailable"
+                ? "Retry"
+                : state === "available"
+                  ? "Generate brief"
+                  : "Update brief"}
             </button>
           )}
         </div>

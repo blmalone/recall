@@ -45,8 +45,8 @@ export default function Privacy() {
         habits and workouts. Baseline saves the encrypted connection. By
         default, API readings stay in the open view. A site owner with written
         approval from Oura can configure storage of daily summaries. Settings
-        explains which mode is active. Individual samples and comparisons are
-        never saved to the database or a server cache.
+        explains which mode is active. Individual heart rate samples aren’t
+        stored. A separate choice for the owner’s AI brief is described below.
       </p>
       <p>
         You can also import a personal Oura export. The browser reads the ZIP or
@@ -118,8 +118,9 @@ export default function Privacy() {
       <h2>Optional AI brief</h2>
       <p>
         AI starts off. Each person chooses whether to use it. OpenAI processes
-        one brief when you open Overview for the day and an optional update if
-        your data changes.
+        one brief when you open Overview for the day. Invited members can
+        request one update if their data changes. The owner can refresh their
+        own brief at any time. Each refresh sends a new request.
       </p>
       <p>
         <strong>90-day summary</strong> sends calculated totals and comparisons
@@ -143,9 +144,17 @@ export default function Privacy() {
         when sharing them.
       </p>
       <p>
-        Baseline never sends sign-in details, provider credentials, Oura
-        readings or comparisons derived from Oura to OpenAI. It calculates Oura
-        comparisons in your browser.
+        <strong>Include Oura readings</strong> is off by default. With Oura’s
+        permission, the owner can include their own daily sleep, recovery,
+        heart, activity and stress measurements in OpenAI requests. These
+        include recent values, averages and comparisons. The encrypted brief can
+        contain the readings it cites. Disconnecting or reconnecting Oura clears
+        that brief and turns off sharing. Invited members’ Oura data stays out
+        of AI requests.
+      </p>
+      <p>
+        Baseline excludes individual pulse samples, uploaded Oura files, sign-in
+        details and provider credentials from AI requests.
       </p>
       <p>
         Baseline asks OpenAI to disable response storage. OpenAI may keep
@@ -160,7 +169,8 @@ export default function Privacy() {
         . Baseline keeps one encrypted brief until it is replaced or cleared.
         Changing access clears the saved brief. Turning it off in Settings stops
         new requests. Requests already sent cannot be recalled. The last two
-        request times stay on file to enforce the daily limit.
+        request times stay on file to prevent duplicate requests and enforce the
+        daily limit for invited members.
       </p>
       <h2>Storage and sharing</h2>
       <p>

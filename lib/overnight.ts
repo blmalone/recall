@@ -10,8 +10,8 @@ import {
 } from "./metrics";
 import type { Fact } from "./brief-facts";
 
-// Rendered in the browser. No ring data or comparison derived from it
-// is included in the model input, the refresh request or the saved brief.
+// A browser-only fallback. The optional owner brief fetches and checks
+// its own numerical observations independently of this local copy.
 export function overnight(model: Model) {
   const { metrics, today } = model;
   const dates = days(shift(today, -30), shift(today, -1));

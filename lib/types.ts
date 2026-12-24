@@ -102,6 +102,8 @@ export type Dashboard = {
   dailyBrief?: {
     available: boolean;
     enabled: boolean;
+    unlimited?: boolean;
+    oura?: boolean;
     scope: BriefScope;
     saved?: { day: string; report: BriefReport };
   };

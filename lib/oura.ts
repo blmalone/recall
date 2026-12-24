@@ -229,6 +229,7 @@ export async function history(
   start: string,
   today: string,
   scopes = standard.split(" "),
+  dailyOnly = false,
 ) {
   const values: Ring = {};
   let activities: RingActivity[] | undefined;
@@ -237,14 +238,16 @@ export async function history(
   const controller = new AbortController();
   const stop = AbortSignal.any([
     controller.signal,
-    AbortSignal.timeout(105000),
+    // Briefs also need time for analysis inside the same request.
+    AbortSignal.timeout(dailyOnly ? 22000 : 105000),
   ]);
   async function read(endpoint: Endpoint) {
     const url = new URL(apiRoot + endpoint);
     url.searchParams.set("start_date", start);
     url.searchParams.set("end_date", shift(today, 1));
     const fields = endpointFields(endpoint);
-    if (endpoint === "workout") fields.push("activity", "intensity", "source");
+    if (endpoint === "workout" && !dailyOnly)
+      fields.push("activity", "intensity", "source");
     url.searchParams.set("fields", fields.join(","));
     // Commit a collection only when the final page has arrived.
     const result: Ring = {};
@@ -258,12 +261,13 @@ export async function history(
           ids.add(row.id);
         }
         collect(result, endpoint, row);
-        if (endpoint === "workout") events.push(ringActivity(row));
+        if (endpoint === "workout" && !dailyOnly)
+          events.push(ringActivity(row));
       }
     }
     for (const [day, row] of Object.entries(result))
       values[day] = { ...values[day], ...row };
-    if (endpoint === "workout")
+    if (endpoint === "workout" && !dailyOnly)
       activities = replaceActivities(undefined, events, start, today);
     loaded.push(collectionNames[endpoint]);
   }

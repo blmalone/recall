@@ -288,3 +288,33 @@ test("a daily check uses alertness measured at that test and retains a neutral r
   assert.ok(found.paired);
   assert.match(found.detail, /15 days.*15 days.*No measurable gap/);
 });
+
+test("full history combines opt-in ring measurements with habits beyond 90 days", () => {
+  const data = example();
+  const ring: import("../lib/types").Ring = {
+    [today]: { sleep: 428, steps: 121212 },
+  };
+  for (let i = 1; i <= 260; i++) {
+    ring[day(i)] = { hrv: i % 2 ? 54 : 68, deep: 81, steps: 7601 };
+  }
+  const h = prepareHistory(data, ring);
+  const query = { ...check(h, "Piano", "HRV"), lag: 1 as const };
+  const result = h.investigate({ checks: [query], daysAgo: [0, 1] });
+  assert.ok(result.sources.includes("Oura"));
+  assert.ok(result.facts[0].oura);
+  assert.equal(result.facts[0].period, "all");
+  assert.match(
+    result.facts[0].detail,
+    /68 ms avg \(70 days\).*54 ms \(70 days\)/,
+  );
+  assert.ok(result.facts.some((f) => f.metric === "sleep"));
+  assert.doesNotMatch(
+    JSON.stringify([h.catalog, result.context]),
+    /121212|confidential|hidden-revision/,
+  );
+  assert.notEqual(h.fingerprint, prepareHistory(data).fingerprint);
+  assert.ok(
+    !h.investigate({ checks: [{ ...query, window: "90" }], daysAgo: [] })
+      .checked,
+  );
+});

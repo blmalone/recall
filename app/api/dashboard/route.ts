@@ -63,6 +63,7 @@ const action = z.discriminatedUnion("op", [
     op: z.literal("briefPreference"),
     enabled: z.boolean(),
     scope: z.enum(["summary", "history", "journal"]).optional(),
+    oura: z.boolean().optional(),
   }),
   z.strictObject({
     op: z.literal("dailyBrief"),
@@ -180,12 +181,23 @@ async function body(req: NextRequest) {
   if (!input.success) throw new Problem("Check your input and try again.");
   return input.data;
 }
+// Only a signed-in owner can request extra paid generations. The local
+// development shortcut and invited accounts retain the normal limit.
+function briefOwner(user: { member: boolean }) {
+  return !local && user.member === false;
+}
 export async function GET(req: NextRequest) {
   try {
     const user = await Effect.runPromise(identity(req));
     if (!user) return authError(req);
     const accounts = members();
     const dashboard = await db.dashboard(user.owner, user.email);
+    if (dashboard.dailyBrief) {
+      if (briefOwner(user)) dashboard.dailyBrief.unlimited = true;
+      if (briefOwner(user) && dashboard.sources.oura?.connected)
+        dashboard.dailyBrief.oura = !!dashboard.dailyBrief.oura;
+      else delete dashboard.dailyBrief.oura;
+    }
     const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
     if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);
@@ -219,10 +231,15 @@ export async function POST(req: NextRequest) {
     const a = await body(req);
     switch (a.op) {
       case "briefPreference":
-        await setBriefPreference(owner, a.enabled, a.scope);
+        if (a.oura && !briefOwner(user))
+          throw new Problem(
+            "Oura briefs are unavailable for this account.",
+            403,
+          );
+        await setBriefPreference(owner, a.enabled, a.scope, a.oura);
         break;
       case "dailyBrief":
-        return json(await dailyBrief(owner, a.refresh));
+        return json(await dailyBrief(owner, a.refresh, briefOwner(user)));
       case "invite": {
         const account = accounts.find((m) => m.email === a.email);
         if (!account || user.member)

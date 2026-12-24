@@ -253,7 +253,9 @@ export function Overview({
           "/" +
           data.dailyBrief?.enabled +
           "/" +
-          data.dailyBrief?.scope
+          data.dailyBrief?.scope +
+          "/" +
+          data.dailyBrief?.oura
         }
         {...controls}
         ring={ringNote}

@@ -1,6 +1,8 @@
 import { dayAt, days, shift } from "./calendar";
 import { groupDifference, mean } from "./metrics";
-import type { Habit, Workout } from "./types";
+import type { Habit, Ring, Workout } from "./types";
+import { ringFacts, ringTracks } from "./brief-oura";
+import { checkHistory } from "./brief-history";
 
 // The 90-day summary uses only these fields. In particular,
 // combined workout-day totals can include Oura and are never used here.
@@ -22,6 +24,7 @@ export type BriefInput = {
   }[];
 };
 export type Fact = {
+  oura?: boolean;
   metric: string;
   label: string;
   detail: string;
@@ -36,7 +39,7 @@ export type Fact = {
 type Series = Record<string, number>;
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export function briefFacts(input: BriefInput): Fact[] {
+export function briefFacts(input: BriefInput, ring?: Ring): Fact[] {
   const { today, zone, mood, work } = input;
   const recent = days(shift(today, -7), shift(today, -1));
   const previous = days(shift(today, -14), shift(today, -8));
@@ -207,5 +210,67 @@ export function briefFacts(input: BriefInput): Fact[] {
       });
     }
   }
+  if (ring) {
+    const tracks = ringTracks(ring, today);
+    const readings = ringFacts(tracks, today);
+    if (readings.length) {
+      facts.push(...readings);
+      const hrv = tracks.find((t) => t.id === "hrv");
+      const sleep = tracks.find((t) => t.id === "sleep");
+      if (hrv && session) {
+        const logs = Object.fromEntries(
+          history.filter(covered).map((d) => [d, training[d] ? 1 : 0]),
+        );
+        const fact = checkHistory(
+          [
+            {
+              group: "Hevy",
+              id: "workouts",
+              name: "Hevy log",
+              unit: "sessions",
+              values: logs,
+            },
+            hrv,
+          ],
+          today,
+          { factor: 0, outcome: 1, lag: 1, split: "logged", window: "90" },
+        );
+        if (fact) facts.push(fact);
+      }
+      if (sleep) {
+        for (const outcome of [
+          {
+            group: "Focus",
+            id: "reaction",
+            name: "Reaction time",
+            unit: "ms",
+            values: reaction,
+          },
+          { group: "Mood", id: "mood", name: "Mood", unit: "/5", values: mood },
+        ] as const) {
+          const fact = checkHistory([sleep, outcome], today, {
+            factor: 0,
+            outcome: 1,
+            lag: 0,
+            split: "median",
+            window: "90",
+          });
+          if (fact) facts.push(fact);
+        }
+      }
+    }
+  }
   return facts;
+}
+
+export function summarySources(facts: Fact[]) {
+  const groups = new Set<string>();
+  for (const fact of facts) {
+    if (fact.oura) groups.add("Oura");
+    else if (fact.metric === "logged") groups.add("HabitKit");
+    else if (fact.metric === "mood") groups.add("Mood");
+    else if (["training", "workouts"].includes(fact.metric)) groups.add("Hevy");
+    else groups.add("Focus");
+  }
+  return [...groups];
 }

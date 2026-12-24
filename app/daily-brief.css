@@ -4,6 +4,7 @@
   background: linear-gradient(110deg, #182422, var(--panel) 58%);
 }
 .briefTop > h2,
+.briefActions,
 .briefStatus,
 .briefStatus span,
 .briefEvidence summary,
@@ -35,6 +36,15 @@
 .briefConfig svg {
   width: 16px;
   height: 16px;
+}
+.briefRefresh {
+  min-height: 44px;
+  margin-block: -10px;
+  font-size: 13px;
+}
+.briefRefresh svg {
+  width: 14px;
+  height: 14px;
 }
 .briefCopy {
   margin: 13px 0;
@@ -172,8 +182,9 @@
   padding-top: 13px;
 }
 .briefConsent {
+  --brief-gap: 14px;
   display: grid;
-  gap: 14px;
+  gap: var(--brief-gap);
 }
 .briefConsent p {
   color: var(--sub);
@@ -200,6 +211,10 @@
   border-block: 1px solid var(--line);
   cursor: pointer;
 }
+.briefJournal + .briefJournal {
+  border-top: none;
+  margin-top: calc(-1 * var(--brief-gap));
+}
 @media (max-height: 680px) {
   dialog:has(.briefConsent) {
     max-height: calc(100dvh - 16px);
@@ -211,7 +226,7 @@
     margin-bottom: 7px;
   }
   .briefConsent {
-    gap: 9px;
+    --brief-gap: 8px;
   }
   .briefConsent p {
     font-size: 13px;
@@ -251,6 +266,12 @@
   }
 }
 @media (max-width: 359px) {
+  .briefActions {
+    gap: 4px;
+  }
+  .briefRefresh {
+    font-size: 12px;
+  }
   .briefTop > h2,
   .briefTop .link {
     font-size: 12px;

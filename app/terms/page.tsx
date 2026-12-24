@@ -17,8 +17,8 @@ export default function Terms() {
       <p>
         Connect only accounts you control. Keep credentials and devices secure.
         Use information only for personal tracking. Do not share credentials,
-        redistribute readings, feed Oura data to AI services or try to bypass
-        access controls.
+        redistribute readings or try to bypass access controls. Only enable Oura
+        readings for AI if Oura has authorized that use.
       </p>
       <p>
         Connections are optional. Provider terms, including the{" "}

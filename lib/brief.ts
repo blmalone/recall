@@ -1,12 +1,23 @@
 import { createHash, randomUUID } from "node:crypto";
 import { dayAt, shift } from "./calendar";
-import { briefFacts, type BriefInput, type Fact } from "./brief-facts";
+import {
+  briefFacts,
+  summarySources,
+  type BriefInput,
+  type Fact,
+} from "./brief-facts";
 import { interpret, planHistory } from "./brief-model";
 import { prepareHistory, type History } from "./brief-history";
-import { preferences, trackingRecords, transaction, type Tx } from "./db";
+import {
+  briefRing,
+  preferences,
+  trackingRecords,
+  transaction,
+  type Tx,
+} from "./db";
 import { keyReady, seal, unseal } from "./vault";
 import { Problem } from "./types";
-import type { BriefScope, Settings, Workout, Exercise } from "./types";
+import type { BriefScope, Ring, Settings, Workout, Exercise } from "./types";
 import type { JournalEntry } from "./journal";
 
 export type BriefReport = Awaited<ReturnType<typeof interpret>> & {
@@ -16,17 +27,29 @@ export type BriefReport = Awaited<ReturnType<typeof interpret>> & {
 };
 export type BriefView = {
   day: string;
-  state: "ready" | "empty" | "working" | "failed" | "changed" | "limit";
+  state:
+    | "ready"
+    | "empty"
+    | "working"
+    | "failed"
+    | "changed"
+    | "limit"
+    | "available"
+    | "ouraUnavailable";
   report?: BriefReport;
   canRefresh?: boolean;
 };
 type Stored = { report: BriefReport; fingerprint: string };
-type Claim = {
-  id: string;
-  day: string;
+type Material = {
   facts: Fact[];
   history?: History;
   fingerprint: string;
+};
+type Claim = {
+  id: string;
+  day: string;
+  scope: BriefScope;
+  prepared?: Material;
   prior?: BriefReport;
   canRetry: boolean;
 };
@@ -40,29 +63,41 @@ export async function setBriefPreference(
   owner: string,
   enabled: boolean,
   scope: BriefScope = "summary",
+  oura = false,
 ) {
   if (enabled) configured();
   await transaction(owner, async (sql) => {
     if (enabled) {
-      await sql`insert into health.daily_briefs (enabled,scope) values (true,${scope})
+      if (oura) {
+        if (owner.startsWith("member:") || owner === "local")
+          throw new Problem(
+            "Oura briefs are unavailable for this account.",
+            403,
+          );
+        const [connected] =
+          await sql`select 1 from health.sources where provider='oura' and vault is not null for share`;
+        if (!connected) throw new Problem("Connect Oura first.");
+      }
+      await sql`insert into health.daily_briefs (enabled,scope,oura_enabled) values (true,${scope},${oura})
         on conflict (owner) do update set enabled=true,scope=excluded.scope,
+        oura_enabled=excluded.oura_enabled,
         request_id=null, report=null, report_day=null
-        where not daily_briefs.enabled or daily_briefs.scope<>excluded.scope`;
+        where not daily_briefs.enabled or daily_briefs.scope<>excluded.scope or daily_briefs.oura_enabled<>excluded.oura_enabled`;
     } else {
-      await sql`update health.daily_briefs set enabled=false, scope='summary', request_id=null,
+      await sql`update health.daily_briefs set enabled=false, scope='summary', oura_enabled=false, request_id=null,
         report=null, report_day=null`;
     }
   });
 }
 
-// Fetch just the approved providers. Neither an uploaded ring archive nor
-// live wearable data is available to the planner or the final writer.
+// Stored sources are separate from the optional live daily readings.
 async function historyFor(
   sql: Tx,
   owner: string,
   today: string,
   settings: Settings,
   scope: BriefScope,
+  ring?: Ring,
 ) {
   const [hevy] =
     await sql`select snapshot, synced_at, vault is not null as connected,
@@ -76,16 +111,19 @@ async function historyFor(
   }));
   const includeDetails = scope === "journal";
   const records = await trackingRecords(sql, owner, includeDetails);
-  return prepareHistory({
-    today,
-    settings,
-    includeDetails,
-    ...records,
-    workouts,
-    habits: habits?.snapshot ?? [],
-    connected: !!hevy?.connected,
-    synced: hevy?.synced_at?.toISOString() ?? null,
-  });
+  return prepareHistory(
+    {
+      today,
+      settings,
+      includeDetails,
+      ...records,
+      workouts,
+      habits: habits?.snapshot ?? [],
+      connected: !!hevy?.connected,
+      synced: hevy?.synced_at?.toISOString() ?? null,
+    },
+    ring,
+  );
 }
 
 async function observations(
@@ -93,10 +131,10 @@ async function observations(
   owner: string,
   today: string,
   zone: string,
+  ring?: Ring,
 ) {
   const from = shift(today, -90);
-  // No Oura source (including uploads), credentials, workout detail or inputs
-  // supplied by the caller enter this calculation.
+  // No uploaded archive, credentials, text or caller-supplied observations.
   const sources =
     await sql`select provider, snapshot, synced_at, vault is not null as connected
     from health.sources where provider in ('hevy','habitkit')`;
@@ -118,19 +156,43 @@ async function observations(
     ).mood;
     if (rating != null) mood[row.day] = rating;
   }
-  return briefFacts({
-    today,
-    zone,
-    mood,
-    tests,
-    work: Object.fromEntries(work.map((row) => [row.day, row.score])),
-    hevyThrough:
-      hevy?.connected && hevy.synced_at
-        ? shift(dayAt(hevy.synced_at, zone), -1)
-        : undefined,
-    workouts: hevy?.snapshot ?? [],
-    habits: sources.find((s) => s.provider === "habitkit")?.snapshot ?? [],
-  });
+  return briefFacts(
+    {
+      today,
+      zone,
+      mood,
+      tests,
+      work: Object.fromEntries(work.map((row) => [row.day, row.score])),
+      hevyThrough:
+        hevy?.connected && hevy.synced_at
+          ? shift(dayAt(hevy.synced_at, zone), -1)
+          : undefined,
+      workouts: hevy?.snapshot ?? [],
+      habits: sources.find((s) => s.provider === "habitkit")?.snapshot ?? [],
+    },
+    ring,
+  );
+}
+
+async function material(
+  sql: Tx,
+  owner: string,
+  day: string,
+  settings: Settings,
+  scope: BriefScope,
+  ring?: Ring,
+): Promise<Material> {
+  const history =
+    scope === "history" || scope === "journal"
+      ? await historyFor(sql, owner, day, settings, scope, ring)
+      : undefined;
+  const facts =
+    history?.facts ??
+    (await observations(sql, owner, day, settings.zone, ring));
+  const fingerprint =
+    history?.fingerprint ??
+    createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+  return { history, facts, fingerprint };
 }
 
 // Reserve the call before contacting OpenAI. A simultaneous request on a
@@ -138,10 +200,11 @@ async function observations(
 async function reserve(
   owner: string,
   refresh: boolean,
+  unlimited: boolean,
 ): Promise<Claim | BriefView> {
   return transaction(owner, async (sql): Promise<Claim | BriefView> => {
     const [row] =
-      await sql`select enabled,scope,report_day::text,report,request_id,last_try,previous_try
+      await sql`select enabled,scope,oura_enabled,report_day::text,report,request_id,last_try,previous_try
       from health.daily_briefs for update`;
     if (!row?.enabled) throw new Problem("Turn on daily briefs first.", 403);
     configured();
@@ -157,26 +220,31 @@ async function reserve(
         ? unseal<Stored>(owner, "brief/" + day, row.report)
         : undefined;
     const report = saved?.report;
-    if (row.request_id && +now - +row.last_try < 165000)
+    // The route can run for 180 seconds, including the live ring fetch.
+    if (row.request_id && +now - +row.last_try < 190_000)
       return { day, state: "working", report };
     if (row.report && !saved)
       await sql`update health.daily_briefs set report_day=null, report=null`;
-    const history =
-      row.scope === "history" || row.scope === "journal"
-        ? await historyFor(sql, owner, day, settings, row.scope)
-        : undefined;
-    const facts = history?.facts ?? (await observations(sql, owner, day, zone));
-    if (!facts.length) return { day, state: "empty" };
-    const fingerprint =
-      history?.fingerprint ??
-      createHash("sha256").update(JSON.stringify(facts)).digest("hex");
-    if (saved?.fingerprint === fingerprint)
-      return { day, state: "ready", report };
-    if (used >= 2) return { day, state: "limit", report };
+    // Reserve before fetching Oura. Passive visits neither fetch a second
+    // copy of the ring history nor trigger another paid generation.
+    const useRing = unlimited && row.oura_enabled;
+    const prepared = useRing
+      ? undefined
+      : await material(sql, owner, day, settings, row.scope);
+    if (prepared && !prepared.facts.length) return { day, state: "empty" };
+    // Visiting Overview, polling and syncing must never spend another
+    // request. Only a deliberate owner refresh may reuse identical inputs.
+    if (
+      saved &&
+      (useRing || saved.fingerprint === prepared?.fingerprint) &&
+      !(unlimited && refresh)
+    )
+      return { day, state: "ready", report, canRefresh: unlimited };
+    if (!unlimited && used >= 2) return { day, state: "limit", report };
     if (!refresh && (report || used)) {
       return {
         day,
-        state: report ? "changed" : "failed",
+        state: report ? "changed" : unlimited ? "available" : "failed",
         report,
         canRefresh: true,
       };
@@ -186,11 +254,10 @@ async function reserve(
     return {
       id,
       day,
-      facts,
-      history,
-      fingerprint,
+      scope: row.scope,
+      prepared,
       prior: report,
-      canRetry: used === 0,
+      canRetry: unlimited || used === 0,
     };
   });
 }
@@ -198,16 +265,33 @@ async function reserve(
 export async function dailyBrief(
   owner: string,
   refresh: boolean,
+  unlimited = false,
 ): Promise<BriefView> {
-  const reservation = await reserve(owner, refresh);
+  const reservation = await reserve(owner, refresh, unlimited);
   if ("state" in reservation) return reservation;
-  const { id, day, facts, history, fingerprint, prior, canRetry } = reservation;
+  const { id, day, prior, canRetry, scope } = reservation;
   const invalidated = new Problem(
     "Brief settings changed. Reload to continue.",
     409,
   );
   let report: BriefReport;
+  let prepared = reservation.prepared;
   try {
+    if (!prepared) {
+      const ring = await briefRing(owner, day, scope !== "summary");
+      prepared = await transaction(owner, async (sql) => {
+        const [active] =
+          await sql`select 1 from health.daily_briefs where enabled and oura_enabled and request_id=${id} for update`;
+        const settings = await preferences(sql);
+        if (!active || dayAt(new Date(), settings.zone) !== day)
+          throw invalidated;
+        const input = await material(sql, owner, day, settings, scope, ring);
+        if (!input.facts.some((f) => f.oura))
+          throw new Error("No recent Oura readings");
+        return input;
+      });
+    }
+    const { history, facts } = prepared;
     let evidence: ReturnType<History["investigate"]> | undefined;
     if (history) {
       const plan = await planHistory(history.catalog);
@@ -225,7 +309,7 @@ export async function dailyBrief(
     report = {
       ...result,
       at: new Date().toISOString(),
-      sources: evidence?.sources,
+      sources: evidence?.sources ?? summarySources(facts),
       checked: evidence?.checked,
     };
   } catch {
@@ -235,8 +319,14 @@ export async function dailyBrief(
         sql`update health.daily_briefs set request_id=null where request_id=${id} returning owner`,
     );
     if (!released.length) throw invalidated;
-    return { day, state: "failed", report: prior, canRefresh: canRetry };
+    return {
+      day,
+      state: prepared ? "failed" : "ouraUnavailable",
+      report: prior,
+      canRefresh: canRetry,
+    };
   }
+  const { fingerprint } = prepared;
   const content = seal(owner, "brief/" + day, { report, fingerprint });
   const saved = await transaction(
     owner,
@@ -245,5 +335,5 @@ export async function dailyBrief(
   );
   // An opt-out or deletion during generation must win over a late response.
   if (!saved.length) throw invalidated;
-  return { day, state: "ready", report };
+  return { day, state: "ready", report, canRefresh: unlimited };
 }

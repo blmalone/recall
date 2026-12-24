@@ -264,3 +264,91 @@ test("recovery connects yesterday’s activity and a consistently tracked habit 
     ),
   );
 });
+
+test("daily wearable facts use waking dates, omit partial days, and pair logged workouts with the next morning", () => {
+  const data = sampleInput();
+  const ring: import("../lib/types").Ring = {};
+  data.hevyThrough = day(1);
+  for (let i = 0; i <= 90; i++) {
+    ring[day(i)] = {
+      sleep: i % 2 ? 399 : 462,
+      hrv: i % 2 ? 55 : 76,
+      rhr: 52,
+      steps: i ? 7100 : 969696,
+      stress: i ? 120 : 41111,
+    };
+    if (i > 0 && i % 2 === 0)
+      data.workouts.push({ start: day(i) + "T13:00Z", minutes: 32, sets: 8 });
+    if (i > 0) data.mood[day(i)] = i % 2 ? 3 : 4;
+  }
+  ring[day(-1)] = { hrv: 5555 };
+  delete ring[day(5)].hrv;
+  const facts = briefFacts(data, ring);
+  const find = (metric: string, paired = false) =>
+    facts.find((f) => f.metric === metric && !!f.paired === paired);
+  assert.doesNotMatch(JSON.stringify(facts), /969696|41111|5555/);
+  assert.equal(find("steps")?.through, day(1));
+  assert.equal(find("stress")?.through, day(1));
+  assert.match(find("hrv")?.detail ?? "", /^Today · 76 ms.*29 days/);
+  assert.equal(find("hrv", true)?.through, today);
+  assert.match(
+    find("hrv", true)?.detail ?? "",
+    /55 ms avg \(44 days\).*76 ms \(45 days\).*1 unpaired/,
+  );
+  const sleepMood = facts.find(
+    (f) => f.metric === "mood" && f.overlay === "sleep",
+  );
+  assert.ok(sleepMood?.oura);
+  assert.equal(sleepMood.through, day(1));
+  assert.match(sleepMood.detail, /4\/5 avg \(45 days\).*3\/5 \(45 days\)/);
+  assert.ok(!briefFacts(data).some((f) => f.oura));
+});
+
+test("the writer accepts cited ring measurements and rejects claims with missing evidence", async () => {
+  const before = process.env.OPENAI_API_KEY;
+  const initial = globalThis.fetch;
+  const data = sampleInput();
+  data.mood[today] = 4;
+  const facts = briefFacts(data, { [today]: { hrv: 57, readiness: 80 } });
+  const index = facts.findIndex((f) => f.metric === "hrv");
+  let line = "Your HRV was 57 ms.";
+  let evidence = [index];
+  try {
+    process.env.OPENAI_API_KEY = "synthetic";
+    globalThis.fetch = async () =>
+      Response.json({
+        status: "completed",
+        model,
+        output: [
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  headline: "Overnight readings",
+                  insight: line,
+                  watch: "Compare tomorrow’s reading.",
+                  evidence,
+                }),
+              },
+            ],
+          },
+        ],
+      });
+    assert.equal((await interpret(facts)).evidence[0].metric, "hrv");
+    line = "Your resting heart rate fell.";
+    await assert.rejects(interpret(facts), /Unsupported wearable/);
+    line = "Your readiness rose.";
+    await assert.rejects(interpret(facts), /Unsupported wearable/);
+    line = "Your HRV was low.";
+    evidence = [0];
+    await assert.rejects(interpret(facts), /Unsupported wearable/);
+    line = "Your sleep suggests an infection.";
+    await assert.rejects(interpret(facts));
+  } finally {
+    globalThis.fetch = initial;
+    if (before == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = before;
+  }
+});

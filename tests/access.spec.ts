@@ -728,7 +728,7 @@ test("owner passkey opens the same dashboard, requires Google to change and revo
 });
 
 // Only synthetic data and a stubbed Responses API are used here.
-test("daily briefs require a matching session, minimize data, share a daily limit across tabs and honor deletion", async () => {
+test("daily briefs require a matching session, minimize data, share work across tabs and honor deletion", async () => {
   await clean();
   const auth = await import("../lib/auth");
   const dashboard = await import("../app/api/dashboard/route");
@@ -806,6 +806,7 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     release?.();
     const first = await (await pending).json();
     expect(first.state).toBe("ready");
+    expect(first.canRefresh).toBe(true);
     const payload = JSON.parse(calls[0]);
     expect(payload).toMatchObject({
       model: "gpt-6.3-astra",
@@ -840,9 +841,7 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     await expect(dailyBrief(accounts[0].owner, false)).rejects.toThrow(
       /Turn on/,
     );
-    expect(await (await write({ ...call, refresh: true })).json()).toEqual(
-      first,
-    );
+    expect(await (await write(call)).json()).toEqual(first);
     expect(calls).toHaveLength(1);
     const revision = (await db.dashboard(primary, primaryEmail)).journal?.[
       today
@@ -867,12 +866,13 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     );
     expect(calls).toHaveLength(2);
     await db.remove(primary, "habitkit");
-    expect((await (await write({ ...call, refresh: true })).json()).state).toBe(
-      "limit",
-    );
+    expect(await (await write(call)).json()).toMatchObject({
+      state: "available",
+      canRefresh: true,
+    });
     await setBriefPreference(primary, false);
     await setBriefPreference(primary, true);
-    expect((await (await write(call)).json()).state).toBe("limit");
+    expect((await (await write(call)).json()).state).toBe("available");
     expect(calls).toHaveLength(2);
 
     const other = accounts[0].owner;
@@ -900,7 +900,7 @@ test("daily briefs require a matching session, minimize data, share a daily limi
     );
     expect(revoked).toEqual({ enabled: false, report: null, request_id: null });
     // A new local date restores the budget, even when the source facts
-    // haven't changed. No member setting can reset the owner's limit.
+    // haven't changed. Member activity never spends the owner's budget.
     slow = false;
     await db.transaction(primary, async (sql) => {
       await sql`update health.daily_briefs set
@@ -1074,6 +1074,269 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     globalThis.fetch = oldFetch;
     if (originalKey == null) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = originalKey;
+    await clean();
+  }
+});
+
+test("only the signed-in owner can include live Oura readings and refresh repeatedly", async () => {
+  await clean();
+  const auth = await import("../lib/auth");
+  const api = await import("../app/api/dashboard/route");
+  const member = accounts[0];
+  const key = seal(member.owner, "passkey", {
+    id: "credential",
+    publicKey: "synthetic",
+    counter: 0,
+  });
+  const [row] = await db.transaction(
+    member.owner,
+    (sql) =>
+      sql`insert into health.member_access(passkey) values (${key}) returning session_id`,
+  );
+  const ownerCookie =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(auth.sign(primaryEmail, primary, origin)));
+  const memberCookie =
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(
+      auth.sign(member.email, member.owner, origin, {
+        memberSession: row.session_id,
+      }),
+    ));
+  const get = async (invited = false) =>
+    (
+      await api.GET(
+        request(
+          "/api/dashboard",
+          undefined,
+          invited ? memberCookie : ownerCookie,
+        ),
+      )
+    ).json();
+  const post = (body: unknown, invited = false) =>
+    api.POST(
+      request(
+        "/api/dashboard",
+        body,
+        invited ? memberCookie : ownerCookie,
+        auth.viewTag(invited ? member.owner : primary),
+      ),
+    );
+  const enable = { op: "briefPreference", enabled: true, scope: "summary" };
+  const read = { op: "dailyBrief", refresh: false };
+  const update = { ...read, refresh: true };
+  const oldFetch = globalThis.fetch;
+  const oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "synthetic-key";
+  const requests: { stage: string; input: string }[] = [];
+  const providerCalls: string[] = [];
+  let outage = false;
+  let fail = false;
+  let hold = false;
+  let resume: (() => void) | undefined;
+  globalThis.fetch = async (url, init) => {
+    const address = new URL(String(url));
+    if (address.hostname === "api.ouraring.com") {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe("Bearer owner-access");
+      expect(address.searchParams.get("fields")).not.toMatch(
+        /notes|comment|custom|summary/,
+      );
+      providerCalls.push(address.searchParams.get("start_date") ?? "");
+      const sleep = {
+        day: today,
+        type: "long_sleep",
+        total_sleep_duration: 26880,
+        average_hrv: 82,
+        lowest_heart_rate: 48,
+        average_heart_rate: 56,
+        id: "hidden-provider-id",
+        note: "hidden-extra-field",
+        ai_summary: "hidden-interpretation",
+      };
+      if (hold && address.pathname.endsWith("/sleep"))
+        await new Promise<void>((resolve) => {
+          resume = resolve;
+        });
+      return Response.json({
+        data: outage || !address.pathname.endsWith("/sleep") ? [] : [sleep],
+      });
+    }
+    expect(String(url)).toBe("https://api.openai.com/v1/responses");
+    const body = JSON.parse(String(init?.body));
+    const stage = body.text.format.name;
+    requests.push({ stage, input: body.input });
+    if (fail) return new Response("sensitive message", { status: 500 });
+    const input = JSON.parse(body.input);
+    const observations = input.observations ?? input;
+    const index = Array.isArray(observations)
+      ? observations.findIndex((r: { label: string }) => r.label === "HRV")
+      : -1;
+    const output =
+      stage === "history_plan"
+        ? { checks: [], daysAgo: [0] }
+        : index >= 0
+          ? {
+              headline: "Your overnight HRV",
+              insight: "Your HRV was 82 ms.",
+              watch: "Compare the next morning.",
+              evidence: [index],
+            }
+          : {
+              headline: "A new entry",
+              insight: "You logged your mood.",
+              watch: "Compare the next rating.",
+              evidence: [0],
+            };
+    return Response.json({
+      status: "completed",
+      model: "gpt-6.3-astra",
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(output) }],
+        },
+      ],
+    });
+  };
+  try {
+    expect((await post({ ...enable, oura: true })).status).toBe(400);
+    for (const owner of [primary, member.owner]) {
+      await db.connectOura(
+        owner,
+        {
+          ...credentials,
+          access: owner === primary ? "owner-access" : "other-access",
+          refresh: "hidden-token",
+          expires: Date.now() + 3600000,
+          subject: "hidden-subject",
+          scopes: ["daily"],
+        },
+        null,
+      );
+      await db.saveJournal(owner, today, {
+        mood: owner === primary ? 5 : 2,
+        note: "hidden-journal",
+      });
+    }
+    expect((await get()).dailyBrief).toMatchObject({
+      unlimited: true,
+      oura: false,
+      enabled: false,
+    });
+    const status = (await get(true)).dailyBrief;
+    expect(status.unlimited).toBeUndefined();
+    expect(status.oura).toBeUndefined();
+    expect((await post({ ...enable, oura: true }, true)).status).toBe(403);
+    expect((await post({ ...update, unlimited: true }, true)).status).toBe(400);
+    expect((await post({ ...update, oura: true })).status).toBe(400);
+    expect(
+      (await post({ ...update, ring: { [today]: { hrv: 1 } } })).status,
+    ).toBe(400);
+
+    expect((await post(enable, true)).status).toBe(200);
+    expect((await (await post(read, true)).json()).state).toBe("ready");
+    expect((await (await post(update, true)).json()).canRefresh).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].input).not.toMatch(/oura|HRV|hidden|5\/5/i);
+    for (const mood of [3, 4] as const) {
+      const revision = (await get(true)).journal[today].revision;
+      await db.saveJournal(member.owner, today, { mood }, revision);
+      expect((await (await post(update, true)).json()).state).toBe(
+        mood === 3 ? "ready" : "limit",
+      );
+    }
+    expect(requests).toHaveLength(2);
+    expect(providerCalls).toHaveLength(0);
+    expect((await post({ ...enable, oura: true })).status).toBe(200);
+    expect((await get()).dailyBrief.oura).toBe(true);
+    const first = await (await post(read)).json();
+    expect(first).toMatchObject({
+      state: "ready",
+      canRefresh: true,
+      report: {
+        sources: ["Mood", "Oura"],
+        evidence: [{ metric: "hrv", oura: true }],
+      },
+    });
+    expect(requests[2].input).toContain("82 ms");
+    expect(requests[2].input).toContain("448 min");
+    expect(requests[2].input).toContain("48 bpm");
+    expect(requests[2].input).toContain("5/5");
+    expect(providerCalls.length).toBeGreaterThan(0);
+    expect(new Set(providerCalls)).toEqual(new Set([shift(today, -90)]));
+    const count = providerCalls.length;
+    expect(await (await post(read)).json()).toEqual(first);
+    expect(providerCalls).toHaveLength(count);
+    expect(requests).toHaveLength(3);
+    for (let i = 0; i < 3; i++) {
+      expect(await (await post(update)).json()).toMatchObject({
+        state: "ready",
+        canRefresh: true,
+      });
+    }
+    expect(requests).toHaveLength(6);
+    expect((await (await post(update, true)).json()).state).toBe("limit");
+    const last = (await get()).dailyBrief.saved.report;
+    outage = true;
+    expect(await (await post(update)).json()).toMatchObject({
+      state: "ouraUnavailable",
+      report: last,
+      canRefresh: true,
+    });
+    expect(requests).toHaveLength(6);
+    outage = false;
+    fail = true;
+    expect(await (await post(update)).json()).toMatchObject({
+      state: "failed",
+      report: last,
+      canRefresh: true,
+    });
+    fail = false;
+    expect((await (await post(update)).json()).state).toBe("ready");
+    expect(requests).toHaveLength(8);
+    expect(
+      (await post({ ...enable, scope: "history", oura: true })).status,
+    ).toBe(200);
+    expect((await (await post(read)).json()).state).toBe("available");
+    expect(requests).toHaveLength(8);
+    const expanded = await (await post(update)).json();
+    expect(expanded.state).toBe("ready");
+    expect(expanded.report.sources).toContain("Oura");
+    expect(providerCalls.at(-1)).toBe("2013-01-01");
+    expect(requests.slice(-2).map((r) => r.stage)).toEqual([
+      "history_plan",
+      "daily_brief",
+    ]);
+    expect(requests.at(-2)?.input).toContain('"Oura","HRV"');
+    expect(requests.at(-1)?.input).toContain("82 ms");
+    for (const call of requests.slice(2))
+      expect(call.input).not.toMatch(
+        /hidden|other-access|owner-access|example\.org|2\/5|synthetic|journal/i,
+      );
+    expect((await get()).ring).toEqual({});
+    expect((await get(true)).dailyBrief.saved.report.sources).not.toContain(
+      "Oura",
+    );
+
+    hold = true;
+    const paused = post(update);
+    await expect.poll(() => !!resume).toBe(true);
+    expect((await (await post(update)).json()).state).toBe("working");
+    await db.remove(primary, "oura");
+    hold = false;
+    resume?.();
+    expect((await paused).status).toBe(409);
+    expect(requests).toHaveLength(10);
+    expect((await get()).dailyBrief.saved).toBeUndefined();
+    expect((await get()).dailyBrief.oura).toBeUndefined();
+  } finally {
+    resume?.();
+    globalThis.fetch = oldFetch;
+    if (oldKey == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
     await clean();
   }
 });

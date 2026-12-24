@@ -456,9 +456,11 @@ export function Settings({
         <LockKeyhole />
         Credentials are encrypted.
         {model.data.sources.oura?.connected &&
-          (model.data.storeApi
-            ? " Oura daily summaries are saved."
-            : " Live Oura readings stay in this tab.")}
+          (model.data.dailyBrief?.oura
+            ? " Your AI brief includes daily Oura readings."
+            : model.data.storeApi
+              ? " Oura daily summaries are saved."
+              : " Live Oura readings stay in this tab.")}
       </p>
       <div className="policyLinks">
         <a href="/privacy">Privacy</a>
@@ -917,7 +919,7 @@ export function Setup({
               Choose what to share in Oura.{" "}
               {data.storeApi
                 ? "We save encrypted credentials and daily summaries."
-                : "We save encrypted credentials. Readings stay in this tab."}{" "}
+                : "We save encrypted credentials. Sharing readings with AI is off by default."}{" "}
               Disconnect in Settings.{" "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy
