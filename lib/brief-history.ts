@@ -374,10 +374,19 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
       .slice(0, 8)
       .map((day) => ago(today, day)),
   };
-  const recent = index
-    .filter((row) => row.age <= 7 && row.track.group !== "Oura")
-    .slice(0, 12)
-    .map((row) => row.fact);
+  // Keep at least one current observation per source. A single busy day
+  // can otherwise fill all 12 slots with gym and focus measurements.
+  const candidates = index.filter(
+    (row) => row.age <= 7 && row.track.group !== "Oura",
+  );
+  const highlights = new Set<Fact>();
+  const groups = new Set<string>();
+  for (const { track, fact } of candidates) {
+    if (!groups.has(track.group)) highlights.add(fact);
+    groups.add(track.group);
+  }
+  for (const { fact } of candidates) highlights.add(fact);
+  const recent = [...highlights].slice(0, 12);
   const weekly: Fact[] = [];
   const week = days(shift(today, -7), shift(today, -1));
   for (const { track } of index) {
@@ -411,15 +420,22 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   }
   recent.push(...weekly);
   recent.push(...ringFacts(wearable, today));
-  if (includeDetails && journalAges.length && journalAges[0] <= 7) {
-    const e = journal[shift(today, -journalAges[0])].entry;
-    if (Object.keys(e).some((k) => k !== "mood"))
-      recent.push({
-        metric: "mood",
-        label: "Journal",
-        detail: when(journalAges[0]) + " · Entry recorded",
-        standalone: true,
-      });
+  // A newer mood-only tap shouldn't hide the last detailed check-in.
+  // journalAges is empty when the account hasn't opted in to details.
+  const latestDetails = journalAges.find(
+    (age) =>
+      age <= 7 &&
+      Object.keys(journal[shift(today, -age)].entry).some(
+        (key) => key !== "mood",
+      ),
+  );
+  if (latestDetails != null) {
+    recent.push({
+      metric: "mood",
+      label: "Mood details",
+      detail: `${when(latestDetails)} · Entry recorded`,
+      standalone: true,
+    });
   }
   const fingerprint = createHash("sha256")
     .update(
@@ -452,9 +468,10 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
     const detail: unknown[] = [];
     // Whitelist each field. In particular, never serialize an entire DB
     // row, source snapshot, revision, account, key or external workout ID.
+    // Reserve space for that check-in before including large workout logs.
     const offsets = new Set([
+      ...(latestDetails != null ? [latestDetails] : []),
       ...plan.daysAgo.slice(0, 3),
-      ...(journalAges[0] <= 7 ? [journalAges[0]] : []),
     ]);
     let budget = 4100;
     for (const age of offsets) {

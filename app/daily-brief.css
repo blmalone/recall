@@ -182,9 +182,8 @@
   padding-top: 13px;
 }
 .briefConsent {
-  --brief-gap: 14px;
   display: grid;
-  gap: var(--brief-gap);
+  gap: 14px;
 }
 .briefConsent p {
   color: var(--sub);
@@ -211,10 +210,6 @@
   border-block: 1px solid var(--line);
   cursor: pointer;
 }
-.briefJournal + .briefJournal {
-  border-top: none;
-  margin-top: calc(-1 * var(--brief-gap));
-}
 @media (max-height: 680px) {
   dialog:has(.briefConsent) {
     max-height: calc(100dvh - 16px);
@@ -226,7 +221,7 @@
     margin-bottom: 7px;
   }
   .briefConsent {
-    --brief-gap: 8px;
+    gap: 8px;
   }
   .briefConsent p {
     font-size: 13px;

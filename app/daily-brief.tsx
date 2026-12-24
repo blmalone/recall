@@ -30,10 +30,19 @@ export function BriefSettings({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { enabled } = status;
-  const [scope, setScope] = useState<BriefScope>("history");
-  const [oura, setOura] = useState(false);
-  const expanded = scope !== "summary";
-  const changed = !enabled || scope !== status.scope || oura !== !!status.oura;
+  // The server marks only the signed-in owner as unlimited. Never expand
+  // an existing preference on open, including after a ring is reconnected.
+  const owner = status.unlimited === true;
+  const [selection, setSelection] = useState<BriefScope>("history");
+  const scope = owner ? "journal" : selection;
+  const withOura = owner && status.oura != null;
+  const changed =
+    !enabled || scope !== status.scope || withOura !== !!status.oura;
+  const saveLabel = !enabled
+    ? "Turn on daily brief"
+    : owner
+      ? "Use all data"
+      : "Save changes";
   async function change(next: boolean) {
     setSaving(true);
     setError("");
@@ -42,7 +51,7 @@ export function BriefSettings({
         op: "briefPreference",
         enabled: next,
         ...(next ? { scope } : {}),
-        ...(next && oura && status.oura != null ? { oura: true } : {}),
+        ...(next && withOura ? { oura: true } : {}),
       });
       if (!(await reload())) throw new Error();
       setOpen(false);
@@ -67,8 +76,7 @@ export function BriefSettings({
         aria-label={compact && enabled ? "Daily brief settings" : undefined}
         onClick={() => {
           setError("");
-          setScope(enabled ? (status.scope ?? "summary") : "history");
-          setOura(!!status.oura);
+          setSelection(enabled ? status.scope : "history");
           setOpen(true);
         }}
       >
@@ -105,72 +113,68 @@ export function BriefSettings({
           }}
         >
           <div className="briefConsent">
-            <p>
-              {status.unlimited
-                ? "Daily with GPT‑6.3 Astra. Refresh anytime. Each refresh uses API credit."
-                : "GPT‑6.3 Astra writes one brief a day, plus an optional update."}
-            </p>
-            <fieldset className="segmented" aria-label="Brief history">
-              <button
-                type="button"
-                aria-pressed={!expanded}
-                disabled={saving}
-                onClick={() => setScope("summary")}
-              >
-                90-day summary
-              </button>
-              <button
-                type="button"
-                aria-pressed={expanded}
-                disabled={saving}
-                onClick={() => setScope(expanded ? scope : "history")}
-              >
-                Full history
-              </button>
-            </fieldset>
-            <p>
-              {expanded
-                ? "OpenAI gets exercise and habit names, selected logs, mood, focus and any saved height and weight."
-                : "OpenAI gets workout totals, habit counts, mood and focus. No names or journal details."}
-            </p>
-            {status.oura != null && (
-              <label className="briefJournal">
-                <input
-                  type="checkbox"
-                  checked={oura}
-                  disabled={saving}
-                  onChange={(e) => setOura(e.target.checked)}
-                />
-                <span>
-                  Include Oura readings
-                  <small>
-                    Send daily ring data to OpenAI with Oura’s permission.
-                  </small>
-                </span>
-              </label>
-            )}
-            {expanded && (
-              <label className="briefJournal">
-                <input
-                  type="checkbox"
-                  checked={scope === "journal"}
-                  disabled={saving}
-                  onChange={(e) =>
-                    setScope(e.target.checked ? "journal" : "history")
-                  }
-                />
-                <span>
-                  Include journal details
-                  <small>
-                    Notes, symptoms, medication markers and check-ins.
-                  </small>
-                </span>
-              </label>
+            {owner ? (
+              <p>
+                {changed ? "Let OpenAI use" : "OpenAI uses"} your full history,
+                including {withOura && "Oura readings and "}mood notes.
+                {changed && " Symptoms and medication changes are included."}
+                {changed &&
+                  withOura &&
+                  !status.oura &&
+                  " Oura approval required."}
+              </p>
+            ) : (
+              <>
+                <fieldset className="segmented" aria-label="Brief history">
+                  <button
+                    type="button"
+                    aria-pressed={scope === "summary"}
+                    disabled={saving}
+                    onClick={() => setSelection("summary")}
+                  >
+                    90-day summary
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={scope !== "summary"}
+                    disabled={saving}
+                    onClick={() =>
+                      setSelection(scope === "summary" ? "history" : scope)
+                    }
+                  >
+                    Full history
+                  </button>
+                </fieldset>
+                <p>
+                  {scope === "summary"
+                    ? "OpenAI gets workout totals, habit counts, mood and focus."
+                    : "OpenAI gets exercise and habit names, selected logs, mood, focus and any saved height and weight."}
+                </p>
+                {scope !== "summary" && (
+                  <label className="briefJournal">
+                    <input
+                      type="checkbox"
+                      checked={scope === "journal"}
+                      disabled={saving}
+                      onChange={(e) =>
+                        setSelection(e.target.checked ? "journal" : "history")
+                      }
+                    />
+                    <span>
+                      Include mood details
+                      <small>
+                        Notes, symptoms, medication changes and check-ins.
+                      </small>
+                    </span>
+                  </label>
+                )}
+              </>
             )}
             <small>
-              {status.oura == null &&
-                "Oura is analyzed separately on this device. "}
-              OpenAI may retain requests for up to 30 days.{" "}
+              {owner
+                ? "Each refresh uses API credit."
+                : "One brief and one update per day. Oura stays separate."}{" "}
+              {changed && "OpenAI may keep requests for 30 days. "}
               <a href="/privacy" target="_blank" rel="noreferrer">
                 Privacy <ArrowUpRight />
               </a>
@@ -183,11 +187,7 @@ export function BriefSettings({
                 onClick={() => change(true)}
                 disabled={saving || !status.available}
               >
-                {saving
-                  ? "Saving…"
-                  : enabled
-                    ? "Save changes"
-                    : "Turn on for my account"}
+                {saving ? "Saving…" : saveLabel}
               </button>
             )}
             {enabled && (

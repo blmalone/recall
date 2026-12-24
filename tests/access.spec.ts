@@ -1218,7 +1218,7 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
       );
       await db.saveJournal(owner, today, {
         mood: owner === primary ? 5 : 2,
-        note: "hidden-journal",
+        note: owner === primary ? "hidden-journal" : "hidden-member-journal",
       });
     }
     expect((await get()).dailyBrief).toMatchObject({
@@ -1321,6 +1321,25 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
       "Oura",
     );
 
+    const full = { ...enable, scope: "journal", oura: true };
+    expect((await post(full, true)).status).toBe(403);
+    expect((await post(full)).status).toBe(200);
+    expect((await (await post(update)).json()).state).toBe("ready");
+    expect(requests.at(-2)?.input).not.toContain("hidden-journal");
+    const writer = requests.at(-1)?.input;
+    expect(writer).toContain("hidden-journal");
+    expect(writer).toContain("82 ms");
+    expect(writer).not.toMatch(
+      /hidden-member|hidden-extra|hidden-provider|hidden-interpretation|owner-access|other-access/,
+    );
+    expect((await get()).dailyBrief).toMatchObject({
+      enabled: true,
+      scope: "journal",
+      oura: true,
+    });
+    expect((await (await post(read)).json()).state).toBe("ready");
+    expect(requests).toHaveLength(12);
+
     hold = true;
     const paused = post(update);
     await expect.poll(() => !!resume).toBe(true);
@@ -1329,7 +1348,7 @@ test("only the signed-in owner can include live Oura readings and refresh repeat
     hold = false;
     resume?.();
     expect((await paused).status).toBe(409);
-    expect(requests).toHaveLength(10);
+    expect(requests).toHaveLength(12);
     expect((await get()).dailyBrief.saved).toBeUndefined();
     expect((await get()).dailyBrief.oura).toBeUndefined();
   } finally {

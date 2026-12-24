@@ -2864,7 +2864,7 @@ test("phone brief waits for consent, opens evidence and updates only on request"
   await dialog.getByRole("button", { name: "Full history" }).click();
   await expect(dialog.getByRole("checkbox")).not.toBeChecked();
   expect(requests).toEqual([]);
-  await dialog.getByRole("button", { name: "Turn on for my account" }).click();
+  await dialog.getByRole("button", { name: "Turn on daily brief" }).click();
   await expect(card).toContainText("Your weekly training");
   expect(requests).toEqual([
     { op: "briefPreference", enabled: true, scope: "history" },
@@ -2987,7 +2987,9 @@ test("owner phone brief shows which sources were used and handles repeated refre
   const day = dayAt(new Date(), data.settings.zone);
   const calls: boolean[] = [];
   let count = 0;
+  let enabled = true;
   let include = true;
+  const preferences: unknown[] = [];
   let release: (() => void) | undefined;
   const report = () => ({
     at: new Date().toISOString(),
@@ -3012,9 +3014,9 @@ test("owner phone brief shows which sources were used and handles repeated refre
           ...data,
           viewTag: "fixture",
           dailyBrief: {
-            enabled: true,
+            enabled,
             available: true,
-            scope: "summary",
+            scope: enabled ? "journal" : "summary",
             unlimited: true,
             oura: include,
             saved: include ? { day, report: report() } : undefined,
@@ -3023,12 +3025,9 @@ test("owner phone brief shows which sources were used and handles repeated refre
       });
     const body = route.request().postDataJSON();
     if (body.op === "briefPreference") {
-      expect(body).toEqual({
-        op: "briefPreference",
-        enabled: true,
-        scope: "summary",
-      });
-      include = false;
+      preferences.push(body);
+      enabled = body.enabled;
+      include = !!body.oura;
       return route.fulfill({ json: { ok: true } });
     }
     if (body.op !== "dailyBrief") return route.abort();
@@ -3080,18 +3079,115 @@ test("owner phone brief shows which sources were used and handles repeated refre
   await card.getByRole("button", { name: "Daily brief settings" }).click();
   const dialog = page.getByRole("dialog", { name: "Daily brief" });
   await expect(dialog).toContainText("Each refresh uses API credit");
-  const toggle = dialog.getByRole("checkbox", {
-    name: /Include Oura readings/,
-  });
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
-  await noOverflow(page);
-  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toContainText("Oura readings and mood notes");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(
-    card.getByRole("button", { name: "Generate brief" }),
-  ).toBeVisible();
+    dialog.getByRole("button", { name: "Use all data" }),
+  ).toHaveCount(0);
+  await expect(dialog.getByRole("group")).toHaveCount(0);
+  await expect(dialog.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
+  await noOverflow(page);
+  await dialog
+    .getByRole("button", { name: "Turn off and clear brief" })
+    .click();
+  await expect(card.getByRole("button", { name: "Enable AI" })).toBeVisible();
   await expect(refresh).toHaveCount(0);
   await expect(card.getByText("A quieter night 3")).toHaveCount(0);
   await expect(card.locator(".briefOvernight")).toBeVisible();
-  expect(calls).toEqual([false, true, true, true, false]);
+  expect(calls).toEqual([false, true, true, true]);
+  await card.getByRole("button", { name: "Enable AI" }).click();
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(dialog).toContainText("full history");
+  await expect(dialog).toContainText("Oura readings and mood notes");
+  await expect(dialog).toContainText("medication changes");
+  await noOverflow(page);
+  await dialog.getByRole("button", { name: "Turn on daily brief" }).click();
+  await expect(refresh).toBeEnabled();
+  expect(preferences).toEqual([
+    { op: "briefPreference", enabled: false },
+    { op: "briefPreference", enabled: true, scope: "journal", oura: true },
+  ]);
+  await expect.poll(() => calls).toEqual([false, true, true, true, false]);
+  await page.reload();
+  await expect(refresh).toBeEnabled();
+  await expect
+    .poll(() => calls)
+    .toEqual([false, true, true, true, false, false]);
+  expect(preferences).toHaveLength(2);
+});
+
+test("owner keeps narrower brief settings until choosing all data, including after reconnecting a ring", async ({
+  page,
+}) => {
+  const data = sample();
+  for (const source of Object.values(data.sources)) source.connected = false;
+  let scope = "summary";
+  let oura: boolean | undefined;
+  const preferences: unknown[] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          ...data,
+          viewTag: "fixture",
+          dailyBrief: {
+            enabled: true,
+            available: true,
+            unlimited: true,
+            scope,
+            oura,
+          },
+        },
+      });
+    const body = route.request().postDataJSON();
+    if (body.op === "dailyBrief")
+      return route.fulfill({
+        json: {
+          day: dayAt(new Date(), data.settings.zone),
+          state: "available",
+          canRefresh: true,
+        },
+      });
+    if (body.op !== "briefPreference") return route.abort();
+    preferences.push(body);
+    scope = body.scope;
+    oura = body.oura;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/#settings");
+  const open = page.getByRole("button", { name: /Daily brief/ });
+  const dialog = page.getByRole("dialog", { name: "Daily brief" });
+  const save = dialog.getByRole("button", { name: "Use all data" });
+  await open.click();
+  await expect(dialog).not.toContainText("Oura");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(preferences).toEqual([]);
+  await open.click();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(preferences).toEqual([
+    { op: "briefPreference", enabled: true, scope: "journal" },
+  ]);
+  oura = false;
+  await page.reload();
+  await open.click();
+  await expect(dialog).toContainText("Oura readings");
+  expect(preferences).toHaveLength(1);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(preferences[1]).toEqual({
+    op: "briefPreference",
+    enabled: true,
+    scope: "journal",
+    oura: true,
+  });
+  await open.click();
+  await expect(save).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
 });

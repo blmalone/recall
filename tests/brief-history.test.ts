@@ -318,3 +318,46 @@ test("full history combines opt-in ring measurements with habits beyond 90 days"
       .checked,
   );
 });
+
+test("a full day of training and tests leaves room for every source and the last detailed mood entry", () => {
+  const data = example();
+  data.includeDetails = true;
+  data.journal[today].entry = { mood: 4 };
+  data.journal[day(2)].entry = {
+    mood: 3,
+    note: "Late rehearsal",
+    symptoms: ["fatigue"],
+  };
+  data.journal[day(3)].entry = { note: "Older entry" };
+  const at = {
+    recorded: `${today}T09:00Z`,
+    revision: "test",
+    input: "touch" as const,
+    alertness: 4,
+  };
+  data.focus[today].matching = { ...at, matches: 29, errors: 1 };
+  data.focus[today].memory = { ...at, span: 6, correct: 4 };
+  data.workRatings[today] = { ...at, score: 4 };
+  data.habits[0].values[day(1)] = 15;
+  data.workouts = [0, 1, 4].map((i) => exampleWorkout(day(i)));
+  const ring = { [today]: { hrv: 73, sleep: 422 } };
+  const plan = { checks: [], daysAgo: [0, 1, 4] };
+  const full = prepareHistory(data, ring).investigate(plan);
+  const metrics = full.facts.map((f) => f.metric);
+  for (const key of ["workouts", "alertness", "mood", "logged", "hrv"])
+    assert.ok(metrics.includes(key), key);
+  assert.match(JSON.stringify(full.context), /Late rehearsal/);
+  assert.doesNotMatch(JSON.stringify(full.context), /Older entry/);
+  const limited = prepareHistory(
+    { ...data, includeDetails: false },
+    ring,
+  ).investigate(plan);
+  assert.doesNotMatch(JSON.stringify(limited), /Late rehearsal|fatigue/);
+  delete data.journal[day(2)];
+  delete data.journal[day(3)];
+  data.journal[day(8)].entry = { note: "Past week" };
+  assert.doesNotMatch(
+    JSON.stringify(prepareHistory(data, ring).investigate(plan)),
+    /Past week/,
+  );
+});

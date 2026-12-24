@@ -46,7 +46,7 @@ export default function Privacy() {
         default, API readings stay in the open view. A site owner with written
         approval from Oura can configure storage of daily summaries. Settings
         explains which mode is active. Individual heart rate samples aren’t
-        stored. A separate choice for the owner’s AI brief is described below.
+        stored. The optional AI brief is described below.
       </p>
       <p>
         You can also import a personal Oura export. The browser reads the ZIP or
@@ -137,20 +137,19 @@ export default function Privacy() {
         habit quantities, mood and work ratings and focus results.
       </p>
       <p>
-        <strong>Include journal details</strong> adds notes, patterns, symptom
-        impact, symptoms, medication markers and two-week check answers. This
-        requires a separate choice. Names and notes may contain identifying
-        information. Keep anything you want to keep private out of these fields
-        when sharing them.
+        <strong>Mood details</strong> include notes, patterns, symptoms, their
+        impact, medication changes and two-week check-in answers. The owner’s
+        full brief includes these by default. Invited members choose whether to
+        include them. Names and notes can identify you.
       </p>
       <p>
-        <strong>Include Oura readings</strong> is off by default. With Oura’s
-        permission, the owner can include their own daily sleep, recovery,
-        heart, activity and stress measurements in OpenAI requests. These
-        include recent values, averages and comparisons. The encrypted brief can
-        contain the readings it cites. Disconnecting or reconnecting Oura clears
-        that brief and turns off sharing. Invited members’ Oura data stays out
-        of AI requests.
+        <strong>Oura readings</strong> are included when the owner turns on the
+        full brief with a connected ring and Oura’s permission. OpenAI receives
+        selected daily sleep, recovery, heart, activity and stress measurements,
+        averages and comparisons. The encrypted brief can contain cited
+        readings. Changing the connection clears the Oura brief. Choose{" "}
+        <strong>Use all data</strong> to include a new connection. Invited
+        members’ Oura data stays out of AI requests.
       </p>
       <p>
         Baseline excludes individual pulse samples, uploaded Oura files, sign-in
