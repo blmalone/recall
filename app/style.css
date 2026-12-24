@@ -1169,6 +1169,20 @@ input:not([type="range"], [type="checkbox"]) {
 .metricControl .picker {
   flex: 1;
 }
+.metricControl .pickerDisplay {
+  grid-area: 1 / 1;
+  align-self: center;
+  padding: 8px 32px 8px 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  font-size: 15px;
+  font-weight: 480;
+}
+.metricControl .pickerDisplay + select {
+  grid-area: 1 / 1;
+  opacity: 0;
+  position: relative;
+}
 .metricControl select {
   padding-left: 10px;
   background: transparent;
@@ -1182,6 +1196,28 @@ input:not([type="range"], [type="checkbox"]) {
 .metricControl .dot {
   height: 9px;
   width: 9px;
+}
+.sportMeasure {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.sportMeasure::before {
+  content: "";
+  width: 1px;
+  height: 19px;
+  background: var(--edge);
+}
+.metricControl .sportMeasure select {
+  color: var(--sub);
+  padding-inline: 13px 26px;
+  font-size: 14px;
+}
+.sportMeasure .picker > svg {
+  right: 6px;
+}
+.stats p.missingMeasure {
+  color: var(--sub);
 }
 .addOverlay {
   background: transparent;
@@ -1254,7 +1290,8 @@ input:not([type="range"], [type="checkbox"]) {
   height: 100%;
   touch-action: pan-y;
 }
-.plot:has(input:focus-visible) {
+.plot:has(input:focus-visible),
+.picker:has(.pickerDisplay + select:focus-visible) {
   outline: 1px solid var(--green);
   outline-offset: 4px;
   border-radius: 3px;
@@ -1295,6 +1332,7 @@ input:not([type="range"], [type="checkbox"]) {
   display: grid;
   place-items: center;
   color: var(--muted);
+  text-align: center;
 }
 .chartCaption {
   margin-top: 21px;
@@ -2359,6 +2397,20 @@ dialog::backdrop {
   }
   .metricControl {
     width: 100%;
+  }
+  .metricControl .pickerDisplay {
+    padding-right: 22px;
+    font-size: 14px;
+  }
+  .pickerDisplay ~ svg {
+    right: 3px;
+  }
+  .metricControl .sportMeasure select {
+    padding-inline: 9px 22px;
+    font-size: 16px;
+  }
+  .sportMeasure .picker > svg {
+    right: 3px;
   }
   .swap {
     display: none;

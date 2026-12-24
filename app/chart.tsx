@@ -5,7 +5,9 @@ import {
   format,
   mint,
   lilac,
+  missingMeasurement,
   summary,
+  trainingTotal,
   type Metric,
   type TrendPeriods,
 } from "../lib/metrics";
@@ -134,16 +136,25 @@ export function Chart({
     );
   const left = inset(0),
     right = width - (secondary ? inset(1) : 8);
-  const band = Math.min(24, (right - left) / dates.length),
+  const band = Math.min(
+      periods && series.some((m) => m.total) ? 64 : 24,
+      (right - left) / dates.length,
+    ),
     pad = series.some((m) => m.bars) ? band / 2 : 0;
   const x = (i: number) =>
     dates.length < 2
       ? (right + left) / 2
       : left + pad + ((right - left - 2 * pad) * i) / (dates.length - 1);
-  const labelCount = Math.min(
-    dates.length,
-    Math.max(2, Math.floor((right - left) / 85) + 1),
-  );
+  const pairedBars = primary.bars && secondary?.bars;
+  const barWidth = Math.max(0.5, band * (pairedBars ? 0.38 : 0.7));
+  const mark = (index: number, seriesIndex: number) =>
+    x(index) + (pairedBars ? (seriesIndex ? 0.22 : -0.22) * band : 0);
+  const spacing = (right - left - 2 * pad) / Math.max(1, dates.length - 1);
+  const stride = Math.max(1, Math.ceil((width < 560 ? 54 : 78) / spacing));
+  const labelCount =
+    dates.length === 1
+      ? 1
+      : Math.max(2, 1 + Math.floor((dates.length - 1) / stride));
   const color = (i: number) =>
     secondary && i ? secondColor(primary, secondary) : primary.color;
   const tooltip = focus != null ? dates[focus] : undefined;
@@ -151,7 +162,8 @@ export function Chart({
     dates.length > 370 ||
     (!!periods &&
       (dates.length > 52 ||
-        new Set(dates.map((day) => day.slice(0, 7))).size === dates.length));
+        (dates.length > 2 &&
+          new Set(dates.map((day) => day.slice(0, 7))).size === dates.length)));
   const dateLabel = (day: string) => {
     const end = periods?.[day].end;
     if (!end || day === end) return prettyDate(day, "long");
@@ -162,18 +174,37 @@ export function Chart({
       prettyDate(end, "long")
     );
   };
-  const count = (day: string, index: number) => {
+  const coverage = (day: string, index: number, spoken = false) => {
     const n = periods?.[day].counts[index];
-    return n === 1 ? "1 day" : n + " days";
+    const skipped = series[index].omitted?.[day];
+    const parts: string[] = [];
+    if (n != null) {
+      const total = series[index].total;
+      const label = spoken
+        ? total
+          ? "total over "
+          : "average over "
+        : total
+          ? "Total · "
+          : "Avg · ";
+      parts.push(label + n + (n === 1 ? " day" : " days"));
+    }
+    if (skipped)
+      parts.push(
+        skipped + (skipped === 1 ? " session missing" : " sessions missing"),
+      );
+    return parts.join(spoken ? ", " : " · ");
   };
   const at = (index: number) =>
     series
-      .map(
-        (m, i) =>
-          m.name +
-          " " +
-          format(m, m.values[dates[index]]) +
-          (periods ? " average over " + count(dates[index], i) : ""),
+      .map((m, i) =>
+        [
+          m.name,
+          format(m, m.values[dates[index]]),
+          coverage(dates[index], i, true),
+        ]
+          .filter(Boolean)
+          .join(" "),
       )
       .join(", ");
   const show = (clientX: number) => {
@@ -185,12 +216,16 @@ export function Chart({
     );
     setCursor(Math.max(0, Math.min(dates.length - 1, index)));
   };
-  if (noData)
+  if (noData) {
+    const missing = primary.omitted ? trainingTotal(primary, dates).omitted : 0;
     return (
       <div className="chartBlank" style={{ height: height + 47 }}>
-        No readings in this range
+        {missing && !secondary
+          ? missingMeasurement(primary, missing)
+          : "No readings in this range"}
       </div>
     );
+  }
   return (
     <div
       ref={ref}
@@ -240,16 +275,8 @@ export function Chart({
             <text
               key={i}
               fill="var(--muted)"
-              textAnchor={
-                labelCount === 1
-                  ? "middle"
-                  : j === 0
-                    ? "start"
-                    : j === labelCount - 1
-                      ? "end"
-                      : "middle"
-              }
-              x={x(i)}
+              textAnchor="middle"
+              x={Math.min(width - 26, Math.max(26, x(i)))}
               y={height + 40}
             >
               {label}
@@ -262,8 +289,7 @@ export function Chart({
           const segments: number[][] = [];
           let current: number[] = [];
           const bars: string[] = [];
-          const both = series.length === 2 && series.every((s) => s.bars);
-          const barWidth = Math.max(0.5, band * (both ? 0.38 : 0.7));
+          const partial: string[] = [];
           for (const [index, date] of dates.entries()) {
             const value = m.values[date];
             if (value == null) {
@@ -271,9 +297,10 @@ export function Chart({
               continue;
             }
             if (m.bars && value > 0) {
-              const l =
-                x(index) + (both ? (i ? 0.03 : -0.41) * band : -barWidth / 2);
-              bars.push(
+              const l = mark(index, i) - barWidth / 2;
+              const target =
+                m.total && periods?.[date].partial ? partial : bars;
+              target.push(
                 "M" +
                   l +
                   " " +
@@ -307,11 +334,29 @@ export function Chart({
           return (
             <g key={m.id}>
               <defs>
+                {partial.length > 0 && (
+                  <pattern
+                    id={id + "partial" + i}
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width="6" height="6" fill={c} opacity=".18" />
+                    <rect width="2" height="6" fill={c} opacity=".65" />
+                  </pattern>
+                )}
                 <linearGradient id={id + i} x1="0" y1="0" x2="0" y2="1">
                   <stop stopColor={c} stopOpacity=".21" />
                   <stop offset="1" stopColor={c} stopOpacity=".005" />
                 </linearGradient>
               </defs>
+              {partial.length > 0 && (
+                <path
+                  d={partial.join(" ")}
+                  fill={"url(#" + id + "partial" + i + ")"}
+                />
+              )}
               {m.bars ? (
                 <path
                   d={bars.join(" ")}
@@ -350,7 +395,7 @@ export function Chart({
               {dots.map((n) => (
                 <circle
                   key={n}
-                  cx={x(n)}
+                  cx={mark(n, i)}
                   cy={y(m.values[dates[n]])}
                   r={
                     m.bars
@@ -383,7 +428,7 @@ export function Chart({
               m.values[dates[focus]] == null ? null : (
                 <circle
                   key={m.id}
-                  cx={x(focus)}
+                  cx={mark(focus, i)}
                   cy={axes[i].y(m.values[dates[focus]])}
                   r={5}
                   fill={color(i)}
@@ -433,7 +478,9 @@ export function Chart({
             <div className="row" key={m.id}>
               <span style={{ color: color(i) }}>
                 {m.name}
-                {periods && <small>{count(tooltip, i)}</small>}
+                {(periods || m.omitted?.[tooltip]) && (
+                  <small>{coverage(tooltip, i)}</small>
+                )}
               </span>
               <b>{format(m, m.values[tooltip])}</b>
             </div>

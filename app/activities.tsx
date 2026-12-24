@@ -13,6 +13,7 @@ import {
   Timer,
 } from "lucide-react";
 import { prettyDate } from "../lib/calendar";
+import { distanceUnit } from "../lib/activities";
 import type { RingActivity, Weight } from "../lib/types";
 import type { Controls } from "./client";
 import { Picker } from "./shared";
@@ -53,12 +54,14 @@ function ActivityRow({
   ]
     .filter(Boolean)
     .join(" · ");
-  const miles = unit === "lb";
+  const length = distanceUnit(unit);
   const distance =
     entry.meters && entry.meters > 0
-      ? (entry.meters / (miles ? 1609.344 : 1000)).toLocaleString("en-US", {
+      ? (entry.meters / length.meters).toLocaleString("en-US", {
           maximumFractionDigits: 2,
-        }) + (miles ? " mi" : " km")
+        }) +
+        " " +
+        length.unit
       : "";
   const hour = Number(entry.time?.slice(0, 2));
   const clock =

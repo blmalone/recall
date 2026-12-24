@@ -1,4 +1,11 @@
-import type { RingActivity } from "./types";
+import type { Metric } from "./metrics";
+import type { RingActivity, Weight } from "./types";
+
+export function distanceUnit(weight: Weight) {
+  return weight === "lb"
+    ? { unit: "mi", meters: 1609.344 }
+    : { unit: "km", meters: 1000 };
+}
 
 // The workout date and local start come from Oura, even when the user
 // has travelled. Use absolute timestamps to measure time across DST.
@@ -66,4 +73,52 @@ export function replaceActivities(
     (a, b) =>
       b.day.localeCompare(a.day) || (b.time ?? "").localeCompare(a.time ?? ""),
   );
+}
+
+// Derive time and distance only for sports selected in Trends. That keeps
+// the main picker short and the original session counts intact for Insights.
+export function activityMeasures(
+  sessions: Metric,
+  activities: RingActivity[],
+  weight: Weight,
+) {
+  const options = [{ label: "Sessions", metric: sessions }];
+  if (!sessions.id.startsWith("activity:")) return options;
+  const rows = activities.filter((row) => row.sport === sessions.name);
+  const distance = distanceUnit(weight);
+  function add(
+    label: string,
+    key: "elapsed" | "meters",
+    unit: string,
+    divisor: number,
+  ) {
+    if (!rows.some((row) => (row[key] ?? 0) > 0)) return;
+    const values: Record<string, number> = {};
+    const omitted: Record<string, number> = {};
+    for (const [day, count] of Object.entries(sessions.values))
+      if (count === 0) values[day] = 0;
+    for (const row of rows) {
+      const amount = row[key];
+      if (amount == null) {
+        omitted[row.day] = (omitted[row.day] ?? 0) + 1;
+      } else {
+        values[row.day] = (values[row.day] ?? 0) + amount / divisor;
+      }
+    }
+    options.push({
+      label,
+      metric: {
+        ...sessions,
+        id: sessions.id + ":" + key,
+        name: sessions.name + " · " + label,
+        unit,
+        values,
+        omitted,
+        note: undefined,
+      },
+    });
+  }
+  add("Time", "elapsed", "min", 60);
+  add("Distance", "meters", distance.unit, distance.meters);
+  return options;
 }

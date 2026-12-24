@@ -1,4 +1,5 @@
 import { dayAt, days, shift } from "./calendar";
+import { distanceUnit } from "./activities";
 import { median, memoryRounds, readingFor, slowRate } from "./focus";
 import { screenScore } from "./journal";
 import { trainingDays } from "./training";
@@ -12,6 +13,10 @@ export type Metric = {
   group: "Oura" | "Hevy" | "HabitKit" | "Training" | "Focus" | "Mood";
   values: Record<string, number>;
   bars?: boolean;
+  /** Training amounts add up across a week or month. */
+  total?: boolean;
+  /** Sessions without the selected measurement, by day or plotted period. */
+  omitted?: Record<string, number>;
   note?: string;
   section?: string;
 };
@@ -71,18 +76,31 @@ export function buildModel(
 ) {
   const metrics: Record<string, Metric> = {};
   const activityDates = new Set<string>();
+  const distance = distanceUnit(data.settings.weight);
+  const amounts = {
+    workoutDistance: "meters",
+    workoutMinutes: "elapsed",
+    workoutCalories: "kcal",
+  } as const;
   for (const signal of signals) {
+    const total = signal.id === "ringWorkouts" || signal.id in amounts;
     metrics[signal.id] = {
       ...signal,
+      unit: signal.unit === "km" ? distance.unit : signal.unit,
       group: "Oura",
       values: {},
-      bars: signal.unit === "sessions",
+      bars: total || signal.unit === "sessions",
+      total,
     };
   }
   for (const [day, row] of Object.entries(data.ring)) {
     activityDates.add(day);
-    for (const k of signalKeys)
-      if (row[k] != null) metrics[k].values[day] = row[k];
+    for (const k of signalKeys) {
+      const value = row[k];
+      if (value != null)
+        metrics[k].values[day] =
+          metrics[k].unit === "mi" ? (value * 1000) / distance.meters : value;
+    }
   }
   // A gap in ring wear is not a no-workout day. Only compare completed,
   // observed days from the first log in each independent collection.
@@ -105,6 +123,21 @@ export function buildModel(
   // Type-specific comparisons need complete activity details. An archived
   // daily total alone cannot say whether a run took place.
   const activities = data.sources.oura?.activities ?? [];
+  // Daily exports can contain totals without individual activity details.
+  // Keep those totals and only count omissions we can identify.
+  for (const [id, field] of Object.entries(amounts)) {
+    const metric = metrics[id];
+    if (!Object.keys(metric.values).length) continue;
+    const omitted: Record<string, number> = {};
+    for (const row of activities) {
+      if (row[field] == null) omitted[row.day] = (omitted[row.day] ?? 0) + 1;
+    }
+    for (const [day, count] of Object.entries(metrics.ringWorkouts.values)) {
+      if (!count) metric.values[day] ??= 0;
+      else if (metric.values[day] == null) omitted[day] = count;
+    }
+    metric.omitted = omitted;
+  }
   const eventsByDay = new Map<string, number>();
   const types = new Map<string, Metric>();
   for (const event of activities) {
@@ -119,6 +152,7 @@ export function buildModel(
       section: "Oura activities",
       color: peach,
       bars: true,
+      total: true,
       values: {},
       note: "Sessions logged by Oura. A zero means no log for this activity on a tracked day.",
     };
@@ -161,6 +195,7 @@ export function buildModel(
       color: peach,
       group: "Hevy",
       bars: true,
+      total: true,
       values: {},
       note:
         id === "volume"
@@ -382,9 +417,36 @@ export function summary(metric: Metric, dates: string[]) {
     max: vals.length ? Math.max(...vals) : undefined,
   };
 }
-export type TrendPeriods = Record<string, { end: string; counts: number[] }>;
-// Only the plot uses these averages. Preserve the selected days for statistics,
-// comparisons and the table, including partial first and last calendar periods.
+// A tracked day without a run contributes zero. An unmeasured run should
+// never turn into a zero-mile week merely because other days were tracked.
+export function trainingTotal(metric: Metric, dates: string[]) {
+  let sum = 0,
+    n = 0,
+    omitted = 0;
+  for (const day of dates) {
+    omitted += metric.omitted?.[day] ?? 0;
+    const value = metric.values[day];
+    if (value == null || !Number.isFinite(value)) continue;
+    sum += value;
+    n++;
+  }
+  return { value: n && (!omitted || sum > 0) ? sum : undefined, n, omitted };
+}
+export function missingMeasurement(metric: Metric, count: number) {
+  const label =
+    metric.unit === "min"
+      ? "Time"
+      : metric.unit === "kcal"
+        ? "Energy"
+        : "Distance";
+  return `${label} missing for ${count} ${count === 1 ? "session" : "sessions"}`;
+}
+export type TrendPeriods = Record<
+  string,
+  { end: string; counts: number[]; partial?: boolean }
+>;
+// Group each series independently. A week's running distance can share a
+// chart with average HRV. Never extend the first or last period past the range.
 export function groupTrend(
   dates: string[],
   metrics: Metric[],
@@ -403,18 +465,31 @@ export function groupTrend(
     ...metric,
     unit: metric.id === "workoutDays" ? "%" : metric.unit,
     values: {},
+    ...(metric.omitted && { omitted: {} }),
   }));
   const periods: TrendPeriods = {};
   const labels = groups.map((group) => {
     const first = group[0];
     const counts = metrics.map((metric, index) => {
+      if (metric.total) {
+        const { value, n, omitted } = trainingTotal(metric, group);
+        const target = series[index];
+        if (value != null) target.values[first] = value;
+        if (omitted && target.omitted) target.omitted[first] = omitted;
+        return n;
+      }
       const { avg, n } = mean(group.map((day) => metric.values[day]));
       if (avg != null)
         series[index].values[first] =
           metric.id === "workoutDays" ? avg * 100 : avg;
       return n;
     });
-    periods[first] = { end: group[group.length - 1], counts };
+    const end = group[group.length - 1];
+    const partial =
+      interval === "week"
+        ? group.length < 7
+        : !first.endsWith("-01") || !shift(end, 1).endsWith("-01");
+    periods[first] = { end, counts, ...(partial && { partial }) };
     return first;
   });
   return { dates: labels, series, periods };
@@ -501,6 +576,47 @@ export function groupDifference(
     unknown,
     total: yes.n + no.n,
     ...(sensitive && { sensitive }),
+  };
+}
+
+// Mood is labelled by the day the person rated, even for a backdated entry.
+// Oura's sleep day is the morning the sleep ended. Today's workout log is open.
+export function moodPattern(
+  model: Model,
+  dates: string[],
+  factor: "sleep" | "workoutDays",
+) {
+  const { metrics, today } = model;
+  const pairs: { reading: number; mood: number }[] = [];
+  let missingMood = 0,
+    missingFactor = 0;
+  for (const day of dates) {
+    if (day >= today) continue;
+    const mood = metrics.mood.values[day];
+    if (mood == null) {
+      missingMood++;
+      continue;
+    }
+    const reading = metrics[factor]?.values[day];
+    if (reading == null) {
+      missingFactor++;
+      continue;
+    }
+    pairs.push({ mood, reading: Math.round(reading) });
+  }
+  // Compare like the displayed minute labels. For a median between two
+  // whole minutes the upper group starts at the next whole minute.
+  const threshold =
+    factor === "sleep" && pairs.length
+      ? Math.ceil(median(pairs.map((pair) => pair.reading)))
+      : 1;
+  const yes: number[] = [],
+    no: number[] = [];
+  for (const pair of pairs)
+    (pair.reading >= threshold ? yes : no).push(pair.mood);
+  return {
+    ...groupDifference(yes, no, missingMood, missingFactor),
+    threshold: factor === "sleep" && pairs.length ? threshold : undefined,
   };
 }
 
@@ -622,6 +738,9 @@ export function format(
   const precise =
     m.unit === "°C" ||
     m.unit === "m/s" ||
+    m.unit === "mi" ||
+    m.unit === "km" ||
+    m.id === "mood" ||
     m.id.startsWith("habit:") ||
     (m.bars && n < 1);
   const count = precise
@@ -638,7 +757,10 @@ export function format(
           ? delta
             ? " pts"
             : m.unit
-          : " " + m.unit;
+          : " " +
+            (n === 1 && ["sessions", "sets", "reps"].includes(m.unit)
+              ? m.unit.slice(0, -1)
+              : m.unit);
   return (
     (n > 0 && count === "0"
       ? sign + (precise ? "<0.01" : "<0.1")

@@ -4,8 +4,8 @@ A private dashboard for mood, focus, recovery and training. Sign in with Google 
 
 - **Overview** compares a selected day with your preceding 30 days. Take a daily focus check, rate your focus at work from noon, see recovery and recent training, or tap an exercise for its progress.
 - **Mood history** shows the days you logged and how you felt, with optional details, editable entries and a CSV download.
-- **Trends** charts one or two metrics on their own labelled scales. Choose a preset or custom range. For more than 90 days, the chart starts with weekly averages, or monthly averages beyond 548 days. Use the interval menu to switch back to daily values. Touch, hover or use the arrow keys to see dates, readings and the number of recorded days per metric. Weeks start on Monday. Partial periods include only dates within the selected range. The statistics, table and Insights always use daily data.
-- **Insights** compares focus with sleep, HRV, readiness and how alert you felt. See which measurements helped estimate your later work ratings. Compare training days or optionally select a habit. See averages, group sizes, spread and missing dates.
+- **Trends** plots one or two metrics on separate labelled scales. Pick a date range, then touch, hover or use the arrow keys to see each reading and how many days contributed. The table always shows daily values.
+- **Insights** compares mood with sleep and workout days and shows how morning readings relate to focus at work. Explore training or a specific habit alongside recovery. See averages, group sizes and missing dates.
 - **Settings** manages connections, imports, time zone, weight units and data removal.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
@@ -13,6 +13,10 @@ This is a personal log. A difference between groups can reflect timing, missing 
 ## Daily mood
 
 Tap one of five faces on Overview to save an overall mood for the day. You can change it, undo it or tap a recent day to go back. Open **History** for a four-week calendar. Pick any date to view or edit it, or switch to 90 days, a year or all your data for a chart. Logging is optional. Blank days are gaps, and a day has at most one rating. There are no streaks or reminders. Invited accounts start with mood on Overview. Anyone can change this under **Settings → Time zone, units & profile** or open **Mood history** directly.
+
+**Insights → Mood patterns** uses the date you rated, including backdated entries. Monday’s rating is paired with sleep ending Monday morning or workouts logged on Monday. Sleep is rounded to minutes and split at the median of the paired nights in your range. Nights exactly at the cutoff go in the longer group. For workouts, a missing log only counts when there is tracking coverage. A rating may come before the workout.
+
+Only completed days with both readings count. Each group needs five days before averages and their difference appear. This is a display minimum. A difference cannot show that sleep or exercise caused a change in mood.
 
 - **Window, wave or note** adds optional context. A window means a period of relief and a wave means a flare of symptoms. Both can happen in the same day. These are [personal descriptions](https://www.nice.org.uk/guidance/ng215/evidence/d-withdrawal-symptoms-pdf-11018568641#page=77). They are never inferred from mood. Percentages use only days explicitly marked. A note, symptoms, how much they interfered and a medication change marker can be saved independently.
 - The five faces are a personal scale. A separate, optional **[PHQ-2](https://pubmed.ncbi.nlm.nih.gov/14583691/)** asks about two symptoms over the past two weeks. It is a screening questionnaire scored from 0 to 6. A score of 3 or more is a reason to follow up with a clinician. A lower score does not rule out concerns. The next questionnaire becomes available 14 days after the last one. Existing answers can be corrected.
@@ -78,7 +82,9 @@ Individual Oura workout and meditation counts remain available separately. For t
 
 **Overview → Oura activities** shows recent activities through the selected day. Tap an activity for effort, energy and recording method when available. Select a type to see its history. Dates and local times follow Oura. Only the open view receives individual workout details. Custom labels, routes and notes are excluded. If activities are missing, check the **Workout** permission in Settings and sync your ring.
 
-Use **Trends → Oura activities** to chart the number of sessions of a particular type. In **Insights**, choose that activity and an outcome such as HRV. Two runs on a day count as two sessions in Trends and one running day in Insights. Comparison days need coverage after the first log for that type, including complete activity details. A day without a run can still include a ride or a lift.
+In **Trends**, choose a sport under **Oura activities** or tap **View trend** on a workout. Choose sessions, time or distance when available. Distances use miles with pounds and kilometres with kilograms. Missing measurements are flagged and omitted from totals. A run with no distance recorded cannot turn into a zero-mile week.
+
+In **Insights**, choose that activity and an outcome such as HRV. Two runs on a day count as two sessions in Trends and one running day in Insights. Comparison days need coverage after the first log for that type, including complete activity details. A day without a run can still include a ride or a lift.
 
 For Strava workouts, enable imports on each phone in **Oura → Settings → App integrations → Strava**. [Oura imports only the current day](https://support.ouraring.com/hc/en-us/articles/10766662499219-Strava-Integration). Baseline shows workouts already in Oura by activity type. The original app may be unknown.
 
@@ -122,10 +128,16 @@ For Hevy, choose **Workout notifications**, then copy the URL and authorization 
 
 The automatic checks pause in hidden tabs, when offline or while a form is open. They resume when the dashboard is active. A manual Refresh still checks each connected source. Delivery depends on each provider and phone sync. This is not a live sensor stream.
 
+## Reading the charts
+
+Training charts start with weekly totals for ranges over seven days. Other charts start with weekly averages for ranges over 90 days. Beyond 548 days both start monthly. Use the interval menu to change the grouping or return to daily values.
+
+Each series is calculated independently. For example, overlaying running distance and HRV shows the total distance and the average HRV for each period. Hevy workouts, sets, reps, volume and duration also add up. **Workout days** shows the percentage of observed dates with a log. Weeks start on Monday. Striped bars show a week or month cut short by the selected dates.
+
 ## How comparisons work
 
 - The personal average covers the 30 calendar days **before** the selected date. A real zero counts. A missing reading does not. There is no filling in gaps or carrying a prior measurement forward.
-- The Insights filter selects **activity dates** through yesterday. Sleep and overnight outcomes use the following Oura day. Daytime outcomes such as stress and steps use the same day. A workout on Monday is paired with sleep ending Tuesday morning.
+- For training and habit comparisons, the Insights filter selects **activity dates** through yesterday. Sleep and overnight outcomes use the following Oura day. Daytime outcomes such as stress and steps use the same day. A workout on Monday is paired with sleep ending Tuesday morning.
 - **Workout days** combines Hevy sessions, Oura workouts and positive entries for a HabitKit habit named exactly “Workout” or “Exercise” after trimming and ignoring case. Inverse habits, skips, unrelated check-ins and entries outside the habit’s tracking dates are excluded. One or more logs on a date count once, regardless of overlap or number of sessions.
 - **No workout logged** requires a completed date with an explicit zero for that habit or Oura workout coverage, steps and less than 12 hours off finger. An unobserved date stays unknown. A missing log cannot confirm a rest day. The separate **Hevy workouts** filter compares logging in Hevy alone from the first session through the last fully synced date.
 - **Lower vs upper body** groups recognized Hevy exercises across all workouts on each date. Squats and leg curls are lower-body examples. Bench presses and pull-ups are upper-body examples. Mixed or unrecognized days are omitted. This is a name-based estimate and custom exercise names may be missed.

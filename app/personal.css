@@ -75,6 +75,71 @@
 }
 
 /* Journal */
+.moodPatterns {
+  padding: 20px var(--pad);
+  margin-bottom: var(--gap);
+}
+.moodPatterns > .row {
+  flex-wrap: wrap;
+}
+.moodPatterns .segmented {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+.moodPatterns .segmented button {
+  flex: none;
+  padding-inline: 12px;
+}
+.moodComparison {
+  display: grid;
+  grid-template-columns: 0.85fr 1fr;
+  align-items: center;
+  gap: 42px;
+  margin-top: 18px;
+}
+.moodComparison strong {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -0.04em;
+  font-weight: 520;
+  color: var(--green);
+}
+.moodComparison p {
+  color: var(--sub);
+  font-size: 13.5px;
+}
+.moodComparison .bars {
+  gap: 12px;
+}
+.moodComparison .row {
+  margin: 0;
+}
+.moodComparison .bar {
+  height: 7px;
+  margin-top: 6px;
+}
+.moodPatterns .focusMore {
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  .moodComparison {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 17px;
+    margin-top: 12px;
+  }
+  .moodPatterns .segmented button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 365px) {
+  .moodPatterns .segmented {
+    width: 100%;
+  }
+  .moodPatterns .segmented button {
+    flex: 1;
+  }
+}
 .journalBack {
   margin-bottom: 10px;
   color: var(--muted);

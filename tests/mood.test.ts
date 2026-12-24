@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { days, shift } from "../lib/calendar";
-import { buildModel, format } from "../lib/metrics";
+import { buildModel, format, moodPattern } from "../lib/metrics";
+import { exampleWorkout, sample } from "./fixtures";
 import {
   hasDaily,
   journalCsv,
@@ -155,4 +156,72 @@ test("Hevy workout files interpret both English clocks, local dates and mixed un
     parseWorkouts(csv.replace("100,10", "?x,10"), "America/New_York"),
   );
   assert.throws(() => parseWorkouts("foo,bar\n1,2", "UTC"));
+});
+
+test("mood uses the sleep ending on the rated date, ignores missing pairs and skips today", () => {
+  const data = sample();
+  const day = (n: number) => shift(date, n);
+  data.journal = {};
+  data.ring = {};
+  for (let i = 0; i < 10; i++) {
+    data.journal[day(i)] = record({ mood: i % 2 ? 4 : 2 });
+    data.ring[day(i)] = { sleep: i % 2 ? 480.7 : 420.4 };
+  }
+  data.journal[day(10)] = record({ phq: [1, 0] });
+  data.ring[day(10)] = { sleep: 120 };
+  data.journal[day(11)] = record({ mood: 1 });
+  data.journal[day(12)] = record({ mood: 5 });
+  data.ring[day(12)] = { sleep: 290 };
+  const model = buildModel(data, day(12));
+  const sleep = moodPattern(model, days(date, day(12)), "sleep");
+  assert.equal(sleep.threshold, 451);
+  assert.equal(sleep.yes.n, 5);
+  assert.equal(sleep.no.n, 5);
+  assert.equal(sleep.total, 10);
+  assert.equal(sleep.unknown, 1);
+  assert.equal(sleep.missing, 1);
+  assert.equal(sleep.difference, 2);
+  const same = moodPattern(model, [day(0), day(2)], "sleep");
+  assert.equal(same.no.n, 0);
+  assert.equal(same.difference, undefined);
+  assert.equal(
+    moodPattern(model, [day(10), day(11)], "sleep").threshold,
+    undefined,
+  );
+});
+
+test("mood counts overlapping training logs once, skips unknown days and flags a fragile difference", () => {
+  const data = sample();
+  const day = (n: number) => shift(date, n);
+  data.habits = [];
+  data.workouts = [exampleWorkout(date)];
+  data.ring = {};
+  data.journal = {};
+  for (let i = 0; i < 12; i++) {
+    data.journal[day(i)] = record({ mood: i === 0 ? 5 : 3 });
+    data.ring[day(i)] = {
+      steps: 2000,
+      nonWear: i === 10 ? 800 : 30,
+      ringWorkouts: i < 5 ? 2 : undefined,
+    };
+  }
+  const model = buildModel(data, day(11));
+  const result = moodPattern(model, days(date, day(11)), "workoutDays");
+  assert.equal(result.yes.n, 5);
+  assert.equal(result.no.n, 5);
+  assert.equal(result.unknown, 1);
+  assert.equal(result.missing, 0);
+  assert.equal(result.sensitive, true);
+  assert.equal(result.yes.avg, 3.4);
+  assert.equal(result.no.avg, 3);
+  data.ring = {};
+  const uncovered = moodPattern(
+    buildModel(data, day(11)),
+    days(date, day(11)),
+    "workoutDays",
+  );
+  assert.equal(uncovered.yes.n, 1);
+  assert.equal(uncovered.unknown, 10);
+  assert.equal(uncovered.no.n, 0);
+  assert.equal(uncovered.difference, undefined);
 });

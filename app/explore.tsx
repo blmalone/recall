@@ -9,11 +9,14 @@ import {
   X,
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
+import { activityMeasures } from "../lib/activities";
 import {
   format,
+  missingMeasurement,
   summary,
   compare,
   trainingPatterns,
+  trainingTotal,
   groupTrend,
   type Metric,
   focusKeys,
@@ -22,6 +25,7 @@ import {
 } from "../lib/metrics";
 import { Chart, secondColor } from "./chart";
 import { WorkInsights } from "./work-insights";
+import { MoodInsights } from "./mood-insights";
 import {
   EarlierReadings,
   Empty,
@@ -34,6 +38,9 @@ import type { Controls } from "./client";
 
 function MetricControl({
   m,
+  measures,
+  selected,
+  measure,
   color,
   list,
   change,
@@ -41,6 +48,9 @@ function MetricControl({
   remove,
 }: {
   m: Metric;
+  measures: ReturnType<typeof activityMeasures>;
+  selected: Metric;
+  measure: (id: string) => void;
   color: string;
   list: Metric[];
   change: (id: string) => void;
@@ -53,10 +63,30 @@ function MetricControl({
       <Picker
         label={overlay ? "Comparison metric" : "Primary metric"}
         value={m.id}
+        display={measures.length > 1 ? m.name : undefined}
         change={change}
       >
         <MetricOptions list={list} />
       </Picker>
+      {measures.length > 1 && (
+        <div className="sportMeasure">
+          <Picker
+            label={
+              overlay
+                ? "Comparison activity measure"
+                : "Primary activity measure"
+            }
+            value={selected.id}
+            change={measure}
+          >
+            {measures.map(({ label, metric }) => (
+              <option key={metric.id} value={metric.id}>
+                {label}
+              </option>
+            ))}
+          </Picker>
+        </div>
+      )}
       {remove && (
         <button
           className="icon"
@@ -74,15 +104,25 @@ function Stats({
   m,
   dates,
   color,
+  latest,
 }: {
   m: Metric;
   dates: string[];
   color: string;
+  latest?: { label: string; value?: number };
 }) {
   const { n, avg, min, max } = summary(m, dates);
   const logged = dates.filter((day) => m.values[day] === 1).length;
-  const values =
-    m.id === "workoutDays"
+  const totals = m.total && trainingTotal(m, dates);
+  const values = totals
+    ? [
+        ["Range total", format(m, totals.value)],
+        latest
+          ? [latest.label, format(m, latest.value)]
+          : ["Daily avg", format(m, totals.value == null ? undefined : avg)],
+        ["Daily high", format(m, totals.value == null ? undefined : max)],
+      ]
+    : m.id === "workoutDays"
       ? [
           ["Logged", logged],
           ["No log", n - logged],
@@ -112,6 +152,11 @@ function Stats({
           </div>
         ))}
       </div>
+      {totals && totals.omitted > 0 && (
+        <p className="missingMeasure">
+          {missingMeasurement(m, totals.omitted)}. Only recorded values count.
+        </p>
+      )}
       {m.note && <p>{m.note}</p>}
     </section>
   );
@@ -127,6 +172,7 @@ export function Trends({
   const { available, first, today } = model;
   const [a, setA] = useState(initial?.id ?? "sleep");
   const [b, setB] = useState("");
+  const [measures, setMeasures] = useState<Record<string, string>>({});
   const [interval, setIntervalChoice] = useState<"day" | "week" | "month">();
   const [showCount, setShowCount] = useState(60);
   const [selection, setRange] = useState(() => {
@@ -137,8 +183,8 @@ export function Trends({
   const range =
     selection.period === "all" ? preset("all", today, first) : selection;
   const dates = days(range.from, range.to);
-  const main = available.find((m) => m.id === a) ?? available[0];
-  if (!main)
+  const primary = available.find((m) => m.id === a) ?? available[0];
+  if (!primary)
     return (
       <>
         <h1>Trends</h1>
@@ -148,23 +194,71 @@ export function Trends({
         />
       </>
     );
-  const options = available.filter((m) => m.id !== main.id);
-  const overlay = options.find((m) => m.id === b);
+  function selectionFor(m: Metric) {
+    const list = activityMeasures(
+      m,
+      model.data.sources.oura?.activities ?? [],
+      model.data.settings.weight,
+    );
+    const selected =
+      list.find(({ metric }) => metric.id === measures[m.id])?.metric ?? m;
+    return {
+      m,
+      measures: list,
+      selected,
+      measure: (id: string) =>
+        setMeasures((current) => ({ ...current, [m.id]: id })),
+    };
+  }
+  const options = available.filter((m) => m.id !== primary.id);
+  const secondary = options.find((m) => m.id === b);
+  const left = selectionFor(primary);
+  const right = secondary && selectionFor(secondary);
+  const main = left.selected;
+  const overlay = right?.selected;
   const other = overlay && secondColor(main, overlay);
-  const longRange = dates.length > 90;
-  const scale = longRange
+  const hasTotal = main.total || overlay?.total;
+  const mixed = !!overlay && !!main.total !== !!overlay.total;
+  const intervalLabel = mixed ? "" : hasTotal ? " totals" : " averages";
+  const chooseInterval = dates.length > 90 || (hasTotal && dates.length > 7);
+  const scale = chooseInterval
     ? (interval ?? (dates.length > 548 ? "month" : "week"))
     : "day";
   const plot =
     scale === "day"
       ? undefined
       : groupTrend(dates, overlay ? [main, overlay] : [main], scale);
+  const partialBars = plot?.series.some(
+    (metric) =>
+      metric.total &&
+      plot.dates.some(
+        (date) => plot.periods[date].partial && metric.values[date] > 0,
+      ),
+  );
   const workouts = main.id === "workoutDays" || overlay?.id === "workoutDays";
+  function latestPeriod(index: number) {
+    const from = plot?.dates.at(-1);
+    if (!plot || !from) return;
+    const label =
+      range.to === today &&
+      (scale === "week"
+        ? new Date(from).getUTCDay() === 1
+        : from.endsWith("-01"))
+        ? scale === "week"
+          ? "This week"
+          : "This month"
+        : from === range.to
+          ? prettyDate(from)
+          : prettyDate(from) + " – " + prettyDate(range.to);
+    return { label, value: plot.series[index].values[from] };
+  }
   function axisLabel(metric: Metric) {
     if (metric.id === "workoutDays") return plot ? "% days" : "Logged";
-    return metric.unit === "min" || metric.unit === "clock"
-      ? "hh:mm"
-      : metric.unit || "Quantity";
+    const unit =
+      metric.unit === "min" || metric.unit === "clock"
+        ? "hh:mm"
+        : metric.unit || "Quantity";
+    return mixed && plot ? (metric.total ? "Total · " : "Avg · ") + unit : unit;
   }
   return (
     <>
@@ -189,29 +283,29 @@ export function Trends({
       <section className="panel wideChart">
         <div className="metricControls">
           <MetricControl
-            m={main}
+            {...left}
             color={main.color}
             list={available}
             change={(id) => {
-              if (id === b) setB(main.id);
+              if (id === b) setB(primary.id);
               setA(id);
             }}
           />
-          {overlay && other ? (
+          {right && other ? (
             <>
               <button
                 type="button"
                 aria-label="Swap axes"
                 className="icon swap"
                 onClick={() => {
-                  setA(overlay.id);
-                  setB(main.id);
+                  setA(right.m.id);
+                  setB(primary.id);
                 }}
               >
                 <ArrowLeftRight />
               </button>
               <MetricControl
-                m={overlay}
+                {...right}
                 overlay
                 color={other}
                 list={options}
@@ -232,11 +326,11 @@ export function Trends({
             </button>
           ) : null}
         </div>
-        <div className={longRange ? "axisTitle longRange" : "axisTitle"}>
+        <div className={chooseInterval ? "axisTitle longRange" : "axisTitle"}>
           <span style={{ color: main.color }}>{axisLabel(main)}</span>
           <div className="plotDates">
             {prettyDate(range.from, "long")} – {prettyDate(range.to, "long")}
-            {longRange && (
+            {chooseInterval && (
               <Picker
                 label="Chart interval"
                 value={scale}
@@ -246,8 +340,10 @@ export function Trends({
                 }}
               >
                 <option value="day">Daily values</option>
-                <option value="week">Weekly averages</option>
-                <option value="month">Monthly averages</option>
+                <option value="week">Weekly{intervalLabel}</option>
+                {dates.length > 30 && (
+                  <option value="month">Monthly{intervalLabel}</option>
+                )}
               </Picker>
             )}
           </div>
@@ -258,7 +354,7 @@ export function Trends({
           )}
         </div>
         <Chart
-          key={range.from + range.to + main.id + b + scale}
+          key={range.from + range.to + main.id + overlay?.id + scale}
           primary={plot?.series[0] ?? main}
           secondary={plot?.series[1] ?? overlay}
           dates={plot?.dates ?? dates}
@@ -270,14 +366,31 @@ export function Trends({
             (plot
               ? "Workout days show the share of observed days with a workout. "
               : "Bar · Workout logged. Dot · No log on a tracked day. ")}
-          {plot
-            ? "Averages use recorded days only. Touch or hover for day counts."
-            : "Gaps indicate missing data. Touch or hover for daily values."}
+          {plot && hasTotal
+            ? (scale === "week" ? "Weeks start Monday. " : "") +
+              (partialBars
+                ? "Striped bars cover part of a " + scale + "."
+                : "Totals use recorded days only.")
+            : plot
+              ? "Averages use recorded days only. Touch or hover for day counts."
+              : "Gaps indicate missing data. Touch or hover for daily values."}
         </div>
       </section>
       <div className="pair">
-        <Stats m={main} dates={dates} color={main.color} />
-        {overlay && other && <Stats m={overlay} dates={dates} color={other} />}
+        <Stats
+          m={main}
+          dates={dates}
+          color={main.color}
+          latest={latestPeriod(0)}
+        />
+        {overlay && other && (
+          <Stats
+            m={overlay}
+            dates={dates}
+            color={other}
+            latest={latestPeriod(1)}
+          />
+        )}
       </div>
       <details className="panel tablePanel">
         <summary>Daily values</summary>
@@ -297,8 +410,19 @@ export function Trends({
                 .map((day) => (
                   <tr key={day}>
                     <td>{prettyDate(day, "long")}</td>
-                    <td>{format(main, main.values[day])}</td>
-                    {overlay && <td>{format(overlay, overlay.values[day])}</td>}
+                    {[main, overlay].map(
+                      (m) =>
+                        m && (
+                          <td key={m.id}>
+                            {format(m, m.values[day])}
+                            {!!m.omitted?.[day] && (
+                              <small>
+                                {missingMeasurement(m, m.omitted[day])}
+                              </small>
+                            )}
+                          </td>
+                        ),
+                    )}
                   </tr>
                 ))}
             </tbody>
@@ -509,6 +633,9 @@ export function Insights({ model, busy, sync, trend }: Controls) {
     outcomes.find((m) => m.id === choice?.target) ??
     patterns[0]?.outcome ??
     outcomes[0];
+  const hasMoodComparison =
+    Object.keys(metrics.mood.values).length > 0 &&
+    (Object.keys(metrics.sleep.values).length > 0 || !!metrics.workoutDays);
   const header = (
     <>
       <div className="pageTitle">
@@ -532,11 +659,16 @@ export function Insights({ model, busy, sync, trend }: Controls) {
         sync={sync}
         from={range.period === "all" ? "2013-01-01" : range.from}
       />
+      {hasMoodComparison && <MoodInsights model={model} dates={dates} />}
       <WorkInsights model={model} dates={dates} trend={trend} />
       <FocusInsights model={model} dates={dates} />
     </>
   );
-  if (!exposure && outcomes.some((m) => m.group === "Focus")) return header;
+  if (
+    (!exposure || !outcome) &&
+    (hasMoodComparison || outcomes.some((m) => m.group === "Focus"))
+  )
+    return header;
   if (!exposure || !outcome)
     return (
       <>

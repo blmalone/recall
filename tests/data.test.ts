@@ -44,9 +44,9 @@ test("grouped overlays use each metric’s actual count, keep zero and leave emp
     "2024-02-01": 44,
   });
   assert.deepEqual(plot.periods, {
-    "2024-01-29": { end: "2024-01-31", counts: [2, 1] },
+    "2024-01-29": { end: "2024-01-31", counts: [2, 1], partial: true },
     "2024-02-01": { end: "2024-02-29", counts: [0, 1] },
-    "2024-03-01": { end: "2024-03-07", counts: [1, 0] },
+    "2024-03-01": { end: "2024-03-07", counts: [1, 0], partial: true },
   });
   assert.equal(steps.values["2024-01-29"], 0);
   assert.equal(

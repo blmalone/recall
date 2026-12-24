@@ -1,10 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ringActivity, replaceActivities } from "../lib/activities";
+import {
+  activityMeasures,
+  ringActivity,
+  replaceActivities,
+} from "../lib/activities";
 import { history } from "../lib/oura";
-import { buildModel, compare } from "../lib/metrics";
+import {
+  buildModel,
+  compare,
+  format,
+  groupTrend,
+  trainingTotal,
+} from "../lib/metrics";
 import { shift, days } from "../lib/calendar";
-import { sample } from "./fixtures";
+import { exampleWorkout, sample } from "./fixtures";
 
 const first = "2026-03-08";
 const d = (n: number) => shift(first, n);
@@ -124,4 +134,140 @@ test("activity insights count one outcome per day, skipping missing details, non
   assert.deepEqual(buildModel(data, d(6)).metrics["activity:Running"].values, {
     [first]: 2,
   });
+});
+
+test("weekly training groups by sport, adds multiple runs and averages HRV independently", () => {
+  const data = sample();
+  data.workouts = [];
+  const status = data.sources.oura;
+  assert.ok(status);
+  status.loaded = ["Workouts"];
+  status.activities = [
+    { day: first, sport: "Running", elapsed: 1800, meters: 5000 },
+    { day: d(1), sport: "Walking", elapsed: 900, meters: 1500 },
+    { day: d(1), sport: "Running", elapsed: 2100, meters: 5600 },
+    { day: d(1), sport: "Running", elapsed: 600 },
+    { day: d(3), sport: "Running", elapsed: 900, meters: 2400 },
+    { day: d(8), sport: "Running" },
+  ];
+  const covered = { steps: 5000, nonWear: 20 };
+  data.ring = {
+    [first]: { ...covered, ringWorkouts: 1, hrv: 46 },
+    [d(1)]: { ...covered, ringWorkouts: 3, hrv: 50 },
+    [d(2)]: { ...covered, hrv: 60 },
+    [d(3)]: { ...covered, ringWorkouts: 1 },
+    [d(4)]: { nonWear: 900, steps: 2 },
+    [d(8)]: { ...covered, ringWorkouts: 1 },
+    [d(9)]: covered,
+  };
+  const model = buildModel(data, d(10));
+  const runs = model.metrics["activity:Running"];
+  const choices = activityMeasures(runs, status.activities, "kg");
+  assert.deepEqual(
+    choices.map((c) => c.label),
+    ["Sessions", "Time", "Distance"],
+  );
+  const [sessions, minutes, km] = choices.map((c) => c.metric);
+  assert.equal(km.values[d(1)], 5.6);
+  assert.equal(km.values[d(2)], 0);
+  assert.equal(km.values[d(4)], undefined);
+  assert.equal(km.values[d(8)], undefined);
+  assert.equal(sessions.values[d(1)], 2);
+  const dates = days(first, d(9));
+  const plot = groupTrend(
+    dates,
+    [sessions, minutes, km, model.metrics.hrv],
+    "week",
+  );
+  assert.deepEqual(plot.dates, [first, d(1), d(8)]);
+  assert.ok(plot.periods[first].partial);
+  assert.ok(plot.periods[d(8)].partial);
+  assert.deepEqual(plot.periods[d(1)], { counts: [3, 3, 3, 2], end: d(7) });
+  assert.deepEqual(
+    plot.series.map((m) => m.values[d(1)]),
+    [3, 60, 8, 55],
+  );
+  assert.deepEqual(plot.series[2].omitted, { [d(1)]: 1, [d(8)]: 1 });
+  assert.equal(plot.series[2].values[d(8)], undefined);
+  assert.equal(plot.series[0].values[d(8)], 1);
+  assert.deepEqual(trainingTotal(km, dates), { value: 13, n: 5, omitted: 2 });
+  assert.equal(trainingTotal(km, [d(9)]).value, 0);
+  assert.equal(groupTrend(dates, [km], "month").series[0].values[first], 13);
+  const miles = activityMeasures(runs, status.activities, "lb")[2].metric;
+  assert.equal(miles.unit, "mi");
+  assert.equal(miles.values[first], 5000 / 1609.344);
+  assert.equal(activityMeasures(runs, [], "kg").length, 1);
+  assert.equal(
+    activityMeasures(model.metrics.hrv, status.activities, "kg").length,
+    1,
+  );
+});
+
+test("Hevy totals do not double count Oura and stay inside the selected dates", () => {
+  const data = sample();
+  data.ring = { [d(2)]: { ringWorkouts: 1 } };
+  data.workouts = [
+    exampleWorkout(d(4)),
+    exampleWorkout(d(2)),
+    exampleWorkout(d(1)),
+  ];
+  data.sources.hevy = {
+    synced: d(5) + "T13:00:00Z",
+    connected: true,
+    revision: "test",
+  };
+  const { workouts, sets, reps, volume, training, ringWorkouts } = buildModel(
+    data,
+    d(5),
+  ).metrics;
+  const plot = groupTrend(
+    days(d(2), d(4)),
+    [workouts, sets, reps, volume, training, ringWorkouts],
+    "week",
+  );
+  assert.deepEqual(
+    plot.series.map((m) => m.values[d(2)]),
+    [2, 4, 32, 1440, 110, 1],
+  );
+  assert.equal(format(training, 110), "1h 50m");
+});
+
+test("workout totals use the same units as individual activities and flag omitted measurements", () => {
+  const data = sample();
+  data.workouts = [];
+  data.settings.weight = "lb";
+  data.ring = {
+    [first]: {
+      ringWorkouts: 2,
+      workoutDistance: 1.609344,
+      workoutMinutes: 30,
+      workoutCalories: 260,
+    },
+    [d(1)]: { steps: 2000, nonWear: 5 },
+    [d(2)]: { ringWorkouts: 1 },
+  };
+  const status = data.sources.oura;
+  assert.ok(status);
+  status.activities = [
+    {
+      day: first,
+      sport: "Walking",
+      meters: 1609.344,
+      elapsed: 1200,
+      kcal: 130,
+    },
+    { day: first, sport: "Walking", elapsed: 600, kcal: 130 },
+  ];
+  const { workoutDistance, workoutMinutes, workoutCalories } = buildModel(
+    data,
+    d(3),
+  ).metrics;
+  assert.equal(format(workoutDistance, workoutDistance.values[first]), "1 mi");
+  assert.deepEqual(workoutDistance.omitted, { [first]: 1, [d(2)]: 1 });
+  assert.equal(workoutDistance.values[d(1)], 0);
+  assert.equal(workoutDistance.values[d(2)], undefined);
+  assert.equal(trainingTotal(workoutDistance, [d(1), d(2)]).value, undefined);
+  assert.equal(trainingTotal(workoutMinutes, days(first, d(2))).value, 30);
+  assert.equal(trainingTotal(workoutCalories, days(first, d(2))).value, 260);
+  assert.equal(data.ring[first].workoutDistance, 1.609344);
 });

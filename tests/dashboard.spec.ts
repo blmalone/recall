@@ -2479,6 +2479,39 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
   await expect(page.getByLabel("Primary metric")).toHaveValue(
     "activity:Running",
   );
+  const measure = page.getByLabel("Primary activity measure");
+  const interval = page.getByLabel("Chart interval");
+  await expect(interval).toHaveValue("week");
+  await measure.selectOption({ label: "Distance" });
+  const stats = page.locator(".stats").first();
+  await expect(stats).toContainText("Range total");
+  await expect(stats).toContainText("km");
+  await page.getByRole("button", { name: "Overlay metric" }).click();
+  const slider = page.getByRole("slider");
+  await slider.focus();
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    /total over.*average over/,
+  );
+  await expect(page.locator(".tip")).toContainText("Total");
+  await expect(page.locator(".tip")).toContainText("Avg");
+  await page.getByRole("button", { name: "Swap axes" }).click();
+  await expect(page.getByLabel("Comparison activity measure")).toHaveValue(
+    "activity:Running:meters",
+  );
+  await page
+    .getByLabel("Primary metric")
+    .selectOption("activity:Strength training");
+  await measure.selectOption({ label: "Time" });
+  await expect(measure.locator("option")).toHaveCount(2);
+  await expect(stats).toContainText("Strength training · Time");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await noOverflow(page);
+  }
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(interval).toHaveCount(0);
+  await expect(slider).toHaveAttribute("max", "6");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Insights" }).click();
   await page.getByLabel("Activity or habit").selectOption("activity:Running");
@@ -2486,4 +2519,125 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
   await expect(page.locator(".compare")).toContainText("No running logged");
   await expect(page.locator(".compare")).toContainText("Next morning");
   await noOverflow(page);
+});
+
+test("mood patterns compare rated days only and withhold differences for sparse ranges", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  const data = sample();
+  data.workouts = [];
+  data.habits = [];
+  data.sources = {};
+  data.ring = {};
+  data.journal = {};
+  for (let i = 1; i <= 24; i++) {
+    const day = shift(today, -i);
+    data.ring[day] = {
+      sleep: i % 2 ? 480 : 420,
+      steps: 3400,
+      nonWear: 20,
+      ringWorkouts: i % 2 ? undefined : 2,
+    };
+    data.journal[day] = {
+      revision: "test",
+      recorded: day,
+      entry: { mood: i % 2 ? 4 : 2 },
+    };
+  }
+  // Today's entry and a missing pair must not change the sleep split.
+  data.ring[today] = { sleep: 200 };
+  data.journal[today] = {
+    revision: "test",
+    recorded: today,
+    entry: { mood: 5 },
+  };
+  data.journal[shift(today, -25)] = {
+    revision: "test",
+    recorded: today,
+    entry: { mood: 1 },
+  };
+  await page.route("**/api/dashboard", (r) => r.fulfill({ json: data }));
+  await page.goto("/#insights");
+  const panel = page.getByRole("region", { name: "Mood patterns" });
+  await expect(panel).toContainText("+2 pts");
+  await expect(panel).toContainText("7h 30m or more");
+  await expect(panel.locator(".bars .row").first()).toContainText("12 days");
+  await expect(panel.locator(".bar")).toHaveCount(2);
+  await panel.getByText("How mood is compared").click();
+  await expect(panel).toContainText(
+    "24 paired · 65 without mood · 1 without sleep data",
+  );
+  await panel.getByRole("button", { name: "Workouts" }).click();
+  await expect(panel).toContainText("−2 pts");
+  await expect(panel.locator(".bars .row").first()).toContainText(
+    "Workout logged · 12 days",
+  );
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await noOverflow(page);
+  }
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(panel).toContainText("7 paired days");
+  await expect(panel).toContainText("5 days in each group");
+  await expect(panel.locator("strong, .bar")).toHaveCount(0);
+  await noOverflow(page);
+  for (const row of Object.values(data.ring)) delete row.ringWorkouts;
+  await page.reload();
+  await expect(panel).toContainText("+2 pts");
+  await expect(panel.getByRole("button", { name: "Workouts" })).toHaveCount(0);
+  data.journal = {};
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Insights", exact: true }),
+  ).toBeVisible();
+  await expect(panel).toHaveCount(0);
+});
+
+test("a missed distance stays visible as a gap in the plot, summary and daily table", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  const data = sample();
+  data.workouts = [];
+  data.habits = [];
+  data.ring = {
+    [shift(today, -11)]: { ringWorkouts: 1 },
+    [today]: { ringWorkouts: 1 },
+  };
+  data.sources = {
+    oura: {
+      connected: false,
+      revision: "test",
+      synced: new Date().toISOString(),
+      loaded: ["Workouts"],
+      activities: [
+        { day: shift(today, -11), sport: "Running", meters: 2400 },
+        { day: today, sport: "Running" },
+      ],
+    },
+  };
+  await page.route("**/api/dashboard", (r) => r.fulfill({ json: data }));
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/#trends");
+  await page.getByLabel("Primary metric").selectOption("activity:Running");
+  await page
+    .getByLabel("Primary activity measure")
+    .selectOption({ label: "Distance" });
+  await expect(page.locator(".stats")).toContainText("2.4 km");
+  await page.getByRole("button", { name: "7D" }).click();
+  await expect(page.locator(".chartBlank")).toHaveText(
+    "Distance missing for 1 session",
+  );
+  await expect(page.locator(".stats strong")).toHaveText(["—", "—", "—"]);
+  await page.getByText("Daily values", { exact: true }).click();
+  await expect(page.locator(".tablePanel tbody tr").first()).toContainText(
+    "Distance missing for 1 session",
+  );
+  await noOverflow(page);
+  await page
+    .getByLabel("Primary activity measure")
+    .selectOption({ label: "Sessions" });
+  await expect(page.locator(".stats")).toContainText("1 session");
+  await expect(page.locator(".chartBlank")).toHaveCount(0);
 });

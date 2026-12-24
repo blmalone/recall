@@ -180,18 +180,25 @@ export function Modal({
 export function Picker({
   label,
   value,
+  display,
   change,
   children,
   disabled = false,
 }: {
   label: string;
   value: string;
+  display?: string;
   change: (value: string) => void;
   children: ReactNode;
   disabled?: boolean;
 }) {
   return (
     <div className="picker">
+      {display && (
+        <span className="pickerDisplay" aria-hidden="true">
+          {display}
+        </span>
+      )}
       <select
         aria-label={label}
         value={value}
