@@ -2304,6 +2304,36 @@ test("mobile invitations keep the private link out of the address bar and open p
   ).toBeVisible();
 });
 
+test("Google linking gives mobile users a clear choice and a way back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.route("**/api/dashboard", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { passkey: true, error: "Sign in." },
+    }),
+  );
+  await page.route("**/api/passkey", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ op: "linkGoogle" });
+    return route.fulfill({ status: 403, json: { error: "Expired." } });
+  });
+  await page.goto("/#link-google");
+  await expect(page.getByText("Link Google sign-in?")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm with passkey" }).click();
+  const feedback = page.getByRole("main").getByRole("alert");
+  await expect(feedback).toContainText("Start again with Google");
+  await noOverflow(page);
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue with a passkey" }),
+  ).toBeVisible();
+  await page.goto("/?denied=account");
+  await expect(feedback).toContainText("Try your passkey");
+  await noOverflow(page);
+});
+
 test("owner passkey setup leaves the password manager visible and clickable", async ({
   page,
 }) => {

@@ -56,12 +56,19 @@ export function sharedClient(owner: string) {
 export function enrolledSession(owner: string, sessionId: string) {
   return transaction(owner, async (sql) => {
     const [row] =
-      await sql`select session_id, oura_app is not null as configured from health.member_access where passkey is not null`;
-    if (row?.session_id === sessionId)
-      return { sharedOura: Boolean(row.configured) };
+      await sql`select session_id, passkey, oura_app is not null as configured from health.member_access where passkey is not null`;
+    if (!row) return;
+    const { google } = unseal<MemberKey>(owner, "passkey", row.passkey);
+    if (row.session_id === sessionId || google?.session === sessionId)
+      return { sharedOura: Boolean(row.configured), googleLinked: !!google };
   });
 }
 export type StoredKey = { id: string; publicKey: string; counter: number };
+// A linked Google account gets a separate revocable session identifier.
+// Both identifiers stay inside the existing encrypted member credential.
+export type MemberKey = StoredKey & {
+  google?: { subject: string; session: string };
+};
 export function currentAccess(account: Member, inviteKey?: string) {
   return transaction(account.owner, async (sql) => {
     const [row] = await sql`select revision,passkey from health.member_access
@@ -70,7 +77,7 @@ export function currentAccess(account: Member, inviteKey?: string) {
     return {
       revision: row.revision as string,
       key: row.passkey
-        ? unseal<StoredKey>(account.owner, "passkey", row.passkey)
+        ? unseal<MemberKey>(account.owner, "passkey", row.passkey)
         : undefined,
     };
   });
@@ -81,7 +88,7 @@ export function currentAccess(account: Member, inviteKey?: string) {
 export function finishAccess(
   account: Member,
   revision: string,
-  key: StoredKey,
+  key: MemberKey,
   registration: boolean,
   issued: number,
   zone?: string,

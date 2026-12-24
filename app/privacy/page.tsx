@@ -20,14 +20,16 @@ export default function Privacy() {
       <p>
         Google verifies the owner’s email and account ID. The owner can add or
         remove a passkey in Settings. Invitees create a passkey with a private,
-        single-use link valid for 24 hours. Keep it secret.
+        single-use link valid for 24 hours. Keep it secret. If you joined with
+        Gmail, you can link that Google account by confirming your passkey.
+        Unlink it in Settings to end Google sessions.
       </p>
       <p>
-        We encrypt passkey IDs, public keys, counters and the Google account ID
-        linked to the owner’s passkey. Your device keeps your biometric data and
-        passcode. A signed cookie keeps you signed in for up to 14 days.
-        Temporary cookies protect sign-in and connections. Invited accounts
-        start in the device’s time zone. You can change it in Settings.
+        We encrypt passkey IDs, public keys, counters and linked Google account
+        IDs. Your device keeps your biometric data and passcode. A signed cookie
+        keeps you signed in for up to 14 days. Temporary cookies protect sign-in
+        and connections. Invited accounts start in the device’s time zone. You
+        can change it in Settings.
       </p>
       <p>
         You can save an optional height and weight in preferences. These are

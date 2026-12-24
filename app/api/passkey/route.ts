@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -33,11 +33,17 @@ import {
   type StoredKey,
 } from "../../../lib/membership";
 import { validZone } from "../../../lib/calendar";
+import {
+  googleChallenge,
+  maxAge,
+  passkeyCookie as name,
+  setChallenge,
+  type PasskeyState,
+} from "../../../lib/passkey-state";
 import { Problem } from "../../../lib/types";
 import { readJSON } from "../../../lib/json";
-import { keyReady, seal, unseal } from "../../../lib/vault";
+import { keyReady, unseal } from "../../../lib/vault";
 
-const name = "__Host-passkey-state";
 const json = (value: unknown, status = 200) =>
   NextResponse.json(value, {
     status,
@@ -60,7 +66,10 @@ const authenticationResponse = credential.extend({
     clientDataJSON: z.string(),
     authenticatorData: z.string(),
     signature: z.string(),
-    userHandle: z.string(),
+    userHandle: z
+      .string()
+      .nullish()
+      .transform((v) => v ?? undefined),
   }),
 });
 const body = z.discriminatedUnion("op", [
@@ -74,35 +83,22 @@ const body = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("add") }),
   z.strictObject({ op: z.literal("remove"), id: z.uuid() }),
   z.strictObject({ op: z.literal("login") }),
+  z.strictObject({ op: z.literal("linkGoogle") }),
+  z.strictObject({ op: z.literal("unlinkGoogle") }),
   z.strictObject({ op: z.literal("finish"), response: z.unknown() }),
 ]);
-type State = {
-  challenge: string;
-  registration?: { owner: string; revision: string; zone?: string };
-  setup?: { id: string; session: string; handle: string };
-  issued: number;
-};
 const denied = () =>
   new Problem("This passkey couldn’t be verified. Please try again.", 403);
 
-const maxAge = 300;
 function challenge(
   origin: string,
   options: { challenge: string },
-  extra: Partial<Pick<State, "setup" | "registration">> = {},
+  extra: Pick<PasskeyState, "setup" | "registration"> = {},
 ) {
-  const state: State = {
+  return setChallenge(json(options), origin, {
     ...extra,
     challenge: options.challenge,
-    issued: Date.now(),
-  };
-  const result = json(options);
-  result.cookies.set(name, seal(origin, "passkey-state", state), {
-    ...cookieOptions,
-    sameSite: "strict",
-    maxAge,
   });
-  return result;
 }
 function success(token?: string) {
   const response = json({ ok: true });
@@ -162,7 +158,8 @@ async function authenticate(
     ...expected,
     response,
     credential: {
-      ...saved,
+      id: saved.id,
+      counter: saved.counter,
       publicKey: Buffer.from(saved.publicKey, "base64url"),
     },
   });
@@ -188,8 +185,8 @@ export async function POST(req: NextRequest) {
     const a = input.data;
     const user = await Effect.runPromise(identity(req));
     const state =
-      a.op === "finish"
-        ? unseal<State>(
+      a.op === "finish" || a.op === "linkGoogle"
+        ? unseal<PasskeyState>(
             origin,
             "passkey-state",
             req.cookies.get(name)?.value ?? "",
@@ -271,7 +268,33 @@ export async function POST(req: NextRequest) {
       return success();
     }
 
-    if (user) throw new Problem("Sign out before using another account.", 409);
+    if (a.op === "unlinkGoogle" || state?.google?.subject === null) {
+      if (
+        !user?.member ||
+        !user.googleLinked ||
+        req.headers.get("x-baseline-view") !== viewTag(user.owner)
+      )
+        throw denied();
+      if (a.op === "unlinkGoogle") {
+        const current = await currentAccess(user);
+        if (!current?.key?.google) throw denied();
+        const change = await googleChallenge(
+          origin,
+          user.owner,
+          current.revision,
+          current.key.id,
+          null,
+        );
+        return setChallenge(json(change.google.options), origin, change);
+      }
+      if (state?.google?.owner !== user.owner) throw denied();
+    } else if (user) {
+      throw new Problem("Sign out before using another account.", 409);
+    }
+    if (a.op === "linkGoogle") {
+      if (!state?.google?.subject) throw denied();
+      return json(state.google.options);
+    }
     // Sign-in options don't disclose the list of accounts or credential IDs.
     if (a.op === "login")
       return challenge(
@@ -322,17 +345,35 @@ export async function POST(req: NextRequest) {
     }
     const response = authenticationResponse.parse(a.response);
     const handle = response.response.userHandle;
-    const member = accounts.find(
-      (m) => Buffer.from(m.owner).toString("base64url") === handle,
-    );
+    // A credential selected by ID may omit its user handle. Only the
+    // signed, account-specific challenge may supply the missing identity.
+    const member = state.google
+      ? accounts.find((m) => m.owner === state.google?.owner)
+      : accounts.find(
+          (m) => Buffer.from(m.owner).toString("base64url") === handle,
+        );
+    if (
+      state.google &&
+      (!member ||
+        (handle && handle !== Buffer.from(member.owner).toString("base64url")))
+    )
+      throw denied();
     if (member) {
       const current = await currentAccess(member);
-      if (!current) throw denied();
+      if (!current?.key) throw denied();
       const key = await authenticate(expected, response, current.key);
+      let google = current.key.google;
+      if (state.google) {
+        const { subject, revision } = state.google;
+        if (revision !== current.revision || (subject === null) !== !!google)
+          throw denied();
+        google =
+          subject === null ? undefined : { subject, session: randomUUID() };
+      }
       const memberSession = await finishAccess(
         member,
         current.revision,
-        key,
+        { ...key, google },
         false,
         state.issued,
       );
@@ -343,6 +384,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!handle) throw denied();
     const saved = await ownerCredential(origin);
     if (
       !saved ||

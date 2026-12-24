@@ -78,13 +78,15 @@ const ouraIssues = new Map([
   ["changed", "Your connection changed in another tab. Reload this page."],
 ]);
 function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
-  const denied = new URLSearchParams(location.search).has("denied");
+  const denied = new URLSearchParams(location.search).get("denied");
+  const linking = passkey && location.hash === "#link-google";
+  const setup = passkey && (!!invite || linking);
   return (
-    <main className={invite ? "login invited" : "login"}>
-      {!invite && <Orbit />}
+    <main className={setup ? "login invited" : "login"}>
+      {!setup && <Orbit />}
       <Brand />
-      {invite && passkey ? (
-        <Passkey invite={invite} />
+      {setup ? (
+        <Passkey invite={invite} linking={linking} />
       ) : (
         <>
           <p>Health & performance</p>
@@ -93,7 +95,13 @@ function Login({ passkey, invite }: { passkey: boolean; invite?: string }) {
           </a>
           {passkey && <Passkey />}
           {denied ? (
-            <p role="alert">Use the Google account linked to Baseline.</p>
+            <small role="alert">
+              {denied === "account"
+                ? passkey
+                  ? "Try your passkey or a different Google account."
+                  : "Try a different Google account."
+                : "Google sign-in didn’t finish. Try again."}
+            </small>
           ) : (
             <small>
               <LockKeyhole />

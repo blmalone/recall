@@ -24,7 +24,7 @@ const origin = "https://baseline.test";
 const primary = "synthetic-google-1";
 const primaryEmail = "primary@example.org";
 const memberEmail = "member@example.org";
-const extra = "second@example.org";
+const extra = "synthetic-" + randomBytes(8).toString("hex") + "@gmail.com";
 const credentials = { clientId: "demo-app", clientSecret: "synthetic-secret" };
 const today = dayAt(new Date(), "America/New_York");
 const date = shift(today, -2);
@@ -420,6 +420,173 @@ test("a shared Oura app routes authenticated events only to the matching ring", 
   expect(
     (await db.dashboard(primary, primaryEmail)).sources.oura?.notified,
   ).toBeTruthy();
+});
+
+test("Google can only link to an enrolled member with their own passkey", async ({
+  page,
+}) => {
+  const { OAuth2Client } = await import("google-auth-library");
+  const auth = await import("../lib/auth");
+  const { invite } = await import("../lib/membership");
+  const { GET } = await import("../app/auth/[step]/route");
+  const dashboard = await import("../app/api/dashboard/route");
+  const key = await import("../app/api/passkey/route");
+  const [, member] = accounts;
+  const post = (body: unknown, cookie = "", tag = "") =>
+    key.POST(request("/api/passkey", body, cookie, tag));
+  const read = (cookie: string) =>
+    dashboard.GET(request("/api/dashboard", undefined, cookie));
+  const cookie = (
+    r: Awaited<ReturnType<typeof GET>>,
+    name = "__Host-passkey-state",
+  ) => {
+    const value = r.cookies.get(name)?.value;
+    expect(value).toBeTruthy();
+    return name + "=" + value;
+  };
+  const payload = {
+    email: extra.toUpperCase(),
+    email_verified: true,
+    sub: "test-member-google-sub",
+  };
+  const proto = OAuth2Client.prototype;
+  const { getToken, verifyIdToken } = proto;
+  let verified = payload;
+  // Stub only the two Google network calls. The device, cookies, access
+  // checks and database transactions use the production handlers.
+  Object.assign(proto, {
+    getToken: async () => ({ tokens: { id_token: "test-token" } }),
+    verifyIdToken: async () => ({ getPayload: () => verified }),
+  });
+  const callback = (overrides = {}, state = "test", saved = state) => {
+    verified = { ...payload, ...overrides };
+    return GET(
+      request(
+        "/auth/callback?code=test&state=" + state,
+        undefined,
+        "__Host-recall-state=" + saved,
+      ),
+      { params: Promise.resolve({ step: "callback" }) },
+    );
+  };
+  const refused = async (overrides = {}, state?: string, saved?: string) => {
+    const result = await callback(overrides, state, saved);
+    expect(result.headers.get("location")).toContain("?denied=");
+    expect(result.cookies.get(auth.cookie)).toBeUndefined();
+    expect(result.cookies.get("__Host-passkey-state")?.value).toBeFalsy();
+  };
+  await clean();
+  try {
+    await device(page);
+    const invitation = await invite(primary, member);
+    if (!("link" in invitation)) throw Error("Expected an invitation");
+    await refused();
+    const enrollment = await post({
+      op: "register",
+      email: extra,
+      invite: invitation.link.split("#join=")[1],
+    });
+    const enrolled = await post(
+      {
+        op: "finish",
+        response: await credential(page, await enrollment.json()),
+      },
+      cookie(enrollment),
+    );
+    const passkeySession = cookie(enrolled, auth.cookie);
+    const tag = auth.viewTag(member.owner);
+    await db.saveWorkouts(
+      member.owner,
+      [exampleWorkout(date)],
+      seal(member.owner, "hevy", "demo"),
+      null,
+      new Date(),
+    );
+    await refused({ email_verified: false });
+    await refused({ email: memberEmail });
+    await refused({ sub: primary });
+    await refused({}, "passkey.owner");
+    await refused({}, "mismatch", "test");
+    const owner = await callback(
+      { email: primaryEmail, sub: primary },
+      "passkey.owner",
+    );
+    expect(owner.headers.get("location")).toBe(origin + "/#settings/passkey");
+    expect(
+      (await (await read(cookie(owner, auth.cookie))).json()).canInvite,
+    ).toBe(true);
+    const first = await callback();
+    expect(first.headers.get("location")).toBe(origin + "/#link-google");
+    expect(first.cookies.get(auth.cookie)).toBeUndefined();
+    const pending = cookie(first);
+    expect(pending).not.toContain(payload.sub);
+    expect((await post({ op: "linkGoogle" })).status).toBe(403);
+    const options = await (await post({ op: "linkGoogle" }, pending)).json();
+    expect(options.allowCredentials).toHaveLength(1);
+    const assertion = await credential(page, options);
+    const finish = { op: "finish", response: assertion };
+    expect(
+      (
+        await post(
+          { ...finish, response: { ...assertion, id: "another" } },
+          pending,
+        )
+      ).status,
+    ).toBe(403);
+    expect((await post(finish, pending)).status).toBe(200);
+    expect((await post(finish, pending)).status).toBeGreaterThanOrEqual(400);
+    await refused({ sub: "another-google-id" });
+    const next = await callback();
+    expect(next.headers.get("location")).toBe(origin + "/");
+    const google = cookie(next, auth.cookie);
+    const view = await (await read(google)).json();
+    expect(view).toMatchObject({
+      member: true,
+      googleLinked: true,
+      email: extra,
+      viewTag: tag,
+    });
+    expect(view.workouts).toHaveLength(1);
+    expect(view.canInvite).toBeUndefined();
+    expect(JSON.stringify(view)).not.toContain(payload.sub);
+    expect((await post({ op: "add" }, google, tag)).status).toBe(403);
+    const normal = await post({ op: "login" });
+    expect(
+      (
+        await post(
+          {
+            op: "finish",
+            response: await credential(page, await normal.json()),
+          },
+          cookie(normal),
+        )
+      ).status,
+    ).toBe(200);
+    expect((await read(google)).status).toBe(200);
+    const remove = { op: "unlinkGoogle" };
+    expect((await post(remove, google, auth.viewTag(primary))).status).toBe(
+      403,
+    );
+    const unlink = await post(remove, google, tag);
+    const answer = {
+      op: "finish",
+      response: await credential(page, await unlink.json()),
+    };
+    expect((await post(answer, cookie(unlink), tag)).status).toBe(403);
+    expect(
+      (await post(answer, cookie(unlink) + "; " + google, tag)).status,
+    ).toBe(200);
+    expect((await read(google)).status).toBe(401);
+    expect((await (await read(passkeySession)).json()).googleLinked).toBe(
+      false,
+    );
+    expect((await callback()).headers.get("location")).toBe(
+      origin + "/#link-google",
+    );
+  } finally {
+    Object.assign(proto, { getToken, verifyIdToken });
+    await clean();
+  }
 });
 
 test("owner passkey opens the same dashboard, requires Google to change and revokes cleanly", async ({

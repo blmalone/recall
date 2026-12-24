@@ -37,7 +37,13 @@ async function exchange(payload: unknown, tag?: string) {
   return result;
 }
 
-export function Passkey({ invite }: { invite?: string }) {
+export function Passkey({
+  invite,
+  linking,
+}: {
+  invite?: string;
+  linking?: boolean;
+}) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   async function open(event: FormEvent<HTMLFormElement>) {
@@ -59,7 +65,7 @@ export function Passkey({ invite }: { invite?: string }) {
               email,
               zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             }
-          : { op: "login" },
+          : { op: linking ? "linkGoogle" : "login" },
       );
       const response = invite
         ? await startRegistration({ optionsJSON })
@@ -69,7 +75,11 @@ export function Passkey({ invite }: { invite?: string }) {
       location.reload();
     } catch (e) {
       setError(
-        e instanceof Problem ? message(e) : "Try again in Safari or Chrome.",
+        linking && e instanceof Problem && e.status === 403
+          ? "Start again with Google and use your Baseline passkey."
+          : e instanceof Problem
+            ? message(e)
+            : "Try again in Safari or Chrome.",
       );
       setPending(false);
     }
@@ -77,8 +87,17 @@ export function Passkey({ invite }: { invite?: string }) {
   return (
     <form
       onSubmit={open}
-      className={invite ? "keyLogin enrolling" : "keyLogin"}
+      className={invite || linking ? "keyLogin enrolling" : "keyLogin"}
     >
+      {linking && (
+        <>
+          <h2>Link Google sign-in?</h2>
+          <p>
+            Confirm once with your Baseline passkey. Next time, either sign-in
+            method works.
+          </p>
+        </>
+      )}
       {invite && (
         <>
           <h2>Set up your dashboard</h2>
@@ -106,18 +125,23 @@ export function Passkey({ invite }: { invite?: string }) {
       <button
         type="submit"
         disabled={pending}
-        className={invite ? "button" : "button subtle"}
+        className={invite || linking ? "button" : "button subtle"}
       >
-        {invite ? "Create my passkey" : "Continue with a passkey"}
+        {invite
+          ? "Create my passkey"
+          : linking
+            ? "Confirm with passkey"
+            : "Continue with a passkey"}
         {pending ? <LoaderCircle className="spin" /> : <Fingerprint />}
       </button>
       {error && <p role="alert">{error}</p>}
-      {invite && (
+      {(invite || linking) && (
         <a
           className="link"
           href="/"
           onClick={(e) => {
             e.preventDefault();
+            history.replaceState(null, "", "/");
             location.reload();
           }}
         >
@@ -125,6 +149,52 @@ export function Passkey({ invite }: { invite?: string }) {
         </a>
       )}
     </form>
+  );
+}
+
+export function UnlinkGoogle({
+  tag,
+  reload,
+}: {
+  tag: string;
+  reload: () => Promise<boolean>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function unlink() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const optionsJSON = await exchange({ op: "unlinkGoogle" }, tag);
+      const response = await startAuthentication({ optionsJSON });
+      await exchange({ op: "finish", response }, tag);
+      await reload();
+    } catch (e) {
+      setError(
+        e instanceof Problem ? message(e) : "Passkey confirmation cancelled.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        className="ownerKey row"
+        onClick={() => void unlink()}
+      >
+        {busy ? <LoaderCircle className="spin" /> : <Fingerprint />}
+        <span>
+          Unlink Google
+          <small>Confirm with your passkey to sign out Google sessions.</small>
+        </span>
+        <ChevronRight />
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }
 

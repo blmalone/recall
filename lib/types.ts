@@ -87,6 +87,7 @@ export type SourceStatus = {
 export type Dashboard = {
   viewTag?: string;
   member?: boolean;
+  googleLinked?: boolean;
   passkey?: boolean;
   canInvite?: boolean;
   sharedOura?: boolean;

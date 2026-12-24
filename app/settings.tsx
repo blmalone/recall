@@ -39,7 +39,7 @@ import {
 import { Modal, Orbit, Picker, SourceMark } from "./shared";
 import { Delivery } from "./live";
 import { FocusStrip } from "./focus-strip";
-import { OwnerPasskey } from "./access";
+import { OwnerPasskey, UnlinkGoogle } from "./access";
 
 const desc = {
   oura: "Sleep, recovery & activity",
@@ -438,7 +438,13 @@ export function Settings({
         <div className="row">
           <span>
             {email}
-            <small>{model.data.member ? "Passkey" : "Google account"}</small>
+            <small>
+              {model.data.member
+                ? model.data.googleLinked
+                  ? "Google and passkey"
+                  : "Passkey"
+                : "Google account"}
+            </small>
           </span>
           <button
             className="button subtle"
@@ -450,6 +456,9 @@ export function Settings({
             {logout === "busy" ? "Signing out…" : "Sign out"}
           </button>
         </div>
+        {model.data.member && model.data.googleLinked && model.data.viewTag && (
+          <UnlinkGoogle tag={model.data.viewTag} reload={reload} />
+        )}
         {!model.data.member &&
           model.data.passkey &&
           model.data.viewTag &&

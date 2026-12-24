@@ -1,6 +1,13 @@
 import { Effect } from "effect";
 import { NextResponse, type NextRequest } from "next/server";
 import { OAuth2Client } from "google-auth-library";
+import { members } from "../../../lib/household";
+import { currentAccess } from "../../../lib/membership";
+import {
+  googleChallenge,
+  passkeyCookie,
+  setChallenge,
+} from "../../../lib/passkey-state";
 import {
   configured,
   cookie,
@@ -22,7 +29,7 @@ export async function GET(
   const { step } = await params;
   const origin = trustedOrigin(req);
   if (!configured() || !origin)
-    return new Response("Baseline needs configuration.", { status: 503 });
+    return new NextResponse("Baseline needs configuration.", { status: 503 });
   const google = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
@@ -47,8 +54,8 @@ export async function GET(
   }
   const q = req.nextUrl.searchParams;
   const code = q.get("code");
-  const denied = () => {
-    const response = NextResponse.redirect(origin + "/?denied=1", {
+  const denied = (reason = "retry") => {
+    const response = NextResponse.redirect(origin + "/?denied=" + reason, {
       headers: noStore,
     });
     response.cookies.set(stateName, "", expired);
@@ -71,26 +78,61 @@ export async function GET(
         }),
       );
       const user = ticket.getPayload();
-      if (
-        user?.email &&
-        permitted(user.email, user.email_verified, user.hd, user.sub)
-      ) {
-        const returnTo = q.get("state")?.startsWith("passkey.")
-          ? origin + "/#settings/passkey"
-          : origin;
-        const response = NextResponse.redirect(returnTo, { headers: noStore });
-        response.cookies.set(stateName, "", expired);
-        response.cookies.set(
-          cookie,
-          yield* sign(user.email.toLowerCase(), user.sub, origin),
-          { ...cookieOptions, maxAge: 14 * 86400 },
+      const email = user?.email?.toLowerCase();
+      if (!email || user?.email_verified !== true || !user.sub)
+        return denied("account");
+      const setup = q.get("state")?.startsWith("passkey.");
+      const response = NextResponse.redirect(
+        setup ? origin + "/#settings/passkey" : origin,
+        { headers: noStore },
+      );
+      response.cookies.set(stateName, "", expired);
+      let token: string;
+      if (permitted(email, user.email_verified, user.hd, user.sub)) {
+        token = yield* sign(email, user.sub, origin);
+      } else {
+        // The owner confirmation flow must never switch to a member.
+        const member = members().find(
+          (m) => m.email === email && m.origin === origin,
         );
-        return response;
+        if (
+          setup ||
+          !member ||
+          !email.endsWith("@gmail.com") ||
+          user.sub === process.env.GOOGLE_SUB
+        )
+          return denied("account");
+        const access = yield* Effect.tryPromise(() => currentAccess(member));
+        if (!access?.key) return denied("account");
+        const { google, id } = access.key;
+        if (!google) {
+          // No session until the matching, existing passkey confirms.
+          const state = yield* Effect.tryPromise(() =>
+            googleChallenge(
+              origin,
+              member.owner,
+              access.revision,
+              id,
+              user.sub,
+            ),
+          );
+          response.headers.set("location", origin + "/#link-google");
+          return setChallenge(response, origin, state);
+        }
+        if (google.subject !== user.sub) return denied("account");
+        token = yield* sign(email, member.owner, origin, {
+          memberSession: google.session,
+        });
       }
-      return denied();
+      response.cookies.set(passkeyCookie, "", expired);
+      response.cookies.set(cookie, token, {
+        ...cookieOptions,
+        maxAge: 14 * 86400,
+      });
+      return response;
     });
     // Never log OAuth codes or provider responses.
-    return Effect.runPromise(login.pipe(Effect.orElseSucceed(denied)));
+    return Effect.runPromise(login.pipe(Effect.orElseSucceed(() => denied())));
   }
   return denied();
 }
@@ -106,12 +148,7 @@ export async function POST(req: NextRequest) {
       { status: 403, headers: noStore },
     );
   const response = NextResponse.json({ signedOut: true }, { headers: noStore });
-  for (const name of [
-    cookie,
-    stateName,
-    "__Host-oura-state",
-    "__Host-passkey-state",
-  ])
+  for (const name of [cookie, stateName, "__Host-oura-state", passkeyCookie])
     response.cookies.set(name, "", expired);
   return response;
 }

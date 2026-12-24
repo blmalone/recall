@@ -176,6 +176,7 @@ export async function GET(req: NextRequest) {
       if (!user.member && accounts.length) dashboard.canInvite = true;
       if (user.member) {
         dashboard.member = true;
+        dashboard.googleLinked = user.googleLinked;
         dashboard.sharedOura = user.sharedOura;
       }
     }
