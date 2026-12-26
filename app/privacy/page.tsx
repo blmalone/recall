@@ -78,39 +78,24 @@ export default function Privacy() {
         notes, photos and descriptions are omitted. If you use a workout CSV,
         filtering takes place in your browser before upload.
       </p>
-      <h2>Focus</h2>
+      <h2>Past focus results</h2>
       <p>
-        Daily focus is optional. Each test runs in your browser and saves
-        separately when you finish. Baseline records the test, date, completion
-        time, alertness rating and input method. Reaction time saves the median
-        response time and tap counts. Matching saves correct matches and errors.
-        Working memory saves your longest correct digit span and the number of
-        sequences you reversed correctly. Individual tap times, symbols, digits
-        and answers stay on your device.
-      </p>
-      <p>
-        A completed redo replaces only that test for today. Open How to read
-        this in Daily focus to remove an individual result or all tests for a
-        day.
-      </p>
-      <p>
-        From noon you can separately rate your focus at work. Baseline saves the
-        date, time and rating. No work description is collected. Use Edit or
-        Details on Overview to remove a rating. Clear focus history in Settings
-        removes both checks and ratings.
+        Past test scores, input methods and work ratings remain in Trends. In
+        Settings, use Manage past focus results to remove one or all of them.
+        Your check-ins stay separate.
       </p>
 
-      <h2>Mood history</h2>
+      <h2>Check-in history</h2>
       <p>
-        Logging is optional. You decide whether to save a mood rating, a window
-        or wave, how your day was affected, symptoms, a medication marker, a
-        note or answers to the two-week PHQ-2 check. Baseline encrypts these
-        entries on the server. Dates and last edit times are stored separately.
-        Nobody monitors entries or receives alerts.
+        Mood and mental clarity are optional. Skipped ratings stay blank. You
+        can also log a window or wave, how your day was affected, symptoms, a
+        medication marker, a note or answers to the two-week PHQ-2 check.
+        Baseline encrypts these entries on the server. Dates and last edit times
+        are stored separately. Nobody monitors entries or receives alerts.
       </p>
       <p>
-        Use <Link href="/#journal">Mood history</Link> to change or remove a
-        day’s mood and details, or to separately remove a two-week check.
+        Use <Link href="/#journal">Check-in history</Link> to change or remove a
+        day’s ratings and details, or to separately remove a two-week check.
         Journal data lets you download a spreadsheet, with written notes
         excluded by default, or erase all journal entries. Keep downloaded
         copies private. Clearing the journal does not erase those copies.
@@ -133,7 +118,7 @@ export default function Privacy() {
         exercise names, recent values, averages and counts. Baseline calculates
         the comparisons and sends the results, selected daily records, and any
         saved height and weight. Records can include workout sets, local times,
-        habit quantities, mood and work ratings and focus results.
+        habit quantities, mood, mental clarity and past focus results.
       </p>
       <p>
         <strong>Mood details</strong> include notes, patterns, symptoms, their

@@ -235,7 +235,8 @@ test("mobile sign-out confirms a private request, retries offline and clears ope
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const other = await context.newPage();
-  await other.goto("/#focus");
+  await other.goto("/#settings");
+  await other.getByRole("button", { name: /Time zone/ }).click();
   await expect(other.getByRole("dialog")).toBeVisible();
   await page.goto("/#settings");
   let downloads = 0;
@@ -261,7 +262,7 @@ test("mobile sign-out confirms a private request, retries offline and clears ope
     await expect(
       tab.getByRole("link", { name: "Continue with Google" }),
     ).toBeVisible();
-    await expect(tab.locator(".settings,.focusPanel,dialog")).toHaveCount(0);
+    await expect(tab.locator(".settings,.checkIn,dialog")).toHaveCount(0);
   }
   expect(downloads).toBe(0);
   await other.close();
@@ -334,7 +335,7 @@ test("everyday settings hide setup controls and only the owner can open the sepa
   member = true;
   await page.reload();
   await expect(
-    page.getByRole("region", { name: "Mood check-in" }),
+    page.getByRole("region", { name: "Daily check-in" }),
   ).toBeVisible();
   await expect(create).toHaveCount(0);
   await expect(page.getByLabel("Email address")).toHaveCount(0);
@@ -522,9 +523,9 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
   const feed = page.getByRole("region", { name: "Oura activities" });
   await expect(feed.locator("summary")).toHaveCount(3);
   await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(page.getByRole("region", { name: "Mood check-in" })).toHaveCount(
-    1,
-  );
+  await expect(
+    page.getByRole("region", { name: "Daily check-in" }),
+  ).toHaveCount(1);
   await expect(feed).toHaveCount(1);
   await feed.locator("summary").first().click();
   await expect(
@@ -633,7 +634,7 @@ test("a missed distance stays visible as a gap in the plot, summary and daily ta
   await expect(page.locator(".chartBlank")).toHaveCount(0);
 });
 
-test("Overview keeps both check-ins visible with different starting orders", async ({
+test("Overview gives both accounts the same optional mood and clarity controls", async ({
   page,
 }) => {
   await db.transaction(owner, async (sql) => {
@@ -650,20 +651,29 @@ test("Overview keeps both check-ins visible with different starting orders", asy
     member = isMember;
     await page.setViewportSize({ width: isMember ? 320 : 1280, height: 800 });
     await page.goto("/");
-    const mood = page.getByRole("region", { name: "Mood check-in" });
+    const mood = page.getByRole("region", { name: "Daily check-in" });
     await expect(mood).toBeInViewport();
     await expect(
       mood
-        .getByRole("group", { name: "Overall mood for the day" })
+        .getByRole("group", { name: "Mood", exact: true })
         .getByRole("button"),
     ).toHaveCount(5);
     await expect(
       page.locator(".overviewStack > :first-child"),
-    ).toHaveAccessibleName(member ? "Mood check-in" : "Daily focus and work");
-    await page.getByRole("button", { name: /Daily focus/ }).click();
+    ).toHaveAccessibleName("Daily check-in");
+    const clarity = mood.getByRole("group", { name: "Mental clarity" });
+    await expect(clarity.getByRole("button")).toHaveText([
+      "Foggy",
+      "Normal",
+      "Sharp",
+    ]);
+    await expect(mood.locator("[aria-pressed=true]")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: /Daily focus|Test reaction|Rate your work/,
+      }),
+    ).toHaveCount(0);
     const dialog = page.getByRole("dialog");
-    await expect(dialog.locator(".testList button")).toHaveCount(3);
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await noOverflow(page);
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: /Time zone/ }).click();
@@ -687,11 +697,16 @@ test("Arrange overview saves across devices, can be cancelled or reset, and keep
     weightKg: 71,
   } as const;
   await db.saveSettings(owner, profile);
+  const workouts = sample().workouts.map(({ lifts: _, ...workout }) => ({
+    ...workout,
+    detail: [],
+  }));
+  await db.saveWorkouts(owner, workouts, null, null, new Date());
   const other = "another-account";
   const first = page.locator(".overviewStack > :first-child");
   const arrange = page.getByRole("button", { name: "Arrange overview" });
   const dialog = page.getByRole("dialog", { name: "Arrange overview" });
-  const up = dialog.getByRole("button", { name: "Move Mood up" });
+  const up = dialog.getByRole("button", { name: "Move Daily check-in up" });
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await page.goto("/");
   await arrange.press("Enter");
@@ -701,7 +716,7 @@ test("Arrange overview saves across devices, can be cancelled or reset, and keep
   await noOverflow(page);
   await page.keyboard.press("Escape");
   await expect(arrange).toBeFocused();
-  await expect(first).toHaveAccessibleName("Daily focus and work");
+  await expect(first).toHaveClass(/training/);
 
   await arrange.click();
   await up.press("Enter");
@@ -722,8 +737,17 @@ test("Arrange overview saves across devices, can be cancelled or reset, and keep
   await expect(dialog.getByRole("alert")).toContainText("Unable to connect");
   await expect(up).toBeDisabled();
   await save.click();
-  await expect(first).toHaveAccessibleName("Mood check-in");
-  const order = overviewOrder(true);
+  await expect(first).toHaveAccessibleName("Daily check-in");
+  const order = [
+    "brief",
+    "scores",
+    "pulse",
+    "mood",
+    "metrics",
+    "training",
+    "activities",
+    "trend",
+  ];
   expect((await db.dashboard(owner, "owner@example.org")).settings).toEqual({
     ...profile,
     overviewOrder: order,
@@ -735,11 +759,11 @@ test("Arrange overview saves across devices, can be cancelled or reset, and keep
   await db.saveSettings(owner, { ...profile, weight: "kg" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
-  await expect(first).toHaveAccessibleName("Mood check-in");
+  await expect(first).toHaveAccessibleName("Daily check-in");
   await arrange.click();
   await dialog.getByRole("button", { name: "Reset order" }).click();
   await save.click();
-  await expect(first).toHaveAccessibleName("Daily focus and work");
+  await expect(first).toHaveClass(/training/);
   const data = (await (await request.get("/api/dashboard")).json()).settings;
   expect(data).toEqual({
     ...profile,
@@ -758,21 +782,22 @@ test("Arrange overview supports dragging past multiple sections with missing sou
   await page.getByRole("button", { name: "Arrange overview" }).click();
   const dialog = page.getByRole("dialog", { name: "Arrange overview" });
   const items = dialog.getByRole("listitem");
-  const grip = items.filter({ hasText: "Mood" }).locator(".arrangeGrip");
+  const grip = items
+    .filter({ hasText: "Daily check-in" })
+    .locator(".arrangeGrip");
   const target = items.filter({ hasText: "Oura scores" });
   await grip.dragTo(target, { targetPosition: { x: 22, y: 22 } });
-  await expect(items.nth(2)).toHaveText("Mood");
+  await expect(items.nth(1)).toHaveText("Daily check-in");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".scores")).toBeVisible();
   await expect(
-    page.locator(".overviewStack > :nth-child(3)"),
-  ).toHaveAccessibleName("Mood check-in");
+    page.locator(".overviewStack > :nth-child(2)"),
+  ).toHaveAccessibleName("Daily check-in");
   const { settings } = await db.dashboard(owner, "owner@example.org");
   expect(settings.overviewOrder).toEqual([
     "brief",
-    "focus",
     "mood",
     "pulse",
     "scores",

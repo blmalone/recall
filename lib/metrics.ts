@@ -1,7 +1,7 @@
 import { dayAt, days, shift } from "./calendar";
 import { distanceUnit } from "./activities";
-import { median, memoryRounds, readingFor, slowRate } from "./focus";
-import { screenScore } from "./journal";
+import { memoryRounds, readingFor, slowRate, type FocusInput } from "./focus";
+import { clarityLabels, screenScore } from "./journal";
 import { trainingDays } from "./training";
 import { convertKg, type Dashboard, type Workout, type Habit } from "./types";
 
@@ -66,9 +66,7 @@ const focusMetrics = {
     `Share of ${memoryRounds} sequences reversed exactly. Passes count as misses. Difficulty adapts, so compare with digit span.`,
   ],
 } as const;
-export const focusKeys = Object.keys(
-  focusMetrics,
-) as (keyof typeof focusMetrics)[];
+const focusKeys = Object.keys(focusMetrics) as (keyof typeof focusMetrics)[];
 export type Model = ReturnType<typeof buildModel>;
 export function buildModel(
   data: Dashboard,
@@ -296,6 +294,15 @@ export function buildModel(
     values: {},
     note: "Your rating from 1 (very low) to 5 (very good). Only recorded days are included.",
   };
+  metrics.clarity = {
+    id: "clarity",
+    group: "Mood",
+    name: "Mental clarity",
+    unit: "/3",
+    color: lilac,
+    values: {},
+    note: "How you felt on days you checked in. Foggy = 1, normal = 2, sharp = 3.",
+  };
   metrics.impact = {
     id: "impact",
     group: "Mood",
@@ -317,6 +324,7 @@ export function buildModel(
   for (const [day, { entry }] of Object.entries(data.journal ?? {})) {
     activityDates.add(day);
     if (entry.mood != null) metrics.mood.values[day] = entry.mood;
+    if (entry.clarity != null) metrics.clarity.values[day] = entry.clarity;
     if (entry.impact != null) metrics.impact.values[day] = entry.impact;
     if (entry.phq) metrics.phq2.values[day] = screenScore(entry.phq);
   }
@@ -393,6 +401,14 @@ export function buildModel(
     hasRing: Object.keys(data.ring).length > 0,
   };
 }
+export function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2
+    ? sorted[half]
+    : (sorted[half - 1] + sorted[half]) / 2;
+}
+
 export function mean(values: (number | undefined)[]) {
   const observed = values.filter(
     (v): v is number => v !== undefined && Number.isFinite(v),
@@ -620,49 +636,24 @@ export function moodPattern(
   };
 }
 
-// Insights selects the previous activity dates. Both the check and the
-// overnight measurement belong to the day after each activity date.
-export function focusPattern(
-  model: Model,
-  dates: string[],
-  predictor: Metric,
-  outcome: Metric,
-) {
-  const checks = model.data.focus ?? {};
-  const checked = dates
-    .map((d) => shift(d, 1))
-    .filter((d) => checks[d] && d <= model.today);
-  // A different test later today must not change which days are comparable.
-  const observed = checked.flatMap((day) => {
-    const result = readingFor(checks[day], outcome.id);
-    return result ? [{ day, result }] : [];
-  });
-  const input = observed.at(-1)?.result.input;
-  const sameInput = observed.filter(({ result }) => result.input === input);
-  const paired = sameInput.flatMap(({ day, result }) => {
-    const factor =
-      predictor.id === "alertness" ? result.alertness : predictor.values[day];
-    const value = outcome.values[day];
-    return factor != null && value != null ? [{ factor, value }] : [];
-  });
-  const threshold = paired.length
-    ? median(paired.map(({ factor }) => factor))
-    : undefined;
-  const high: number[] = [],
-    low: number[] = [];
-  if (threshold != null)
-    for (const { factor, value } of paired)
-      (factor >= threshold ? high : low).push(value);
-  return {
-    ...groupDifference(
-      high,
-      low,
-      checked.length - observed.length + sameInput.length - paired.length,
-      observed.length - sameInput.length,
-    ),
-    input,
-    threshold,
-  };
+// Input latency differs by device. Filter archived tests before computing
+// any summary or weekly average. Default to the latest method in this range.
+export function focusByInput(model: Model, metric: Metric, dates: string[]) {
+  const methods = new Map<FocusInput, Metric>();
+  if (
+    metric.group === "Focus" &&
+    metric.id !== "alertness" &&
+    metric.id !== "workFocus"
+  ) {
+    for (const day of dates.toReversed()) {
+      const input = readingFor(model.data.focus?.[day], metric.id)?.input;
+      if (!input || metric.values[day] == null) continue;
+      const subset: Metric = methods.get(input) ?? { ...metric, values: {} };
+      subset.values[day] = metric.values[day];
+      methods.set(input, subset);
+    }
+  }
+  return Array.from(methods, ([input, metric]) => ({ input, metric }));
 }
 
 export function trainingPatterns(model: Model, dates: string[]) {
@@ -711,6 +702,22 @@ export function clockLabel(value: number) {
     String(minutes % 60).padStart(2, "0")
   );
 }
+export function formatDay(m: Metric, day: string) {
+  const value = m.values[day];
+  return m.id === "clarity" && value != null
+    ? clarityLabels[value - 1]
+    : format(m, value);
+}
+
+export function clarityCounts(metric: Metric, dates: string[]) {
+  const counts = [0, 0, 0];
+  for (const day of dates) {
+    const rating = metric.values[day];
+    if (rating != null) counts[rating - 1]++;
+  }
+  return clarityLabels.map((label, i) => [label, counts[i]] as const);
+}
+
 export function format(
   m: Metric,
   value?: number,
@@ -741,6 +748,7 @@ export function format(
     m.unit === "mi" ||
     m.unit === "km" ||
     m.id === "mood" ||
+    m.id === "clarity" ||
     m.id.startsWith("habit:") ||
     (m.bars && n < 1);
   const count = precise
@@ -753,7 +761,7 @@ export function format(
         ? delta
           ? " pp"
           : "%"
-        : ["/5", "/4", "/6"].includes(m.unit)
+        : ["/3", "/5", "/4", "/6"].includes(m.unit)
           ? delta
             ? " pts"
             : m.unit

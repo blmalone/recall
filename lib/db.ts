@@ -4,8 +4,8 @@ import {
   hevyAuthorization,
 } from "./notifications";
 import postgres from "postgres";
-import { dayAt, fromNoon, shift } from "./calendar";
-import type { FocusCheck, FocusResult, FocusTest } from "./focus";
+import { dayAt, shift } from "./calendar";
+import type { FocusCheck, FocusInput, FocusTarget } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
 import type { BriefReport } from "./brief";
 import { habitChanges } from "./habitkit";
@@ -197,7 +197,7 @@ export async function trackingRecords(
 ) {
   type Entry = { day: string; recorded: Date; revision: string };
   type Reading = Entry & {
-    input: FocusResult["input"];
+    input: FocusInput;
     alertness: number;
     reaction: number | null;
     taps: number | null;
@@ -238,7 +238,6 @@ export async function trackingRecords(
       input,
       alertness,
     };
-    // Also reads combined checks while the independent-test migration rolls out.
     if (
       reaction != null &&
       taps != null &&
@@ -265,11 +264,14 @@ export async function trackingRecords(
       select day::text,recorded,revision,content from health.journal order by day`;
   for (const { day, recorded, revision, content } of entries) {
     const entry = unseal<JournalEntry>(owner, `journal/${day}`, content);
-    if (!includeDetails && entry.mood == null) continue;
+    if (!includeDetails && entry.mood == null && entry.clarity == null)
+      continue;
     journal[day] = {
       recorded: recorded.toISOString(),
       revision,
-      entry: includeDetails ? entry : { mood: entry.mood },
+      entry: includeDetails
+        ? entry
+        : { mood: entry.mood, clarity: entry.clarity },
     };
   }
   return { focus, workRatings, journal };
@@ -296,89 +298,20 @@ export async function forgetBriefRing(sql: Tx) {
     request_id=null,report_day=null,report=null where oura_enabled`;
 }
 
-async function deleteTest(
-  sql: Tx,
-  day: string,
-  test: FocusTest,
-  revision: string,
-) {
-  const removed = await sql`delete from health.focus_checks
-    where day=${day} and test=${test} and revision=${revision} returning day`;
-  if (!removed.length) throw focusConflict();
-}
-
-export function saveFocus(
-  owner: string,
-  day: string,
-  check: FocusResult,
-  replace?: string,
-) {
-  return transaction(owner, async (sql) => {
-    const { zone } = await preferences(sql);
-    if (dayAt(new Date(), zone) !== day)
-      throw new Problem("The dashboard day changed. Start a new test.", 409);
-    // A redo can replace only the exact test the user saw. Each other test
-    // is independent, including saves from another device for this day.
-    if (replace) await deleteTest(sql, day, check.test, replace);
-    const { test, input, alertness } = check;
-    const reaction = check.test === "reaction" ? check : undefined;
-    const matching = check.test === "matching" ? check : undefined;
-    const memory = check.test === "memory" ? check : undefined;
-    const saved = await sql`
-      insert into health.focus_checks(day,test,input,alertness,reaction,taps,slow,missed,early,matches,errors,digit_span,recall_correct)
-      values(${day},${test},${input},${alertness},${reaction?.reaction ?? null},${reaction?.taps ?? null},
-        ${reaction?.slow ?? null},${reaction?.missed ?? null},${reaction?.early ?? null},
-        ${matching?.matches ?? null},${matching?.errors ?? null},${memory?.span ?? null},${memory?.correct ?? null})
-      on conflict (owner,day,test) do nothing returning day`;
-    if (!saved.length) throw focusConflict();
-  });
-}
-export function removeFocus(
-  owner: string,
-  day: string | null,
-  revisions?: Partial<Record<FocusTest, string>>,
-) {
+export function removeFocus(owner: string, target: FocusTarget | null) {
   return transaction(owner, async (sql) => {
     await clearBrief(sql);
-    if (day === null) {
+    if (target === null) {
       await sql`delete from health.focus_checks`;
       await sql`delete from health.work_ratings`;
-    } else {
-      if (!revisions || !Object.keys(revisions).length) throw focusConflict();
-      for (const test of Object.keys(revisions).sort() as FocusTest[]) {
-        const revision = revisions[test];
-        if (!revision) throw focusConflict();
-        await deleteTest(sql, day, test, revision);
-      }
+      return;
     }
-  });
-}
-export function saveWorkRating(
-  owner: string,
-  day: string,
-  score: number | null,
-  revision?: string,
-) {
-  return transaction(owner, async (sql) => {
-    if (score !== null) {
-      const { zone } = await preferences(sql);
-      const now = new Date();
-      if (dayAt(now, zone) !== day || !fromNoon(now, zone))
-        throw new Problem(
-          "Rate today’s work from noon in your dashboard time zone.",
-          409,
-        );
-    }
-    if (revision) {
-      const removed = await sql`delete from health.work_ratings
-        where day=${day} and revision=${revision} returning day`;
-      if (!removed.length) throw focusConflict();
-    }
-    if (score === null) return clearBrief(sql);
-    const saved =
-      await sql`insert into health.work_ratings(day,score) values(${day},${score})
-      on conflict (owner,day) do nothing returning day`;
-    if (!saved.length) throw focusConflict();
+    const { day, test, revision } = target;
+    const removed =
+      test === "work"
+        ? await sql`delete from health.work_ratings where day=${day} and revision=${revision} returning day`
+        : await sql`delete from health.focus_checks where day=${day} and test=${test} and revision=${revision} returning day`;
+    if (!removed.length) throw focusConflict();
   });
 }
 const journalConflict = () =>
@@ -403,11 +336,16 @@ export function saveJournal(
         await sql`delete from health.journal where day=${day} and revision=${revision} returning content`;
       if (!removed) throw journalConflict();
       prior = unseal<JournalEntry>(owner, `journal/${day}`, removed.content);
-      if (prior.mood != null && entry?.mood == null) await clearBrief(sql);
+      if (
+        (prior.mood != null && entry?.mood == null) ||
+        (prior.clarity != null && entry?.clarity == null)
+      )
+        await clearBrief(sql);
       else if (
         Object.entries(prior).some(
           ([key, value]) =>
             key !== "mood" &&
+            key !== "clarity" &&
             JSON.stringify(value) !==
               JSON.stringify(entry?.[key as keyof JournalEntry]),
         )

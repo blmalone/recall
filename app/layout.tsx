@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import "./style.css";
-import "./focus.css";
 import "./personal.css";
 import "./activities.css";
 import "./settings.css";

@@ -180,29 +180,25 @@
 
 /* Pair a short brief with the next check-in, preserving the saved order. */
 @media (min-width: 960px) {
-  .overviewStack
-    > .dailyBrief[data-summary]:has(+ .quickMood, + .focusPanel .focusScale) {
+  .overviewStack > .dailyBrief[data-summary]:has(+ .checkIn) {
     flex: 1.4 0 52%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
-  .dailyBrief[data-summary] + :is(.quickMood, .focusPanel:has(.focusScale)) {
+  .dailyBrief[data-summary] + .checkIn {
     flex: 1 0 42%;
-  }
-  .dailyBrief[data-summary] + .quickMood {
     padding: 12px 20px;
   }
-  .dailyBrief[data-summary] + .quickMood .moodFaces {
+  .dailyBrief[data-summary] + .checkIn .moodFaces {
     gap: 7px;
-    margin-block: 9px 2px;
   }
-  .dailyBrief[data-summary] + .quickMood .moodFaces button {
+  .dailyBrief[data-summary] + .checkIn .moodFaces button {
     min-height: 72px;
     gap: 6px;
     font-size: 12px;
   }
-  .dailyBrief[data-summary] + .quickMood .moodWeek {
+  .dailyBrief[data-summary] + .checkIn .moodWeek {
     margin-top: 2px;
     padding-top: 7px;
   }

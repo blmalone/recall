@@ -119,7 +119,7 @@
   height: 7px;
   margin-top: 6px;
 }
-.moodPatterns .focusMore {
+.moodPatterns .moreDetails {
   margin-top: 14px;
 }
 @media (max-width: 760px) {
@@ -652,39 +652,94 @@
   margin-top: 6px;
 }
 
-/* Daily mood */
-.quickMood {
+/* Daily check-in */
+.checkIn {
+  container-type: inline-size;
   padding: var(--pad) var(--pad) 12px;
   margin-bottom: var(--gap);
   background: linear-gradient(115deg, #1c1d26 0%, var(--panel) 58%);
   border-color: #30343d;
   min-width: 0;
 }
-.quickMood > .row {
+.checkIn > .row {
   gap: 8px;
 }
-.quickMood h2 {
+.checkIn h2 {
   font-size: 20px;
 }
-.quickMood .link,
+.checkIn .link,
 .journalToolbar {
   font-size: 13px;
 }
-.quickMood .link {
+.checkIn .link {
   white-space: nowrap;
   min-height: 38px;
 }
-.quickMood fieldset {
+.checkIn fieldset {
   border: 0;
   min-width: 0;
   padding: 0;
   margin-inline: 0;
 }
-.moodFaces {
+.checkInRatings {
+  display: grid;
+  gap: 16px 32px;
+  margin: 12px 0 8px;
+}
+.checkInRatings fieldset {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.checkInRatings legend {
+  padding: 0;
+  margin: 0 0 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sub);
+}
+@container (min-width: 680px) {
+  .checkInRatings {
+    grid-template-columns: 5fr 3fr;
+    gap: clamp(20px, 3.5vw, 48px);
+  }
+}
+.moodFaces,
+.clarityChoices {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  margin: 17px 0 9px;
+  gap: 8px;
+  margin: 0;
+}
+.clarityChoices {
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.clarityChoices button {
+  text-align: center;
+  padding: 0 4px;
+  min-height: 46px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sub);
+  background: #ffffff06;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+.clarityChoices button[aria-pressed="true"] {
+  color: var(--green);
+  background: #8de4c515;
+  border-color: var(--green);
+}
+@media (hover: hover) {
+  .clarityChoices button[aria-pressed="false"]:hover {
+    color: var(--text);
+    background: #ffffff0d;
+  }
 }
 [data-mood="1"] {
   --tone: #ec9e98;
@@ -708,7 +763,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 18px 1px;
+  padding: 12px 1px;
   min-height: 82px;
   text-align: center;
   white-space: nowrap;
@@ -792,11 +847,11 @@
 .moodEdit .link {
   font-size: 13px;
 }
-.quickMood [role="alert"] {
+.checkIn [role="alert"] {
   font-size: 13px;
   margin: 6px 0 10px;
 }
-.quickMood .moodWeek {
+.checkIn .moodWeek {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 4px;
@@ -816,6 +871,16 @@
 .moodWeek button small {
   font-size: 12px;
   color: var(--muted);
+}
+.moodWeek[data-clarity] button {
+  height: 80px;
+  gap: 4px;
+}
+.moodWeek small + small,
+.moodWeek[data-clarity] small:last-child {
+  min-height: 1.5em;
+  font-size: clamp(10px, 2.7vw, 12px);
+  letter-spacing: -0.02em;
 }
 .moodWeek button[aria-current="date"] {
   background: #ffffff09;
@@ -872,7 +937,7 @@
 .moodHistoryTop > div:only-child {
   grid-column: 1/-1;
 }
-.moodHistoryTop .quickMood {
+.moodHistoryTop .checkIn {
   margin: 0;
 }
 .moodHistoryTop .moodFaces {
@@ -890,6 +955,38 @@
 }
 .moodHistory {
   padding: var(--pad);
+}
+.moodHistory .segmented {
+  width: auto;
+  margin: 0;
+}
+.moodHistory .segmented button {
+  min-width: auto;
+  flex: 1;
+  min-height: 35px;
+  padding-inline: 12px;
+}
+.clarityCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 18px;
+  margin-top: 16px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.clarityCounts b {
+  font-weight: 550;
+  color: var(--text);
+}
+.moodCalendar button[data-clarity] {
+  --tone: var(--lilac);
+}
+.moodCalendar button[data-clarity] b {
+  color: var(--tone);
+  font-size: clamp(10px, 2.7vw, 12px);
+  line-height: 21px;
+  font-weight: 480;
+  letter-spacing: -0.03em;
 }
 .moodHistory p {
   font-size: 13px;
@@ -952,18 +1049,17 @@
   .journalToolbar .journalRanges button {
     flex: 1;
   }
-  .quickMood {
+  .checkIn {
     padding: 12px var(--pad) 10px;
   }
-  .quickMood h2 {
+  .checkIn h2 {
     font-size: 17px;
   }
-  .quickMood .link {
+  .checkIn .link {
     font-size: 12.5px;
   }
   .moodFaces {
     gap: 6px;
-    margin: 12px 0 5px;
   }
   .moodFaces svg {
     width: 30px;
@@ -978,7 +1074,7 @@
     min-height: 79px;
     letter-spacing: -0.02em;
   }
-  .quickMood .moodWeek {
+  .checkIn .moodWeek {
     gap: 1px;
     padding: 9px 0 0;
     margin-top: 4px;
@@ -995,7 +1091,7 @@
   .moodSaved {
     font-size: 11.5px;
   }
-  .moodHistoryTop .quickMood .datefield {
+  .moodHistoryTop .checkIn .datefield {
     min-width: 60px;
   }
 }
@@ -1013,10 +1109,10 @@
     font-size: 10.5px;
     letter-spacing: -0.04em;
   }
-  .quickMood .link {
+  .checkIn .link {
     font-size: 11.5px;
   }
-  .quickMood h2 {
+  .checkIn h2 {
     font-size: 15px;
   }
   .moodFooter {
@@ -1116,6 +1212,7 @@
   .moodFaces button:active {
     transform: none;
   }
+  .clarityChoices button,
   .moodFaces button,
   .moodCalendar button,
   .moodFaces svg {

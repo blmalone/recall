@@ -3,7 +3,10 @@ import { ArrowLeftRight, Plus, X } from "lucide-react";
 import { days, prettyDate } from "../lib/calendar";
 import { activityMeasures } from "../lib/activities";
 import {
+  clarityCounts,
   format,
+  formatDay,
+  focusByInput,
   missingMeasurement,
   summary,
   trainingTotal,
@@ -24,6 +27,7 @@ import type { Controls, TrendSelection } from "./client";
 function MetricControl({
   m,
   measures,
+  selectedKey,
   selected,
   measure,
   color,
@@ -33,7 +37,8 @@ function MetricControl({
   remove,
 }: {
   m: Metric;
-  measures: ReturnType<typeof activityMeasures>;
+  measures: { label: string; key: string }[];
+  selectedKey?: string;
   selected: Metric;
   measure: (id: string) => void;
   color: string;
@@ -56,16 +61,12 @@ function MetricControl({
       {measures.length > 1 && (
         <div className="sportMeasure">
           <Picker
-            label={
-              overlay
-                ? "Comparison activity measure"
-                : "Primary activity measure"
-            }
-            value={selected.id}
+            label={`${overlay ? "Comparison" : "Primary"} ${m.group === "Focus" ? "input method" : "activity measure"}`}
+            value={selectedKey ?? selected.id}
             change={measure}
           >
-            {measures.map(({ label, metric }) => (
-              <option key={metric.id} value={metric.id}>
+            {measures.map(({ label, key }) => (
+              <option key={key} value={key}>
                 {label}
               </option>
             ))}
@@ -111,17 +112,19 @@ function Stats({
           : ["Daily avg", format(m, totals.value == null ? undefined : avg)],
         ["Daily high", format(m, totals.value == null ? undefined : max)],
       ]
-    : m.id === "workoutDays"
-      ? [
-          ["Logged", logged],
-          ["No log", n - logged],
-          ["Unknown", dates.length - n],
-        ]
-      : [
-          ["Average", format(m, avg)],
-          ["Lowest", format(m, min)],
-          ["Highest", format(m, max)],
-        ];
+    : m.id === "clarity"
+      ? clarityCounts(m, dates)
+      : m.id === "workoutDays"
+        ? [
+            ["Logged", logged],
+            ["No log", n - logged],
+            ["Unknown", dates.length - n],
+          ]
+        : [
+            ["Average", format(m, avg)],
+            ["Lowest", format(m, min)],
+            ["Highest", format(m, max)],
+          ];
   return (
     <section className="stats" aria-label={m.name}>
       {comparing && (
@@ -167,6 +170,8 @@ export function Trends({
   const [showCount, setShowCount] = useState(60);
   const [selection, setRange] = useState(() => {
     const selected = initial?.date ?? today;
+    if (initial?.from)
+      return { period: "custom", from: initial.from, to: selected };
     const range = preset(initial?.period ?? "30", selected, first);
     return selected === today ? range : { ...range, period: "custom" };
   });
@@ -185,17 +190,28 @@ export function Trends({
       </>
     );
   function selectionFor(m: Metric) {
-    const list = activityMeasures(
-      m,
-      model.data.sources.oura?.activities ?? [],
-      model.data.settings.weight,
-    );
-    const selected =
-      list.find(({ metric }) => metric.id === measures[m.id])?.metric ?? m;
+    const list =
+      m.group === "Focus"
+        ? focusByInput(model, m, dates).map(({ input, metric }) => ({
+            label: {
+              touch: "Touch",
+              mouse: "Mouse / trackpad",
+              keyboard: "Keyboard",
+            }[input],
+            key: input,
+            metric,
+          }))
+        : activityMeasures(
+            m,
+            model.data.sources.oura?.activities ?? [],
+            model.data.settings.weight,
+          ).map(({ label, metric }) => ({ label, key: metric.id, metric }));
+    const selected = list.find(({ key }) => key === measures[m.id]) ?? list[0];
     return {
       m,
       measures: list,
-      selected,
+      selected: selected?.metric ?? m,
+      selectedKey: selected?.key,
       measure: (id: string) =>
         setMeasures((current) => ({ ...current, [m.id]: id })),
     };
@@ -248,6 +264,7 @@ export function Trends({
     return { label, value: plot.series[index].values[from] };
   }
   function axisLabel(metric: Metric) {
+    if (metric.id === "clarity") return plot ? "Avg · 1–3" : "Rating";
     if (metric.id === "workoutDays") return plot ? "% days" : "Logged";
     const unit =
       metric.unit === "min" || metric.unit === "clock"
@@ -433,7 +450,7 @@ export function Trends({
                       (m) =>
                         m && (
                           <td key={m.id}>
-                            {format(m, m.values[day])}
+                            {formatDay(m, day)}
                             {!!m.omitted?.[day] && (
                               <small>
                                 {missingMeasurement(m, m.omitted[day])}

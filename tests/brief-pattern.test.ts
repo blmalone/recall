@@ -9,6 +9,8 @@ import {
   type Track,
 } from "../lib/brief-history";
 import {
+  bedtimeLookback,
+  clarityBedtimes,
   compareGroups,
   matchMorning,
   similarMornings,
@@ -47,18 +49,10 @@ function example(count = 410) {
     // Today's low readings are higher than some older ordinary days.
     const base = i > 180 ? 50 : 80;
     ring[d] = { hrv: base - (matched ? 13 : 0), rhr: matched ? 65 : 52 };
-    input.focus[d] = {
-      reaction: {
-        input: "touch",
-        recorded: `${d}T09:00Z`,
-        revision: "synthetic",
-        alertness: 3,
-        missed: 0,
-        slow: 0,
-        taps: 33,
-        early: 0,
-        reaction: matched ? 273 : 251,
-      },
+    input.journal[d] = {
+      revision: "test",
+      recorded: d,
+      entry: { clarity: matched ? 1 : 2 },
     };
   }
   function pattern() {
@@ -71,7 +65,7 @@ test("similar mornings use rolling personal references, not today's cutoffs, and
   const { ring, input, pattern } = example();
   delete ring[day(4)].rhr;
   ring[day(-1)] = { hrv: 1, rhr: 99 };
-  present(input.focus[today].reaction).reaction = 1220;
+  input.journal[today].entry.clarity = 3;
   const f = present(pattern());
   assert.deepEqual(
     f.morning?.conditions.map((c) => [c.metric, c.side]),
@@ -85,12 +79,12 @@ test("similar mornings use rolling personal references, not today's cutoffs, and
   // reference window catches up with a changed personal baseline.
   assert.equal(f.morning?.similar, 83);
   assert.deepEqual(f.morning?.recent, { similar: 6, total: 29 });
-  assert.equal(f.comparison?.left.avg, 273);
+  assert.equal(f.comparison?.left.avg, 100);
   assert.equal(f.comparison?.left.n, 83);
   assert.equal(f.comparison?.right.n, 281);
   assert.equal(f.comparison?.support, "repeated");
-  assert.equal(f.comparison?.right.avg, (274 * 251 + 7 * 273) / 281);
-  assert.match(present(f.morning).takeaway, /21 ms slower/);
+  assert.equal(f.comparison?.right.avg, 700 / 281);
+  assert.match(present(f.morning).takeaway, /foggy on 83 of 83 .*7 of 281/);
   const tracks = Object.fromEntries(
     ringTracks(ring, today).map((t) => [t.id, t]),
   );
@@ -132,7 +126,7 @@ test("on-device comparisons use the same days and outcomes with no ring access f
     );
   assert.deepEqual(local()?.pattern, pattern());
   assert.equal(local()?.pattern?.comparison?.left.n, 83);
-  input.focus = {};
+  input.journal = {};
   for (let i = 1; i <= 300; i++)
     input.journal[day(i)] = {
       entry: { mood: i % 4 === 0 ? 4 : 2, note: "Private text" },
@@ -166,7 +160,7 @@ test("one signal must reach the outer tenth. Ties, insufficient references and o
 
 test("a run stops at a missing date, even when the next observed date matches", () => {
   const { input, ring, pattern } = example(135);
-  input.focus = {};
+  input.journal = {};
   ring[day(1)] = ring[day(2)] = ring[today];
   delete ring[day(3)];
   const f = present(pattern());
@@ -175,56 +169,43 @@ test("a run stops at a missing date, even when the next observed date matches", 
   assert.equal(f.comparison, undefined);
 });
 
-test("same input and local time of day are required, and today's score never leaks into either group", () => {
-  const { input, pattern } = example();
-  input.settings.zone = "America/New_York";
-  for (const i of [4, 8, 12]) {
-    const r = present(input.focus[day(i)].reaction);
-    r.reaction = 980;
-    if (i === 4) r.input = "keyboard";
-    else r.recorded = day(i) + (i === 8 ? "T18:00Z" : "T15:00Z");
-  }
-  delete input.focus[day(3)];
+test("only explicit clarity reports count, regardless of mood, historical tests or today's check-in", () => {
+  const { input, pattern } = example(120);
+  const original = present(pattern()?.comparison);
+  input.journal[day(4)].entry = { mood: 5 };
+  delete input.journal[day(3)];
+  input.workRatings[day(4)] = { score: 1, recorded: today, revision: "sample" };
+  input.journal[today].entry.clarity = 3;
   const f = present(pattern());
-  assert.equal(f.comparison?.left.n, 82);
-  assert.equal(f.comparison?.right.n, 280);
-  assert.equal(f.comparison?.note, "touch · before noon");
-  present(input.focus[today].reaction).input = "keyboard";
-  const sparse = present(pattern());
-  assert.equal(sparse.comparison, undefined);
-  assert.deepEqual(sparse.morning?.reactions, {
-    similar: 1,
-    other: 0,
-    note: "keyboard · before noon",
-  });
-  assert.doesNotMatch(
-    present(sparse.morning).takeaway,
-    /slower|faster|typical/,
-  );
+  assert.equal(f.metric, "clarity");
+  assert.equal(f.comparison?.left.n, original.left.n - 1);
+  assert.equal(f.comparison?.right.n, original.right.n - 1);
+  assert.equal(f.comparison?.right.avg, 0);
+  assert.equal(f.comparison?.left.avg, 100);
+  for (const row of Object.values(input.journal))
+    if (row.entry.clarity === 1) row.entry.clarity = 3;
+  assert.match(present(pattern()?.morning).takeaway, /felt sharp/);
+  for (const row of Object.values(input.journal))
+    if (row.entry.clarity === 2) delete row.entry.clarity;
+  assert.equal(pattern()?.comparison, undefined);
 });
 
-test("the first covered outcome wins, even when it shows no gap or a different direction across periods", () => {
-  const { input, pattern } = example(120);
+test("the first covered outcome wins, even for a flat or mixed result", () => {
+  const { input, pattern, ring } = example(120);
   for (let i = 120; i >= 1; i--) {
-    const d = day(i);
-    const r = present(input.focus[d].reaction);
-    input.workRatings[d] = {
-      recorded: `${d}T19:00Z`,
-      revision: "synthetic",
-      score: i % 4 ? 1 : 5,
-    };
-    r.reaction = 236;
+    input.journal[day(i)].entry = { mood: 3 };
+    Object.assign(ring[day(i)], { stress: i % 4 ? 10 : 90, nonWear: 30 });
   }
   assert.equal(pattern()?.comparison?.support, "even");
-  assert.match(present(present(pattern()).morning).takeaway, /about the same/);
+  assert.match(present(pattern()?.morning).takeaway, /about the same/);
   for (let i = 4; i <= 120; i += 4)
-    present(input.focus[day(i)].reaction).reaction = i > 60 ? 221 : 290;
+    input.journal[day(i)].entry.mood = i > 60 ? 2 : 5;
   const f = present(pattern());
-  assert.equal(f.metric, "reaction");
+  assert.equal(f.metric, "mood");
   assert.equal(f.comparison?.support, "mixed");
-  assert.doesNotMatch(present(f.morning).takeaway, /slower|faster/);
-  input.focus = {};
-  assert.equal(pattern()?.metric, "workFocus");
+  assert.doesNotMatch(present(f.morning).takeaway, /lower|higher/);
+  input.journal = {};
+  assert.equal(pattern()?.metric, "stress");
   assert.equal(pattern()?.comparison?.support, "repeated");
 });
 
@@ -247,16 +228,8 @@ test("single-day reversals and sparse cohorts are not promoted", () => {
     "limited",
   );
   const { input, pattern } = example(120);
-  for (let i = 1; i <= 120; i++) {
-    const d = day(i);
-    present(input.focus[d].reaction).reaction =
-      i % 4 ? 251 : i === 4 ? 950 : 250;
-    input.workRatings[d] = {
-      score: i % 4 ? 3 : 5,
-      revision: "x",
-      recorded: `${d}T21:00Z`,
-    };
-  }
+  for (let i = 1; i <= 120; i++)
+    input.journal[day(i)].entry = { mood: i === 4 ? 5 : 3 };
   assert.equal(present(pattern()).comparison, undefined);
 });
 
@@ -371,4 +344,141 @@ test("the writer sees the approved observation and uncertainty, never chart arra
     interpret([morning, mixed], context),
     /Unsupported value/,
   );
+  copy = {
+    headline: "Lower mental clarity",
+    insight: "You felt foggy.",
+    evidence: [1],
+  };
+  await assert.rejects(
+    interpret([morning, mixed], context),
+    /Unsupported clarity claim/,
+  );
+});
+
+test("ring-only mornings compare observed full days without inferring focus or using today's totals", () => {
+  const { input, ring, pattern } = example(120);
+  input.journal = {};
+  for (let i = 0; i <= 120; i++) {
+    Object.assign(ring[day(i)], {
+      stress: i % 4 ? 90 : 120,
+      restored: i % 4 ? 60 : 15,
+      nonWear: 30,
+    });
+  }
+  ring[today].stress = 900;
+  const first = present(pattern());
+  assert.equal(first.metric, "stress");
+  assert.equal(first.comparison?.left.avg, 120);
+  assert.equal(first.comparison?.right.avg, 90);
+  assert.match(present(first.morning).takeaway, /30 minutes more high stress/);
+  assert.doesNotMatch(
+    present(first.morning).takeaway,
+    /focus|concentration|feel|test/,
+  );
+  ring[day(4)].nonWear = 121;
+  delete ring[day(8)].nonWear;
+  delete ring[day(12)].stress;
+  const result = present(pattern());
+  assert.equal(result.comparison?.left.n, present(first.comparison).left.n - 3);
+  assert.equal(result.comparison?.right.n, first.comparison?.right.n);
+  const local = overnight(
+    buildModel(
+      {
+        ...input,
+        email: "demo@example.org",
+        secureSetup: true,
+        sources: {},
+        ring,
+      },
+      today,
+    ),
+  );
+  assert.deepEqual(local?.pattern, result);
+  assert.equal(
+    prepareHistory(input).facts.some((f) => f.oura),
+    false,
+  );
+  for (const row of Object.values(ring)) delete row.stress;
+  assert.equal(pattern()?.metric, "restored");
+  assert.match(
+    present(pattern()?.morning).takeaway,
+    /45 minutes less restored time/,
+  );
+  for (const row of Object.values(ring)) delete row.nonWear;
+  assert.equal(pattern()?.comparison, undefined);
+  assert.doesNotMatch(
+    present(pattern()?.morning).takeaway,
+    /restored|stress|test/,
+  );
+});
+
+test("bedtime uses preceding nights across midnight and compares only checked-in days", () => {
+  const { input, ring } = example(120);
+  const bedtimes: Record<string, number> = {};
+  const range = { from: day(120), to: day(1) };
+  for (let i = 120; i >= 1; i--) {
+    const d = day(i);
+    const bedtime = i % 4 === 0 ? 45 : -30;
+    ring[d].bedtime = bedtimes[d] = bedtime;
+  }
+  input.journal[day(8)].entry = { mood: 3 };
+  delete bedtimes[day(3)];
+  bedtimes[day(12)] = 30; // Exactly one hour later is below the threshold.
+  const result = present(clarityBedtimes(input.journal, bedtimes, range));
+  assert.match(
+    result.summary,
+    /24 of 25 foggy check-ins.*0 of 79 other check-ins/,
+  );
+  assert.ok(
+    prepareHistory(input, ring).facts.some(
+      (f) => f.overlay === "bedtime" && f.oura,
+    ),
+  );
+  assert.ok(!prepareHistory(input).facts.some((f) => f.overlay === "bedtime"));
+  assert.equal(
+    clarityBedtimes(input.journal, bedtimes, { ...range, from: day(20) }),
+    undefined,
+  );
+  const first = { from: day(120), to: day(107) };
+  assert.equal(clarityBedtimes(input.journal, bedtimes, first), undefined);
+  for (const d of Object.keys(input.journal))
+    if (input.journal[d].entry.clarity !== 1) delete input.journal[d];
+  const sparse = present(clarityBedtimes(input.journal, bedtimes, range));
+  assert.equal(sparse.paired, false);
+  assert.match(sparse.summary, /24 of 25 foggy check-ins.*25 of 105 nights/);
+  assert.match(sparse.method, /Skipped days stay unrated/);
+  assert.ok(
+    !prepareHistory(input, ring).facts.some((f) => f.overlay === "bedtime"),
+  );
+});
+
+test("extra bedtime history requires enough reports of one kind within the selected dates", () => {
+  const { input } = example(120);
+  const month = () => bedtimeLookback(input.journal, day(30), day(1));
+  for (let i = 1; i <= 30; i++) input.journal[day(i)].entry = { clarity: 2 };
+  assert.equal(month(), undefined);
+  input.journal[day(1)].entry = { clarity: 3 };
+  input.journal[day(2)].entry = { clarity: 3 };
+  input.journal[day(3)].entry = { clarity: 1 };
+  assert.equal(month(), undefined);
+  input.journal[day(30)].entry = { clarity: 3 };
+  assert.equal(month(), day(60));
+  assert.equal(bedtimeLookback(input.journal, day(7), day(1)), undefined);
+});
+
+test("occasional check-ins describe recorded nights without inventing a comparison group", () => {
+  const { input } = example(120);
+  const range = { from: day(90), to: day(1) };
+  const nights = Object.fromEntries(
+    Array.from({ length: 120 }, (_, i) => [day(i + 1), i % 4 === 0 ? 70 : -30]),
+  );
+  for (const d of Object.keys(input.journal)) {
+    if (![day(1), day(12), day(53)].includes(d)) delete input.journal[d];
+    else input.journal[d].entry = { clarity: 3 };
+  }
+  const result = present(clarityBedtimes(input.journal, nights, range));
+  assert.equal(result.paired, false);
+  assert.match(result.summary, /2 of 3 sharp check-ins.*23 of 90 nights/);
+  delete nights[day(1)];
+  assert.equal(clarityBedtimes(input.journal, nights, range), undefined);
 });

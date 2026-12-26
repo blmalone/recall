@@ -884,7 +884,7 @@ test("daily briefs require a matching session, minimize data, share work across 
     expect(await (await write(call)).json()).toEqual(first);
     const newEdit = (await db.dashboard(primary, primaryEmail)).journal?.[today]
       .revision;
-    await db.saveJournal(primary, today, { mood: 5 }, newEdit);
+    await db.saveJournal(primary, today, { mood: 5, clarity: 2 }, newEdit);
     expect(await (await write(call)).json()).toMatchObject({
       state: "changed",
       canRefresh: true,
@@ -943,12 +943,20 @@ test("daily briefs require a matching session, minimize data, share work across 
     const updated = (await db.dashboard(primary, primaryEmail)).journal?.[
       today
     ];
-    await db.saveJournal(primary, today, null, updated?.revision);
+    // A rating can be cleared while keeping the rest of the check-in.
+    const kept = await db.saveJournal(
+      primary,
+      today,
+      { mood: 5 },
+      updated?.revision,
+    );
     const [cleared] = await db.transaction(
       primary,
       (sql) => sql`select report from health.daily_briefs`,
     );
     expect(cleared.report).toBeNull();
+    expect(kept?.entry).toEqual({ mood: 5 });
+    await db.saveJournal(primary, today, null, kept?.revision);
     expect((await dailyBrief(primary, false, true)).state).toBe("empty");
     expect(calls).toHaveLength(8);
   } finally {

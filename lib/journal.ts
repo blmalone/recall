@@ -12,6 +12,7 @@ export const patterns = {
 type Pattern = keyof typeof patterns;
 export const patternKeys = Object.keys(patterns) as Pattern[];
 export const moods = ["Very low", "Low", "Okay", "Good", "Very good"];
+export const clarityLabels = ["Foggy", "Normal", "Sharp"] as const;
 export const impactLabels = [
   "None",
   "A little",
@@ -50,6 +51,7 @@ const symptomKeys = Object.keys(symptoms) as (keyof typeof symptoms)[];
 export const journalSchema = z
   .strictObject({
     mood: z.int().min(1).max(5).optional(),
+    clarity: z.int().min(1).max(3).optional(),
     pattern: z.enum(patternKeys).optional(),
     impact: z.int().min(0).max(4).optional(),
     symptoms: z
@@ -166,6 +168,7 @@ export function journalCsv(
     "date",
     "pattern",
     "mood_1_to_5",
+    "mental_clarity",
     "impact_0_to_4",
     "symptoms_marked",
     "medication_event",
@@ -182,6 +185,7 @@ export function journalCsv(
       date,
       e.pattern && patterns[e.pattern].label,
       e.mood,
+      e.clarity && clarityLabels[e.clarity - 1],
       e.impact,
       e.symptoms?.map((k) => symptoms[k]).join(" / "),
       e.medication && medication[e.medication],

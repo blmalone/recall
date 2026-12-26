@@ -23,8 +23,7 @@ import { OuraActivities } from "./activities";
 import { DateNav, EarlierReadings, Picker, MetricOptions } from "./shared";
 import { Chart } from "./chart";
 import { TodayPulse } from "./pulse";
-import { QuickMood } from "./mood";
-import { FocusStrip } from "./focus-strip";
+import { DailyCheckIn } from "./check-in";
 
 function Gauge({ score, color }: { score?: number; color: string }) {
   const fill = Math.min(100, Math.max(0, score ?? 0));
@@ -261,11 +260,8 @@ export function Overview({
         ring={ringNote}
       />
     ),
-    focus: (date === today ||
-      data.focus?.[date] ||
-      data.workRatings?.[date]) && <FocusStrip {...controls} date={date} />,
     mood: (
-      <QuickMood
+      <DailyCheckIn
         key={date}
         model={model}
         day={date}

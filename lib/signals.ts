@@ -23,8 +23,18 @@ const core = {
     "Lowest overnight heart rate reported by Oura. The app’s five-minute minimum can differ.",
   ],
   steps: ["Steps", "steps", sky],
-  stress: ["Stress", "min", peach, "Time in Oura’s high stress zone."],
-  restored: ["Restored time", "min", mint],
+  stress: [
+    "Stress",
+    "min",
+    peach,
+    "Time in Oura’s high stress zone while awake. This measures physical signals, which can differ from how you feel.",
+  ],
+  restored: [
+    "Restored time",
+    "min",
+    mint,
+    "Time awake in Oura’s most relaxed zone. Sleep is counted separately.",
+  ],
 };
 const sleep = {
   deep: ["Deep sleep", "min", lilac],

@@ -147,6 +147,7 @@ test("history omits unrelated fields, future readings, IDs, ring data and opt-ou
     ring: { [today]: { hrv: 12345, sleep: 678 } },
     sources: { oura: { vault: "secret-token" } },
   };
+  data.journal[today].entry.clarity = 3;
   data.journal[day(-1)] = {
     entry: { note: "future note" },
     revision: "future",
@@ -168,6 +169,7 @@ test("history omits unrelated fields, future readings, IDs, ring data and opt-ou
     assert.match(outgoing, /normal",50,8/);
     assert.match(outgoing, /Piano/);
     assert.match(outgoing, /heightCm/);
+    assert.match(outgoing, /"Mental clarity",3,"\/3"/);
     return { outgoing, hash: h.fingerprint };
   }
   const minimal = payload(false);
@@ -344,7 +346,7 @@ test("full history combines opt-in ring measurements with habits beyond 90 days"
 test("a full day of training and tests leaves room for every source and the last detailed mood entry", () => {
   const data = example();
   data.includeDetails = true;
-  data.journal[today].entry = { mood: 4 };
+  data.journal[today].entry = { mood: 4, clarity: 2 };
   data.journal[day(2)].entry = {
     mood: 3,
     note: "Late rehearsal",
@@ -366,7 +368,14 @@ test("a full day of training and tests leaves room for every source and the last
   const plan = { checks: [], daysAgo: [0, 1, 4] };
   const full = prepareHistory(data, ring).investigate(plan);
   const metrics = full.facts.map((f) => f.metric);
-  for (const key of ["workouts", "alertness", "mood", "logged", "hrv"])
+  for (const key of [
+    "workouts",
+    "alertness",
+    "mood",
+    "clarity",
+    "logged",
+    "hrv",
+  ])
     assert.ok(metrics.includes(key), key);
   assert.match(JSON.stringify(full.context), /Late rehearsal/);
   assert.doesNotMatch(JSON.stringify(full.context), /Older entry/);

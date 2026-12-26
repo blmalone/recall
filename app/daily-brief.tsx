@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import type { BriefView } from "../lib/brief";
 import { BriefEvidence } from "./brief-evidence";
-import { BriefAction } from "./brief-action";
 import type { Dashboard } from "../lib/types";
 import { Problem } from "../lib/types";
 import type { overnight } from "../lib/overnight";
@@ -250,7 +249,7 @@ function briefStatus(status?: Status, view?: BriefView) {
   if (status?.enabled && !status.available) return "AI is unavailable.";
   switch (view?.state) {
     case "empty":
-      return "Log your mood, take a focus test or add a workout to start.";
+      return "Your brief will appear when recent readings are available.";
     case "ouraUnavailable":
       if (!view.canRefresh && !view.report)
         return "Oura unavailable. Your next brief is tomorrow.";
@@ -295,7 +294,6 @@ export function DailyBrief(
   const pattern = report?.evidence.find((f) => f.morning);
   const takeaway = pattern?.morning?.takeaway;
   const localMorning = ring?.pattern?.morning;
-  const primary = pattern ?? ring?.pattern ?? report?.evidence[0];
   const waiting = active && status.available && !error && (!view || loading);
   const explanation = briefStatus(status, view);
   return (
@@ -362,7 +360,7 @@ export function DailyBrief(
       )}
       {!active && !ring && (
         <p className="briefHint">
-          A daily look at your training, mood and focus.
+          A daily look at your recovery, training and check-ins.
         </p>
       )}
       {active && (
@@ -407,7 +405,6 @@ export function DailyBrief(
       {hasDetails && (
         <>
           <div className="briefFooter">
-            <BriefAction primary={primary} {...props} />
             <button
               className="link briefToggle"
               type="button"

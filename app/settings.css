@@ -207,10 +207,6 @@
   .ownerKey:hover {
     color: var(--green);
   }
-  .clearFocus:hover,
-  .clearFocus:hover > svg:first-child {
-    color: var(--red);
-  }
 }
 @media (max-width: 850px) {
   .settingsGrid {

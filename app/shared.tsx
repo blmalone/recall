@@ -223,7 +223,16 @@ export function MetricOptions({ list }: { list: Metric[] }) {
   return sections.map((group) => {
     const items = list.filter((m) => (m.section ?? m.group) === group);
     return items.length ? (
-      <optgroup key={group} label={group}>
+      <optgroup
+        key={group}
+        label={
+          group === "Focus"
+            ? "Past focus results"
+            : group === "Mood"
+              ? "Check-ins"
+              : group
+        }
+      >
         {items.map((m) => (
           <option value={m.id} key={m.id}>
             {m.name}

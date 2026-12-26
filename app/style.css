@@ -1126,12 +1126,12 @@ input:not([type="range"], [type="checkbox"], [type="radio"]) {
 .metricControl .pickerDisplay {
   font-size: 15px;
 }
-:is(.compareFilters, .focusFilters) .picker {
+.compareFilters .picker {
   border: 1px solid var(--edge);
   border-radius: 10px;
   background: #111317;
 }
-:is(.compareFilters, .focusFilters) .pickerDisplay + select {
+.compareFilters .pickerDisplay + select {
   width: 100%;
   min-width: 0;
   align-self: stretch;
@@ -2327,11 +2327,11 @@ fieldset.setup {
   .compare {
     scroll-margin-block-start: 12px;
   }
-  :is(.compareFilters, .focusFilters) .pickerDisplay {
+  .compareFilters .pickerDisplay {
     font-size: 13px;
     padding-right: 24px;
   }
-  :is(.compareFilters, .focusFilters) .picker > svg {
+  .compareFilters .picker > svg {
     right: 6px;
     width: 13px;
   }
@@ -2568,4 +2568,20 @@ details[open] > summary::after {
   .breakdown[open] > .scrollTable {
     animation: enter 0.18s ease-out;
   }
+}
+.moreDetails {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.moreDetails summary {
+  color: var(--sub);
+  width: fit-content;
+  padding: 4px 0;
+}
+.moreDetails p {
+  margin-top: 7px;
+}
+.moreDetails .link {
+  color: var(--red);
+  margin-top: 10px;
 }

@@ -12,7 +12,7 @@ import {
   Settings2,
   X,
 } from "lucide-react";
-import { dayAt, fromNoon, prettyDate, shift, validDay } from "../lib/calendar";
+import { dayAt, prettyDate, shift, validDay } from "../lib/calendar";
 import {
   Problem,
   type Dashboard,
@@ -20,6 +20,7 @@ import {
   type Provider,
 } from "../lib/types";
 import { buildModel } from "../lib/metrics";
+import { bedtimeLookback } from "../lib/brief-pattern";
 import { mergeRing, updateOuraView } from "../lib/ring";
 import { Login, SetupLink } from "./access";
 import {
@@ -28,7 +29,7 @@ import {
   ago,
   message,
   names,
-  type Panel,
+  type SetupPanel,
   type SetupProps,
   type Controls,
   type TrendSelection,
@@ -50,9 +51,6 @@ import {
 import { habitChanges } from "../lib/habitkit";
 import { LiveChecks, usePulseHistory } from "./live";
 
-const FocusDialog = dynamic(() =>
-  import("./focus").then((module) => module.FocusDialog),
-);
 const Setup = dynamic(() => import("./setup").then((module) => module.Setup));
 
 const pages = [
@@ -105,7 +103,7 @@ export default function Home() {
   const [busy, setBusy] = useState("");
   const [page, setPage] = useState<Page>("overview");
   const [journalDate, setJournalDate] = useState<string>();
-  const [panel, setPanel] = useState<Panel>();
+  const [panel, setPanel] = useState<SetupPanel>();
   const [folder, setFolder] = useState<FolderLink>();
   const [backupCheck, setBackupCheck] = useState<BackupCheck>();
   const checkedOnOpen = useRef(false);
@@ -221,14 +219,14 @@ export default function Home() {
           : undefined,
       );
       setPage(current);
-      setPanel(location.hash === "#focus" ? { focus: "today" } : undefined);
+      setPanel(undefined);
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
       document.title = `${
         current === "invite"
           ? "Account setup"
           : current === "journal"
-            ? "Mood history"
+            ? "Check-in history"
             : pages.find(([id]) => id === current)?.[1]
       } · Baseline`;
     }
@@ -483,7 +481,9 @@ export default function Home() {
       void sync(
         "oura",
         afterAuth.current,
-        localHistory ? shift(today, -395) : undefined,
+        localHistory
+          ? shift(today, -395)
+          : bedtimeLookback(data.journal, shift(today, -90), shift(today, -1)),
         true,
       );
       afterAuth.current = false;
@@ -514,7 +514,6 @@ export default function Home() {
     );
   const controls: Controls = {
     model,
-    afternoon: fromNoon(new Date(now), data.settings.zone),
     reload: read,
     recordJournal(day, row) {
       // A save returns just one versioned record. Never reload the full
@@ -707,29 +706,14 @@ export default function Home() {
           </button>
         </div>
       )}
-      {typeof panel === "object" && "focus" in panel ? (
-        <FocusDialog
-          model={model}
-          requested={panel.focus}
-          test={panel.test}
-          reload={read}
-          trend={controls.trend}
-          close={() => {
-            if (location.hash === "#focus")
-              history.replaceState(null, "", "/#overview");
-            setPanel(undefined);
-          }}
+      {panel && (
+        <Setup
+          data={data}
+          panel={panel}
+          busy={!!busy}
+          close={() => setPanel(undefined)}
+          submit={submit}
         />
-      ) : (
-        panel && (
-          <Setup
-            data={data}
-            panel={panel}
-            busy={!!busy}
-            close={() => setPanel(undefined)}
-            submit={submit}
-          />
-        )
       )}
     </>
   );

@@ -8,7 +8,8 @@ import {
   matchMorning,
   type Morning,
 } from "../lib/brief-pattern";
-import { days, fromNoon, prettyDate, shift } from "../lib/calendar";
+import { days, prettyDate, shift } from "../lib/calendar";
+import { clarityLabels } from "../lib/journal";
 import { readingFor } from "../lib/focus";
 import { clockLabel, format, mean, type Model } from "../lib/metrics";
 import type { Controls } from "./client";
@@ -54,6 +55,22 @@ function Sparkline({
   )
     return null;
   series.push(value);
+  if (id === "clarity")
+    return (
+      <svg className="briefSpark" viewBox="0 0 128 34" aria-hidden="true">
+        {series.map((v, i) =>
+          v == null ? null : (
+            <circle
+              key={i}
+              cx={i * 4 + 4}
+              cy={29 - (v - 1) * 12}
+              r={i === series.length - 1 ? 2.8 : 1.5}
+              fill={i === series.length - 1 ? "var(--green)" : "currentColor"}
+            />
+          ),
+        )}
+      </svg>
+    );
   const points = series.filter((v) => v != null);
   const min = Math.min(...points);
   const span = Math.max(...points) - min;
@@ -121,6 +138,8 @@ function Observation({
         ? "Yesterday"
         : prettyDate(day);
   const m = model.metrics[fact.metric];
+  const clarity =
+    fact.metric === "clarity" ? clarityLabels[value - 1] : undefined;
   const show = (v: number, delta = false) =>
     m && m.unit === unit
       ? format(m, v, delta)
@@ -130,8 +149,8 @@ function Observation({
       <span>
         <b>{fact.label}</b>
         <span className="briefValue">
-          {show(value)}
-          {avg != null && show(value) !== show(avg) && (
+          {clarity ?? show(value)}
+          {!clarity && avg != null && show(value) !== show(avg) && (
             <small>{show(value - avg, true)}</small>
           )}
         </span>
@@ -183,7 +202,7 @@ function Compare({
           </span>
           <b>
             {amount(group.avg, unit)}
-            {i !== 2 && <small> avg</small>}
+            {i !== 2 && unit !== "%" && <small> avg</small>}
           </b>
           {bars && (
             <span className="briefTrack" aria-hidden="true">
@@ -293,15 +312,10 @@ function Similar({
   model: Model;
   metric: string;
 }) {
-  const { conditions, similar, total, outcome, reactions } = morning;
-  const test = readingFor(model.data.focus?.[model.today], metric);
-  const comparable =
-    !morning.test ||
-    (test?.input === morning.test.input &&
-      fromNoon(test.recorded, model.data.settings.zone) === morning.test.pm);
-  const current = comparable
-    ? model.metrics[metric]?.values[model.today]
-    : undefined;
+  const { conditions, similar, total, outcome } = morning;
+  // Full-day Oura totals and shares across days have no live counterpart.
+  const current =
+    metric === "mood" ? model.metrics.mood.values[model.today] : undefined;
   return (
     <section className="briefSimilar" aria-label="Mornings like this">
       <div>
@@ -315,28 +329,10 @@ function Similar({
         <MorningTimeline morning={morning} model={model} />
         <small>Past year · Compared with each morning’s prior 30 days.</small>
       </div>
-      {comparison ? (
+      {comparison && (
         <div>
           <h4>{outcome}</h4>
           <Compare comparison={comparison} current={current} />
-        </div>
-      ) : (
-        <div>
-          <h4>Reaction time</h4>
-          {reactions && (
-            <p>
-              {reactions.similar} {reactions.similar === 1 ? "test" : "tests"}{" "}
-              on similar days · {reactions.other} on other days
-            </p>
-          )}
-          <small>
-            {reactions && Math.min(reactions.similar, reactions.other) >= 7
-              ? "One result could change the direction of the comparison."
-              : "Needs at least 7 tests in each group with the same input and time of day."}
-            {reactions?.note && (
-              <span className="briefMethod">Tests · {reactions.note}</span>
-            )}
-          </small>
         </div>
       )}
     </section>

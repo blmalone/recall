@@ -3,6 +3,7 @@ import { ChevronDown, Download, Trash2 } from "lucide-react";
 import {
   frequencies,
   hasDaily,
+  clarityLabels,
   impactLabels,
   moods,
   journalCsv,
@@ -81,18 +82,26 @@ function Daily({
   );
   return (
     <>
-      {entry.mood != null && (
-        <div className="row moodEdit">
-          <span>Mood · {moods[entry.mood - 1]}</span>
-          <button
-            type="button"
-            className="link"
-            onClick={() => set({ ...entry, mood: undefined })}
-          >
-            Clear mood
-          </button>
-        </div>
-      )}
+      {(["mood", "clarity"] as const).map((field) => {
+        const value = entry[field];
+        if (value == null) return null;
+        const label = field === "mood" ? "Mood" : "Mental clarity";
+        const choices = field === "mood" ? moods : clarityLabels;
+        return (
+          <div key={field} className="row moodEdit">
+            <span>
+              {label} · {choices[value - 1]}
+            </span>
+            <button
+              type="button"
+              className="link"
+              onClick={() => set({ ...entry, [field]: undefined })}
+            >
+              Clear {field}
+            </button>
+          </div>
+        );
+      })}
       <fieldset>
         <legend>Did symptoms change?</legend>
         <div className="journalPatterns">
@@ -260,8 +269,8 @@ function DownloadJournal({ journal }: { journal: Journal }) {
   return (
     <>
       <p>
-        {dates.length} {dates.length === 1 ? "day" : "days"} · Symptoms,
-        medication markers and PHQ-2 scores.
+        {dates.length} {dates.length === 1 ? "day" : "days"} · Mood, clarity,
+        symptoms, medication markers and PHQ-2 scores.
       </p>
       <label className="confirmBox">
         <input
@@ -304,14 +313,15 @@ export function JournalEditor({
   const valid = screen
     ? answers[0] != null && answers[1] != null
     : hasDaily({ ...draft, note: draft.note?.trim() || undefined }) ||
-      !!row?.entry.mood;
+      !!row?.entry.mood ||
+      !!row?.entry.clarity;
   const exists =
     all || (screen ? !!row?.entry.phq : !!row && hasDaily(row.entry));
   const what = all
     ? "all journal entries"
     : screen
       ? "this PHQ-2 check"
-      : "this day’s mood and details";
+      : "this day’s check-in and details";
   async function save(remove = false) {
     if (busy || stale) return;
     setBusy(true);
@@ -358,7 +368,7 @@ export function JournalEditor({
     ? "Journal data"
     : screen
       ? "Two-week check"
-      : "Mood details";
+      : "Check-in details";
   return (
     <Modal
       title={title}

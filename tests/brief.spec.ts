@@ -415,10 +415,9 @@ test("a member sees a year of local morning comparisons and can only retry a fai
   await expect(card.locator(".briefSources")).toHaveText("Reviewed · Mood");
   await expect(card.locator(".briefSpark")).toHaveCount(2);
   await noOverflow(page);
-  await card.getByRole("button", { name: "Log mood" }).click();
   await expect(
-    page.locator(".quickMood .moodFaces button").first(),
-  ).toBeFocused();
+    card.getByRole("button", { name: /Log mood|Test reactions/ }),
+  ).toHaveCount(0);
   expect(briefs).toEqual([
     { op: "dailyBrief", refresh: false },
     { op: "dailyBrief", refresh: true },
@@ -500,7 +499,7 @@ test("a saved brief opens immediately and its sleep comparison opens both 90-day
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("phone brief explains matched mornings, opens a test safely and reflects a new result without another paid request", async ({
+test("phone brief explains matched mornings with completed stress readings and no task prompts", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -513,21 +512,12 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
   for (let i = 115; i >= 0; i--) {
     const date = at(i);
     const matches = i % 4 === 0;
-    data.ring[date] = { hrv: matches ? 41 : 63, rhr: matches ? 62 : 54 };
-    if (i)
-      data.focus[date] = {
-        reaction: {
-          reaction: matches ? 264 : 244,
-          input: "touch",
-          alertness: 3,
-          slow: 0,
-          early: 0,
-          missed: 0,
-          taps: 35,
-          revision: "example",
-          recorded: `${date}T14:00Z`,
-        },
-      };
+    data.ring[date] = {
+      hrv: matches ? 41 : 63,
+      rhr: matches ? 62 : 54,
+      stress: i === 0 ? 990 : matches ? 120 : 90,
+      nonWear: 30,
+    };
   }
   delete data.ring[at(2)].rhr;
   const history = prepareHistory(
@@ -545,26 +535,15 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
     },
     data.ring,
   );
-  const index = (name: string) =>
-    history.catalog.series.findIndex((r) => r[2] === name);
-  const { facts } = history.investigate({
-    checks: [
-      {
-        factor: index("HRV"),
-        outcome: index("Reaction time"),
-        split: "median",
-        window: "90",
-        lag: 0,
-      },
-    ],
-    daysAgo: [],
-  });
+  const { facts } = history;
   const report = {
     headline: "Lower HRV and higher resting heart rate",
     insight: "",
     at: new Date().toISOString(),
-    sources: ["Oura", "Focus"],
-    evidence: facts.filter((f) => f.morning || (f.reading && f.oura)),
+    sources: ["Oura"],
+    evidence: facts.filter(
+      (f) => f.morning || (f.reading && ["hrv", "rhr"].includes(f.metric)),
+    ),
     comparisons: facts.filter((f) => f.paired && !f.morning),
   };
   const calls: unknown[] = [];
@@ -591,7 +570,7 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
   });
   await page.goto("/");
   const card = page.getByRole("region", { name: "Today’s brief" });
-  await expect(card.getByText(/20 ms slower/)).toBeVisible();
+  await expect(card.getByText(/30 minutes more high stress/)).toBeVisible();
   const why = card.getByRole("button", { name: "See why" });
   await expect(why).toHaveAttribute("aria-expanded", "false");
   await why.click();
@@ -613,52 +592,27 @@ test("phone brief explains matched mornings, opens a test safely and reflects a 
   await expect(card.getByText(/Prior 30 days/)).toContainText(
     "7 matches · 1 gap",
   );
-  await card.getByText("1 other comparison").click();
-  await expect(card.getByText(/HRV → Reaction time/)).toBeVisible();
+  await expect(card.getByText("Daytime stress")).toBeVisible();
+  await expect(card.locator(".briefCompare")).not.toContainText("990");
+  await expect(
+    card.getByRole("button", {
+      name: /Test reactions|Rate work focus|Log mood/,
+    }),
+  ).toHaveCount(0);
   await noOverflow(page);
-  await card.getByRole("button", { name: /Test reactions/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Start reaction")).toBeDisabled();
-  await dialog.getByText("All tests").click();
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => calls.length).toBe(1);
-  // A later sync includes a test taken in another tab and an updated
-  // reading. The old brief must not imply a match to the revised chart.
-  const savedTest = data.focus[at(4)].reaction;
-  if (!savedTest) throw Error("Expected sample result");
-  data.focus[day] = { reaction: { ...savedTest, recorded: `${day}T14:00Z` } };
+  // An updated source invalidates only charts whose comparison changed.
   data.ring[at(2)].rhr = 55;
   await page.reload();
-  await expect(
-    card.getByRole("button", { name: /Today · 264 ms/ }),
-  ).toBeVisible();
-  await expect(
-    card.getByRole("button", { name: /Test reactions/ }),
-  ).toHaveCount(0);
   await why.click();
   await expect(timeline).toHaveCount(0);
   await expect(card.locator(".briefSpark")).toHaveCount(1);
-  await expect(current).toContainText("264 ms");
-  await noOverflow(page);
-  await expect.poll(() => calls.length).toBe(2);
-  data.focus[day] = {
-    reaction: { ...savedTest, input: "keyboard", recorded: `${day}T14:00Z` },
-  };
-  await page.reload();
-  await why.click();
-  await expect(
-    card
-      .getByRole("region", { name: "Mornings like this" })
-      .locator(".briefCompare"),
-  ).toBeVisible();
   await expect(current).toHaveCount(0);
-  await expect.poll(() => calls.length).toBe(3);
-  expect(calls).toEqual(Array(3).fill({ op: "dailyBrief", refresh: false }));
-  await card.getByRole("button", { name: /Today · 264 ms/ }).click();
-  await expect(page.getByLabel("Primary metric")).toHaveValue("reaction");
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls).toEqual(Array(2).fill({ op: "dailyBrief", refresh: false }));
 });
 
-test("a brief can take you to the mood or work scale without choosing a rating", async ({
+test("briefs never prompt for ratings or infer one from past data", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -697,20 +651,15 @@ test("a brief can take you to the mood or work scale without choosing a rating",
     posts.push(route.request().postDataJSON());
     return route.fulfill({ json: { ...saved, state: "ready" } });
   });
-  for (const [key, action, target] of [
-    ["mood", "Log mood", ".quickMood .moodFaces"],
-    ["workFocus", "Rate work focus", ".focusPanel .workRating .focusScale"],
-  ]) {
+  for (const key of ["mood", "clarity", "workFocus", "reaction"]) {
     metric = key;
     await page.goto("/");
-    await page
-      .getByRole("region", { name: "Today’s brief" })
-      .getByRole("button", { name: action })
-      .click();
-    const scale = page.locator(target);
-    await expect(scale.locator("button").first()).toBeFocused();
-    await expect(scale.locator("button").first()).toBeInViewport();
-    await expect(scale.locator('[aria-pressed="true"]')).toHaveCount(0);
+    const brief = page.getByRole("region", { name: "Today’s brief" });
+    await expect(brief.getByText("A recent rating")).toBeVisible();
+    await expect(
+      brief.getByRole("button", { name: /Log mood|Rate work focus|Test / }),
+    ).toHaveCount(0);
+    await expect(page.locator(".checkIn [aria-pressed=true]")).toHaveCount(0);
     await noOverflow(page);
   }
   for (const op of posts)

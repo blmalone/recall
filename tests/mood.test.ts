@@ -72,6 +72,10 @@ test("patterns are explicit, mixed days count once, and a PHQ-only entry cannot 
 test("the PHQ-2 requires two valid responses and uses calendar days across daylight saving", () => {
   for (const input of [
     {},
+    { clarity: 0 },
+    { clarity: 4 },
+    { clarity: 1.5 },
+    { clarity: "Normal" },
     { mood: 0 },
     { mood: 6 },
     { mood: 1.5 },
@@ -224,4 +228,32 @@ test("mood counts overlapping training logs once, skips unknown days and flags a
   assert.equal(uncovered.unknown, 10);
   assert.equal(uncovered.no.n, 0);
   assert.equal(uncovered.difference, undefined);
+});
+
+test("clarity is an optional, independent report with labelled CSV values and no implicit normal days", () => {
+  const data = sample();
+  const last = shift(date, 3);
+  const journal: Journal = {
+    [date]: record({ clarity: 1 }),
+    [shift(date, 1)]: record({ mood: 4 }),
+    [shift(date, 2)]: record({ mood: 1, clarity: 2 }),
+    [last]: record({ clarity: 3 }),
+  };
+  for (const row of Object.values(journal))
+    assert.equal(journalSchema.safeParse(row.entry).success, true);
+  const model = buildModel({ ...data, journal }, last);
+  const { clarity, mood } = model.metrics;
+  assert.deepEqual(clarity.values, {
+    [date]: 1,
+    [shift(date, 2)]: 2,
+    [last]: 3,
+  });
+  assert.equal(mood.values[date], undefined);
+  assert.equal(format(clarity, 2.5), "2.5/3");
+  const csv = journalCsv(journal, date, last).trim().split("\r\n");
+  const col = csv[0].split(",").indexOf("mental_clarity");
+  assert.deepEqual(
+    csv.slice(1).map((line) => line.split(",")[col]),
+    ['"Foggy"', '""', '"Normal"', '"Sharp"'],
+  );
 });

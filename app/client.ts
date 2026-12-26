@@ -1,10 +1,9 @@
 import { Problem, type Dashboard, type Provider } from "../lib/types";
 import type { FolderLink } from "./folder";
 import type { Journal } from "../lib/journal";
-import type { FocusTest } from "../lib/focus";
 import type { Model } from "../lib/metrics";
 export type SetupPanel =
-  Provider | "settings" | "archive" | { remove: Provider };
+  Provider | "focusHistory" | "settings" | "archive" | { remove: Provider };
 export type SetupProps = {
   data: Dashboard;
   busy: boolean;
@@ -15,19 +14,18 @@ export type SetupProps = {
     folder?: FolderLink,
   ) => Promise<void>;
 };
-export type Panel = SetupPanel | { focus: string | null; test?: FocusTest };
 type TrendOptions = {
+  from?: string;
   period?: "30" | "90" | "365" | "all";
   overlay?: string;
 };
 export type TrendSelection = TrendOptions & { id: string; date: string };
 export type Controls = {
   model: Model;
-  afternoon: boolean;
   reload: () => Promise<boolean>;
   recordJournal: (day: string, row: Journal[string] | null) => void;
   busy: string;
-  open: (p: Panel) => void;
+  open: (p: SetupPanel) => void;
   trend: (id: string, date: string, options?: TrendOptions) => void;
   sync: (p: Provider, full?: boolean, from?: string) => void;
 };

@@ -1,14 +1,11 @@
-import { days, fromNoon, shift } from "./calendar";
-import { readingFor, type FocusInput } from "./focus";
-import { groupDifference, mean } from "./metrics";
+import { days, shift } from "./calendar";
+import { groupDifference, mean, median } from "./metrics";
 import type { Comparison, Fact } from "./brief-facts";
 import type { HistoryInput, Track } from "./brief-history";
 
 type Pair = { matched: boolean; value: number };
-type MorningInput = Pick<
-  HistoryInput,
-  "today" | "settings" | "focus" | "workRatings" | "journal"
->;
+type MorningInput = Pick<HistoryInput, "today" | "journal">;
+const minimumGroup = 7;
 
 // Compare chronological pairs, without filling gaps. Seven per group is
 // a display threshold, not a claim of statistical significance.
@@ -28,7 +25,7 @@ export function compareGroups(
     0,
   );
   if (
-    Math.min(yes.n, no.n) < 7 ||
+    Math.min(yes.n, no.n) < minimumGroup ||
     yes.avg == null ||
     no.avg == null ||
     difference == null ||
@@ -60,6 +57,94 @@ export function compareGroups(
   };
 }
 
+function countOf(group: Comparison["left"]) {
+  return `${Math.round((group.n * group.avg) / 100)} of ${group.n}`;
+}
+
+const minimumCheckIns = 3;
+// Include the reference month for the first night in the selected range,
+// but only request extra Oura history when a result is possible.
+export function bedtimeLookback(
+  journal: MorningInput["journal"] | undefined,
+  from: string,
+  to: string,
+) {
+  if (!journal || to < shift(from, 2 * minimumGroup - 1)) return;
+  const counts = { 1: 0, 3: 0 };
+  for (const [day, { entry }] of Object.entries(journal)) {
+    if (day < from || day > to) continue;
+    const level = entry.clarity;
+    if (level !== 1 && level !== 3) continue;
+    if (++counts[level] === minimumCheckIns) return shift(from, -30);
+  }
+  return undefined;
+}
+
+// Compare bedtime on nights leading into rated days. Bedtimes in the
+// dashboard are signed minutes from midnight: 23:30 is -30 and 00:30 is 30.
+export function clarityBedtimes(
+  journal: MorningInput["journal"],
+  bedtimes: Record<string, number>,
+  range: { from: string; to: string },
+) {
+  const start = bedtimeLookback(journal, range.from, range.to);
+  if (!start) return;
+  // Index the calendar once. Keep gaps in place so each reference covers
+  // 30 calendar days, even when the ring missed several nights.
+  const calendar = days(start, range.to);
+  const readings = calendar.map((day) => bedtimes[day]);
+  const nights = calendar.slice(30).flatMap((day, i) => {
+    const bedtime = bedtimes[day];
+    if (bedtime == null) return [];
+    const prior = readings.slice(i, i + 30).filter((v) => v != null);
+    if (prior.length < 14) return [];
+    return [
+      {
+        rating: journal[day]?.entry.clarity,
+        late: bedtime > median(prior) + 60,
+      },
+    ];
+  });
+  const observed = nights.filter((row) => row.rating != null);
+  // Choose the more frequently recorded exception before looking at bedtime.
+  const foggy = observed.filter((row) => row.rating === 1).length;
+  const sharp = observed.filter((row) => row.rating === 3).length;
+  const level = foggy >= sharp ? 1 : 3;
+  const rating = level === 1 ? "foggy" : "sharp";
+  const count = Math.max(foggy, sharp);
+  const method =
+    "Late means over an hour past your usual bedtime, based on the median of at least 14 nights in the previous 30 days.";
+
+  // Someone logging only unusual days may never have a second group.
+  // Give raw context in Insights, without assigning a rating to any other day
+  // or presenting overlapping counts to the model as an association.
+  if (Math.min(count, observed.length - count) < minimumGroup) {
+    if (count < minimumCheckIns || nights.length < 30) return;
+    const late = observed.filter((r) => r.rating === level && r.late).length;
+    return {
+      paired: false,
+      summary: `${late} of ${count} ${rating} check-ins followed a late bedtime. Overall, ${nights.filter((row) => row.late).length} of ${nights.length} nights were late.`,
+      method: `${method} The overall count includes those nights and nights without a check-in. Skipped days stay unrated.`,
+    };
+  }
+  const comparison = compareGroups(
+    observed.map((row) => ({
+      matched: row.rating === level,
+      value: row.late ? 100 : 0,
+    })),
+    rating,
+    "Other ratings",
+    "%",
+  );
+  if (comparison?.support !== "repeated") return;
+  const { left, right } = comparison;
+  return {
+    paired: true,
+    summary: `A late bedtime preceded ${countOf(left)} ${rating} check-ins and ${countOf(right)} other check-ins.`,
+    method: `${method} Only rated days count. The difference held in both halves of the period.`,
+  };
+}
+
 type Condition = {
   metric: string;
   label: string;
@@ -72,9 +157,6 @@ export type Morning = {
   streak: number;
   recent: { similar: number; total: number };
   outcome?: string;
-  test?: { input: FocusInput; pm: boolean };
-  // Coverage for the first test, even when there's too little to compare.
-  reactions?: { similar: number; other: number; note?: string };
   takeaway: string;
 };
 
@@ -126,68 +208,51 @@ export function describeMorning(conditions: Morning["conditions"]) {
 }
 
 const outcomes = [
-  ["reaction", "Reaction time", "ms"],
-  ["workFocus", "Focus at work", "/5"],
-  ["matches", "Symbol matches", "correct"],
-  ["digitSpan", "Digit span", "digits"],
+  ["clarity", "Mental clarity", "%"],
   ["mood", "Mood", "/5"],
+  ["stress", "Daytime stress", "min"],
+  ["restored", "Restored time", "min"],
 ] as const;
+type Rating = "foggy" | "sharp";
 
-function performance(
+function compareOutcomes(
   source: MorningInput,
   dates: { day: string; matched: boolean }[],
+  ring: Track[],
 ) {
   // Priority is fixed before looking at the differences. Never choose the
-  // endpoint with the largest gap. Compare like input methods and dayparts.
-  const { focus, settings, today } = source;
-  let reactions: Morning["reactions"];
+  // endpoint with the largest gap.
   for (const [metric, name, unit] of outcomes) {
     const pairs: Pair[] = [];
     let note: string | undefined;
-    let methodUsed: Morning["test"];
-    if (metric === "workFocus" || metric === "mood") {
+    let rating: Rating | undefined;
+    if (metric === "stress" || metric === "restored") {
+      // Daytime totals are sensitive to time off the finger. Only compare
+      // completed dates with known, near-full wear and an actual reading.
+      const minutes = ring.find((track) => track.id === metric)?.values;
+      const off = ring.find((track) => track.id === "nonWear")?.values;
+      if (!minutes || !off) continue;
       for (const { day, matched } of dates) {
-        const value =
-          metric === "workFocus"
-            ? source.workRatings[day]?.score
-            : source.journal[day]?.entry.mood;
+        const value = minutes[day];
+        if (value != null && off[day] != null && off[day] <= 120)
+          pairs.push({ matched, value });
+      }
+      note = "At least 22 hours of ring wear. Movement affects tracking.";
+    } else {
+      for (const { day, matched } of dates) {
+        const value = source.journal[day]?.entry[metric];
         if (value != null) pairs.push({ matched, value });
       }
-    } else {
-      const test =
-        metric === "reaction"
-          ? "reaction"
-          : metric === "matches"
-            ? "matching"
-            : "memory";
-      const prior = dates.flatMap(({ day, matched }) => {
-        const result = focus[day]?.[test];
-        if (!result) return [];
-        const value =
-          "reaction" in result
-            ? result.reaction
-            : "matches" in result
-              ? result.matches
-              : result.span;
-        return [
-          {
-            matched,
-            value,
-            input: result.input,
-            pm: fromNoon(result.recorded, settings.zone),
-          },
-        ];
-      });
-      const current = readingFor(focus[today], metric);
-      const method = current?.input ?? prior.at(-1)?.input;
-      if (!method) continue;
-      const same = prior.filter((p) => p.input === method);
-      const pm = current
-        ? fromNoon(current.recorded, settings.zone)
-        : same.filter((p) => p.pm).length > same.length / 2;
-      for (const p of same) if (p.pm === pm) pairs.push(p);
-      methodUsed = { input: method, pm };
-      note = `${method} · ${pm ? "from noon" : "before noon"}`;
+      if (metric === "clarity") {
+        // Count explicit reports, including explicit Normal. There is no
+        // denominator for the person's other days, even with ring coverage.
+        const levels = new Set(pairs.map((p) => p.value));
+        if (levels.size < 2) continue;
+        const level = levels.has(1) ? 1 : 3;
+        rating = level === 1 ? "foggy" : "sharp";
+        for (const pair of pairs) pair.value = pair.value === level ? 100 : 0;
+        note = "Rated days only. Skipped days are unknown.";
+      } else note = "Rated days only.";
     }
     const result = compareGroups(
       pairs,
@@ -197,41 +262,41 @@ function performance(
       note,
     );
     const n = pairs.filter((p) => p.matched).length;
-    if (metric === "reaction")
-      reactions = { similar: n, other: pairs.length - n, note };
-    if (result) return { link: { metric, name, result, methodUsed } };
+    if (result) {
+      const label =
+        rating === "foggy"
+          ? "Foggy check-ins"
+          : rating === "sharp"
+            ? "Sharp check-ins"
+            : name;
+      return { metric, name: label, result, rating };
+    }
     // If the primary outcome has adequate coverage but is sensitive to
     // one date, avoid shopping for a more flattering secondary outcome.
-    if (Math.min(n, pairs.length - n) >= 7) break;
+    if (Math.min(n, pairs.length - n) >= minimumGroup) break;
   }
-  return { reactions };
+  return undefined;
 }
 
-function performanceLine(metric: string, c: Comparison) {
+function outcomeLine(metric: string, c: Comparison, rating?: Rating) {
   if (c.support !== "repeated" && c.support !== "even") return;
   const { left, right } = c;
   const gap = left.avg - right.avg;
   const base = `On ${left.n} similar days`;
-  const amount = Math.abs(+gap.toFixed(metric === "reaction" ? 0 : 1));
-  const outcome =
-    metric === "reaction"
-      ? "reaction time"
-      : metric === "workFocus"
-        ? "work focus"
-        : metric === "matches"
-          ? "symbol matching"
-          : metric === "digitSpan"
-            ? "digit span"
-            : "mood";
+  if (metric === "stress" || metric === "restored") {
+    const zone = metric === "stress" ? "high stress" : "restored time";
+    const minutes = Math.round(Math.abs(gap));
+    return minutes
+      ? `${base}, Oura recorded ${minutes} ${minutes === 1 ? "minute" : "minutes"} ${gap > 0 ? "more" : "less"} ${zone} on average than on other days.`
+      : `${base}, Oura recorded about as much ${zone} as on other days.`;
+  }
+  if (rating) {
+    return `You felt ${rating} on ${countOf(left)} similar days you rated, compared with ${countOf(right)} other rated days.`;
+  }
+  const amount = Math.abs(+gap.toFixed(1));
   if (!amount)
-    return `${base}, your average ${outcome} was about the same as on other days.`;
-  if (metric === "reaction")
-    return `${base}, you reacted ${amount} ms ${gap > 0 ? "slower" : "faster"} on average than on other days.`;
-  const unit =
-    metric === "matches" ? "match" : metric === "digitSpan" ? "digit" : "point";
-  const plural =
-    amount === 1 ? unit : unit === "match" ? "matches" : `${unit}s`;
-  return `${base}, your ${outcome} averaged ${amount} ${plural} ${gap > 0 ? "higher" : "lower"} than on other days.`;
+    return `${base} you rated, your average mood was about the same as on other rated days.`;
+  return `${base} you rated, your mood averaged ${amount} ${amount === 1 ? "point" : "points"} ${gap > 0 ? "higher" : "lower"} than on other rated days.`;
 }
 
 export function similarMornings(
@@ -274,7 +339,7 @@ export function similarMornings(
     streak++;
   const similar = dates.filter((d) => d.matched).length;
   const total = dates.length;
-  const { link, reactions } = performance(source, dates);
+  const link = compareOutcomes(source, dates, ring);
   const comparison = link?.result;
   const description = describeMorning(conditions);
   const boundary = shift(today, -30);
@@ -292,7 +357,7 @@ export function similarMornings(
         ? `You’ve seen this ${condition} on ${count}.`
         : `This is the first such morning in ${total + 1} recorded mornings.`;
   const takeaway =
-    (link && performanceLine(link.metric, link.result)) || frequency;
+    (link && outcomeLine(link.metric, link.result, link.rating)) || frequency;
   const morning: Morning = {
     conditions,
     similar,
@@ -300,8 +365,6 @@ export function similarMornings(
     streak,
     recent,
     outcome: link?.name,
-    test: link?.methodUsed,
-    reactions,
     takeaway,
   };
   return {

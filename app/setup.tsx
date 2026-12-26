@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Upload,
 } from "lucide-react";
+import { focusTests, type FocusTarget } from "../lib/focus";
 import { dayAt, prettyDate } from "../lib/calendar";
 import { Problem, type Habit, type Provider } from "../lib/types";
 import { fields, measurements } from "../lib/profile";
@@ -22,6 +23,8 @@ export function Setup({ panel, ...props }: SetupProps & { panel: SetupPanel }) {
   if (typeof panel === "object")
     return <RemoveSource {...props} provider={panel.remove} />;
   switch (panel) {
+    case "focusHistory":
+      return <FocusHistory {...props} />;
     case "settings":
       return <Preferences {...props} />;
     case "archive":
@@ -120,6 +123,69 @@ function RemoveSource({
           "and saved credentials "}
         from Baseline? Your original data stays intact.
       </p>
+    </SetupForm>
+  );
+}
+
+function FocusHistory({ data, submit, ...dialog }: SetupProps) {
+  const [selection, setSelection] = useState("");
+  const results: { target: FocusTarget; label: string }[] = [];
+  for (const [day, checks] of Object.entries(data.focus ?? {})) {
+    for (const test of focusTests) {
+      const result = checks[test];
+      if (!result) continue;
+      const name = {
+        memory: "Memory",
+        matching: "Symbol matching",
+        reaction: "Reaction time",
+      }[test];
+      results.push({
+        target: { day, test, revision: result.revision },
+        label: name,
+      });
+    }
+  }
+  for (const [day, rating] of Object.entries(data.workRatings ?? {})) {
+    results.push({
+      target: { day, test: "work", revision: rating.revision },
+      label: "Focus at work",
+    });
+  }
+  results.sort((a, b) => b.target.day.localeCompare(a.target.day));
+  const all = selection === "all";
+  const chosen = results.find(({ target }) => target.revision === selection);
+  return (
+    <SetupForm
+      {...dialog}
+      title="Past focus results"
+      destructive
+      action={
+        all ? "Delete all past results" : chosen ? "Delete result" : undefined
+      }
+      onSave={async () => {
+        if (all || chosen)
+          await submit(
+            { op: "removeFocus", target: chosen?.target ?? null },
+            all ? "Focus history deleted" : "Result deleted",
+          );
+      }}
+    >
+      <p>View past scores in Trends. Deleting a result is permanent.</p>
+      <Picker label="Result to delete" value={selection} change={setSelection}>
+        <option value="">Choose a result</option>
+        {results.map(({ target, label }) => (
+          <option key={target.revision} value={target.revision}>
+            {prettyDate(target.day, "long")} · {label}
+          </option>
+        ))}
+        <option value="all">All past tests and work ratings</option>
+      </Picker>
+      {all && (
+        <p>
+          Delete all past tests and work ratings? Your journal and clarity
+          check-ins will stay.
+        </p>
+      )}
     </SetupForm>
   );
 }
@@ -514,7 +580,7 @@ function HevyFile({
       <p>
         Choose your full workout export. Dates use {zone.replaceAll("_", " ")}.
       </p>
-      <details className="focusMore">
+      <details className="moreDetails">
         <summary>How to export</summary>
         <p>
           Hevy → Profile → Settings → Export &amp; Import Data → Export Data →
@@ -616,7 +682,7 @@ function HabitKitSetup({ data, submit, busy, close }: SetupProps) {
       }
     >
       <p>Choose a JSON backup from iCloud Drive → HabitKit.</p>
-      <details className="focusMore">
+      <details className="moreDetails">
         <summary>How to back up</summary>
         <p>In HabitKit, open Settings → Backup &amp; Restore → Back up now.</p>
       </details>

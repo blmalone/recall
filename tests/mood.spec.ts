@@ -13,7 +13,7 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   const today = dayAt(new Date(), "America/New_York");
   await page.goto("/");
   const dialog = page.getByRole("dialog");
-  const quick = page.getByRole("region", { name: "Mood check-in" });
+  const quick = page.getByRole("region", { name: "Daily check-in" });
   const choice = (name: string) =>
     quick.getByRole("button", { name, exact: true });
   await choice("Good").click();
@@ -38,7 +38,7 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await expect(quick.getByRole("status")).toHaveText("Saved");
   await page.reload();
   await expect(choice("Okay")).toHaveAttribute("aria-pressed", "true");
-  await quick.getByRole("link", { name: "Mood history" }).click();
+  await quick.getByRole("link", { name: "Check-in history" }).click();
   await expect(page.locator(".moodMean")).toContainText("3/5");
   await expect(
     page.getByText(/No one monitors|About this journal/),
@@ -55,7 +55,7 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await expect(cells.nth(26)).toHaveAccessibleName(/no mood logged$/);
   await cells.last().click();
   await expect(choice("Okay")).toHaveAttribute("aria-pressed", "true");
-  await choice("Window, wave or note").click();
+  await choice("Add details").click();
   await dialog.getByRole("button", { name: /Both/ }).click();
   await dialog.getByRole("button", { name: /Impact, symptoms/ }).click();
   await dialog.getByRole("button", { name: "0 · None" }).click();
@@ -97,7 +97,7 @@ test("a phone can save one-tap moods, undo and add independent context and a PHQ
   await expect(page.locator(".journalDetail")).toContainText("Test log");
   await page.getByRole("button", { name: "Both · Edit" }).click();
   await dialog
-    .getByRole("button", { name: "Delete this day’s mood and details" })
+    .getByRole("button", { name: "Delete this day’s check-in and details" })
     .click();
   await dialog.getByRole("button", { name: "Yes, delete" }).click();
   await expect(dialog).toHaveCount(0);
@@ -134,7 +134,7 @@ test("rapid changes keep the final choice, recover from a lost connection and pr
     return route.continue();
   });
   await page.goto("/");
-  const card = page.getByRole("region", { name: "Mood check-in" });
+  const card = page.getByRole("region", { name: "Daily check-in" });
   const button = (name: string) =>
     card.getByRole("button", { name, exact: true });
   await button("Very low").click();
@@ -252,4 +252,231 @@ test("mood patterns compare rated days only and withhold differences for sparse 
     page.getByRole("heading", { name: "Insights", exact: true }),
   ).toBeVisible();
   await expect(panel).toHaveCount(0);
+});
+
+test("a clarity tap stands alone, rapid mood and clarity taps merge and undo affects just one field", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const today = dayAt(new Date(), "America/New_York");
+  const read = async () =>
+    (await db.dashboard(owner, "test@example.org")).journal?.[today]?.entry;
+  await page.route("**/api/dashboard", async (route) => {
+    if (
+      route.request().method() !== "POST" ||
+      route.request().postDataJSON().op !== "journal"
+    )
+      return route.continue();
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({ response });
+  });
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "Daily check-in" });
+  const pick = (name: string) =>
+    panel.getByRole("button", { name, exact: true });
+  const saved = () => expect(panel.getByRole("status")).toHaveText("Saved");
+  await expect(
+    panel.getByRole("group", { name: "Mental clarity" }).getByRole("button"),
+  ).toHaveCount(3);
+  await expect(panel.locator("[aria-pressed=true]")).toHaveCount(0);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const group of ["Mood", "Mental clarity"]) {
+      const buttons = panel
+        .getByRole("group", { name: group })
+        .getByRole("button");
+      const sizes = await buttons.evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const { width, height, y } = n.getBoundingClientRect();
+          return { width, height, y };
+        }),
+      );
+      expect(new Set(sizes.map((s) => s.y)).size).toBe(1);
+      expect(sizes.every((s) => s.width >= 44 && s.height >= 44)).toBe(true);
+    }
+    await noOverflow(page);
+  }
+  await pick("Foggy").click();
+  await saved();
+  expect(await read()).toEqual({ clarity: 1 });
+  await page.reload();
+  await expect(pick("Foggy")).toHaveAttribute("aria-pressed", "true");
+  await expect(pick("Normal")).toHaveAttribute("aria-pressed", "false");
+  await pick("Good").click();
+  await pick("Sharp").click();
+  await expect(pick("Sharp")).toHaveAttribute("aria-pressed", "true");
+  await saved();
+  expect(await read()).toEqual({ mood: 4, clarity: 3 });
+  await pick("Undo").click();
+  await saved();
+  expect(await read()).toEqual({ mood: 4, clarity: 1 });
+  await expect(pick("Foggy")).toHaveAttribute("aria-pressed", "true");
+  await pick("Normal").click();
+  await saved();
+  expect(await read()).toEqual({ mood: 4, clarity: 2 });
+  await pick("Add details").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Clear mood" }).click();
+  await dialog.getByRole("button", { name: /Save/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await read()).toEqual({ clarity: 2 });
+  await pick("Add details").click();
+  await dialog.getByRole("button", { name: "Clear clarity" }).click();
+  await dialog.getByRole("button", { name: /Save/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await read()).toBeUndefined();
+  await noOverflow(page);
+});
+
+test("clarity history and bedtime comparisons preserve missing days and the selected dates", async ({
+  page,
+}) => {
+  const today = dayAt(new Date(), "America/New_York");
+  const data = sample();
+  data.workouts = [];
+  data.habits = [];
+  data.sources = {};
+  data.ring = {};
+  data.journal = {};
+  for (let i = 1; i <= 120; i++) {
+    const day = shift(today, -i);
+    const late = i % 4 === 0;
+    data.ring[day] = {
+      bedtime: late ? 45 : -30,
+      sleep: 450,
+      steps: 3200,
+      nonWear: 20,
+      ringWorkouts: i % 3 === 0 ? 1 : undefined,
+    };
+    data.journal[day] = {
+      recorded: day,
+      revision: "test",
+      entry: {
+        mood: 4,
+        clarity: i === 3 ? undefined : late ? 1 : i % 9 === 0 ? 3 : 2,
+      },
+    };
+  }
+  await page.route("**/api/dashboard", (r) => r.fulfill({ json: data }));
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/#journal");
+  const switcher = page.getByRole("group", { name: "Show check-ins" });
+  await switcher.getByRole("button", { name: "Clarity" }).click();
+  await expect(page.locator(".clarityCounts span")).toHaveText([
+    "6 Foggy",
+    "17 Normal",
+    "3 Sharp",
+  ]);
+  const calendar = page.getByRole("group", { name: "Last four weeks" });
+  await expect(calendar.locator("[data-clarity]")).toHaveCount(26);
+  await calendar.getByRole("button", { name: /Foggy/ }).first().click();
+  const quick = page.getByRole("region", { name: "Daily check-in" });
+  await expect(quick.getByRole("button", { name: "Foggy" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await noOverflow(page);
+  await page.getByRole("button", { name: "90D" }).click();
+  await expect(page.locator(".moodHistory")).toContainText("Daily values");
+  await noOverflow(page);
+  await page.goto("/#insights");
+  const panel = page.getByRole("region", { name: "Clarity and bedtime" });
+  await expect(panel).toContainText(
+    "22 of 22 foggy check-ins and 0 of 67 other check-ins",
+  );
+  await page.getByLabel("Health outcome").selectOption("clarity");
+  await expect(page.getByText("Next day · Average difference")).toBeVisible();
+  await noOverflow(page);
+  await panel.getByRole("button", { name: "Trends" }).click();
+  await expect(page.getByLabel("Primary metric")).toHaveValue("clarity");
+  await expect(page.getByLabel("Comparison metric")).toHaveValue("bedtime");
+  const stats = page.getByRole("region", { name: "Mental clarity" });
+  await expect(stats).toContainText("89 of 90 days");
+  await expect(stats.locator(".statValues strong")).toHaveText([
+    "22",
+    "59",
+    "8",
+  ]);
+  await page.getByText("Daily values", { exact: true }).click();
+  const rows = page.locator(".tablePanel tbody tr");
+  await expect(rows.first().locator("td").first()).toHaveText(
+    prettyDate(shift(today, -1), "long"),
+  );
+  await expect(rows.nth(2).locator("td").nth(1)).toHaveText("—");
+  await expect(rows.nth(3).locator("td").nth(1)).toHaveText("Foggy");
+  await noOverflow(page);
+});
+
+test("rare check-ins use the preceding month for bedtime without counting it as part of the selected range", async ({
+  page,
+}) => {
+  const data = sample();
+  const today = dayAt(new Date(), data.settings.zone);
+  const day = (i: number) => shift(today, -i);
+  data.sources = { oura: data.sources.oura };
+  data.ring = {};
+  data.habits = [];
+  data.workouts = [];
+  data.journal = {};
+  for (const i of [88, 89, 90]) {
+    data.journal[day(i)] = {
+      recorded: day(i),
+      revision: "test",
+      entry: { clarity: 1 },
+    };
+  }
+  const loads: string[] = [];
+  await page.route("**/api/dashboard", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: data });
+    const payload = req.postDataJSON();
+    if (payload.op !== "oura") return route.abort();
+    const from = payload.from ?? day(90);
+    loads.push(from);
+    const ring: typeof data.ring = {};
+    for (let i = 0; day(i) >= from; i++)
+      ring[day(i)] = { bedtime: i === 88 || i === 90 ? 45 : -30 };
+    return route.fulfill({
+      json: {
+        from,
+        ring,
+        full: false,
+        revision: data.sources.oura?.revision,
+        synced: new Date().toISOString(),
+      },
+    });
+  });
+  await page.goto("/#insights");
+  const panel = page.getByRole("region", { name: "Clarity and bedtime" });
+  await expect(panel).toContainText("2 of 3 foggy check-ins");
+  await expect(panel).toContainText("2 of 90 nights");
+  expect(loads).toEqual([day(120)]);
+  await panel.locator("summary").click();
+  await expect(panel).toContainText("Skipped days stay unrated");
+  await page.getByRole("button", { name: "1Y", exact: true }).click();
+  await expect(panel).toContainText("2 of 365 nights");
+  expect(loads).toEqual([day(120), day(395)]);
+});
+
+test("clarity stays encrypted, owner-scoped and out of unrelated entries", async () => {
+  const today = dayAt(new Date(), "America/New_York");
+  const result = await db.saveJournal(owner, today, {
+    clarity: 3,
+    note: "Synthetic private entry",
+  });
+  const other = "different-owner";
+  expect(
+    (await db.dashboard(other, "other@example.org")).journal?.[today],
+  ).toBeUndefined();
+  await expect(
+    db.saveJournal(other, today, { clarity: 1 }, result?.revision),
+  ).rejects.toThrow();
+  await db.transaction(owner, async (sql) => {
+    const [stored] =
+      await sql`select content from health.journal where day=${today}`;
+    expect(stored.content).not.toMatch(/clarity|Synthetic/);
+    const limited = await db.trackingRecords(sql, owner, false);
+    expect(limited.journal[today].entry).toEqual({ clarity: 3 });
+  });
 });

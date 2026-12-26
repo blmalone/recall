@@ -2,7 +2,6 @@ import { days, shift } from "./calendar";
 import {
   baseline,
   compare,
-  focusPattern,
   format,
   moodPattern,
   type Metric,
@@ -85,13 +84,7 @@ export function overnight(model: Model) {
   });
   if (!observations.length) return;
   const pattern = similarMornings(
-    {
-      today,
-      settings: data.settings,
-      journal: data.journal ?? {},
-      workRatings: data.workRatings ?? {},
-      focus: data.focus ?? {},
-    },
+    { today, journal: data.journal ?? {} },
     Object.values(metrics).filter((m) => m.group === "Oura"),
   );
   const outliers = observations.filter((o) => o.unusual);
@@ -132,33 +125,8 @@ function related(model: Model): { summary: string; fact: Fact } | undefined {
   const dates = days(shift(today, -90), shift(today, -1));
   const enough = ({ yes, no, sensitive }: ReturnType<typeof compare>) =>
     !sensitive && Math.min(yes.n, no.n) >= 7;
-  // Fixed order prevents picking whichever of many measures has the
-  // biggest difference. All group counts refer to paired days only.
-  const reaction = focusPattern(model, dates, metrics.sleep, metrics.reaction);
   const sleep = (n: number) => format(metrics.sleep, n);
   const lastNight = metrics.sleep.values[today];
-  if (
-    lastNight != null &&
-    enough(reaction) &&
-    reaction.threshold != null &&
-    reaction.difference != null &&
-    Math.abs(reaction.difference) >= 1
-  ) {
-    const { yes, no, threshold, difference } = reaction;
-    const cut = sleep(Math.ceil(threshold));
-    const longer = lastNight >= threshold;
-    const change = longer ? difference : -difference;
-    return {
-      summary: `Your reactions averaged ${Math.round(Math.abs(change))} ms ${change < 0 ? "faster" : "slower"} after ${longer ? "at least" : "less than"} ${cut} of sleep.`,
-      fact: {
-        metric: "reaction",
-        overlay: "sleep",
-        label: "Sleep and reaction time",
-        paired: true,
-        detail: `90 days · ${cut} or more, ${format(metrics.reaction, yes.avg)} (${yes.n} days) · less, ${format(metrics.reaction, no.avg)} (${no.n} days). Same input method.`,
-      },
-    };
-  }
   const mood = moodPattern(model, dates, "sleep");
   if (
     lastNight != null &&

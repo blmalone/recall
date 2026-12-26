@@ -135,30 +135,21 @@ test("the on-device note uses available ring data and keeps associations separat
   assert.equal(overnight(buildModel(data, today)), undefined);
   data.ring[today] = { hrv: 40, sleep: 425 };
   assert.match(overnight(buildModel(data, today))?.summary ?? "", /7h 05m/);
-  data.focus = {};
+  data.journal = {};
   for (let i = 30; i >= 1; i--) {
     data.ring[day(i)] = { hrv: 60, sleep: i % 2 === 0 ? 460 : 390 };
-    data.focus[day(i)] = {
-      reaction: {
-        recorded: `${day(i)}T10:00Z`,
-        revision: "test",
-        input: "touch",
-        alertness: 3,
-        reaction: i % 2 === 0 ? 225 : 250,
-        taps: 33,
-        missed: 1,
-        slow: 0,
-        early: 0,
-      },
+    data.journal[day(i)] = {
+      ...entry(day(i)),
+      entry: { mood: i % 2 === 0 ? 4 : 2 },
     };
   }
   const note = overnight(buildModel(data, today));
   assert.match(note?.summary ?? "", /HRV was 40 ms, 20 ms below your average/);
-  assert.match(note?.pair ?? "", /25 ms faster/);
+  assert.match(note?.pair ?? "", /2.0 points higher/);
   assert.match(note?.evidence.at(-1)?.detail ?? "", /15 days.*15 days/);
   data.ring[today] = { hrv: 60, sleep: 390 };
   const short = overnight(buildModel(data, today));
-  assert.match(short?.pair ?? "", /25 ms slower after less than/);
+  assert.match(short?.pair ?? "", /2.0 points lower after less than/);
   data.ring[today] = { hrv: 42, sleep: 345 };
   const change = overnight(buildModel(data, today));
   assert.match(change?.summary ?? "", /You slept 5h 45m/);

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import {
+  clarityLabels,
   hasDaily,
   impactLabels,
   journalStats,
@@ -21,10 +22,16 @@ import {
   type Journal,
   type JournalEntry,
 } from "../lib/journal";
-import { type Model, format, groupTrend, mean } from "../lib/metrics";
+import {
+  type Model,
+  format,
+  groupTrend,
+  mean,
+  clarityCounts,
+} from "../lib/metrics";
 import { Chart } from "./chart";
 import type { Controls } from "./client";
-import { Face, moodDayLabel, QuickMood } from "./mood";
+import { Face, moodDayLabel, DailyCheckIn } from "./check-in";
 import { JournalEditor, type Editing } from "./journal-editor";
 
 function DayDetail({ e }: { e: JournalEntry }) {
@@ -282,11 +289,13 @@ function TwoWeek({
 /** Use the same faces as the daily check-in. A blank date is editable,
  * and never stands for a neutral rating. */
 function MoodCalendar({
+  showClarity,
   dates,
   journal,
   selected,
   select,
 }: {
+  showClarity: boolean;
   dates: string[];
   journal: Journal;
   selected: string;
@@ -303,16 +312,20 @@ function MoodCalendar({
       {dates.map((date, index) => {
         const entry = journal[date]?.entry;
         const mood = entry?.mood;
-        const details = !!entry && hasDaily({ ...entry, mood: undefined });
+        const details =
+          !!entry &&
+          hasDaily({ ...entry, mood: undefined, clarity: undefined });
         return (
           <button
             key={date}
             type="button"
-            data-mood={mood}
+            data-mood={showClarity ? undefined : mood}
+            data-clarity={showClarity ? entry?.clarity : undefined}
             data-detail={details || undefined}
             style={index === 0 ? { gridColumnStart: offset + 1 } : undefined}
             aria-label={
-              moodDayLabel(date, mood) + (details ? ", has details" : "")
+              moodDayLabel(date, mood, undefined, entry?.clarity) +
+              (details ? ", has details" : "")
             }
             aria-current={selected === date ? "date" : undefined}
             onClick={() => select(date)}
@@ -320,7 +333,13 @@ function MoodCalendar({
             <small>
               {prettyDate(date, date.endsWith("-01") ? "short" : "number")}
             </small>
-            {mood ? <Face level={mood} /> : <span aria-hidden="true" />}
+            {showClarity && entry?.clarity ? (
+              <b>{clarityLabels[entry.clarity - 1]}</b>
+            ) : !showClarity && mood ? (
+              <Face level={mood} />
+            ) : (
+              <span aria-hidden="true" />
+            )}
           </button>
         );
       })}
@@ -342,7 +361,11 @@ function MoodOverview({
   trend: Controls["trend"];
 }) {
   const { metrics, today } = model;
-  const metric = metrics.mood;
+  const [chosen, setChosen] = useState<"mood" | "clarity">("mood");
+  const haveMood = Object.keys(metrics.mood.values).length > 0;
+  const haveClarity = Object.keys(metrics.clarity.values).length > 0;
+  const showClarity = haveClarity && (chosen === "clarity" || !haveMood);
+  const metric = showClarity ? metrics.clarity : metrics.mood;
   const dates = days(start, today);
   const { n, avg } = mean(dates.map((d) => metric.values[d]));
   const previous = mean(
@@ -354,9 +377,9 @@ function MoodOverview({
     dates.length > 92
       ? groupTrend(dates, [metric], dates.length > 548 ? "month" : "week")
       : undefined;
-  const anyMood = Object.keys(metric.values).length > 0;
+  const anyRating = haveMood || haveClarity;
   if (
-    !anyMood &&
+    !anyRating &&
     (!select ||
       !dates.some(
         (d) => model.data.journal?.[d] && hasDaily(model.data.journal[d].entry),
@@ -366,18 +389,46 @@ function MoodOverview({
   return (
     <section className="panel moodHistory">
       <div className="row">
-        <h2>Daily mood</h2>
-        {anyMood && (
+        {haveMood && haveClarity ? (
+          <fieldset className="segmented" aria-label="Show check-ins">
+            <button
+              type="button"
+              aria-pressed={!showClarity}
+              onClick={() => setChosen("mood")}
+            >
+              Mood
+            </button>
+            <button
+              type="button"
+              aria-pressed={showClarity}
+              onClick={() => setChosen("clarity")}
+            >
+              Clarity
+            </button>
+          </fieldset>
+        ) : (
+          <h2>{metric.name}</h2>
+        )}
+        {anyRating && (
           <button
             className="link"
             type="button"
-            onClick={() => trend(metric.id, today)}
+            onClick={() => trend(metric.id, today, { from: start })}
           >
             Compare <ArrowUpRight />
           </button>
         )}
       </div>
-      {n > 0 && (
+      {showClarity && n > 0 && (
+        <div className="clarityCounts">
+          {clarityCounts(metric, dates).map(([label, n]) => (
+            <span key={label}>
+              <b>{n}</b> {label}
+            </span>
+          ))}
+        </div>
+      )}
+      {!showClarity && n > 0 && (
         <div className="moodMean">
           <strong>{format(metric, avg)}</strong>
           <span>
@@ -388,17 +439,18 @@ function MoodOverview({
       {select ? (
         <>
           <MoodCalendar
+            showClarity={showClarity}
             journal={model.data.journal ?? {}}
             dates={dates}
             selected={selected}
             select={select}
           />
-          <small>Tap to edit. Dots mark details.</small>
+          <small>Tap a day to edit.</small>
         </>
       ) : (
         <>
           <Chart
-            key={start}
+            key={metric.id + start}
             dates={grouped?.dates ?? dates}
             primary={grouped?.series[0] ?? metric}
             periods={grouped?.periods}
@@ -410,11 +462,13 @@ function MoodOverview({
                 ? "Monthly averages"
                 : "Weekly averages"
               : "Daily values"}{" "}
-            · 1 very low – 5 very good · Unlogged days excluded
+            {showClarity
+              ? grouped && " · 1 foggy – 3 sharp"
+              : " · 1 very low – 5 very good"}
           </small>
         </>
       )}
-      {previous.n > 0 && (
+      {!showClarity && previous.n > 0 && (
         <p>
           Previous {dates.length} days · {format(metric, previous.avg)} on{" "}
           {previous.n} recorded days
@@ -442,7 +496,8 @@ export function MoodJournal({
   const [editing, setEditing] = useState<Editing>();
   const day = date && date <= today ? date : today;
   const entry = journal[day]?.entry;
-  const daily = entry && hasDaily({ ...entry, mood: undefined });
+  const daily =
+    entry && hasDaily({ ...entry, mood: undefined, clarity: undefined });
   const patternsLogged = dates.some((d) => {
     const e = journal[d].entry;
     return e.pattern || e.impact != null || e.medication;
@@ -459,7 +514,7 @@ export function MoodJournal({
         <ArrowLeft /> Overview
       </a>
       <div className="pageTitle">
-        <h1>Mood history</h1>
+        <h1>Check-in history</h1>
         {dates.length > 0 && (
           <button
             type="button"
@@ -493,7 +548,7 @@ export function MoodJournal({
       </div>
       <div className="moodHistoryTop">
         <div ref={checkIn}>
-          <QuickMood
+          <DailyCheckIn
             recordJournal={recordJournal}
             key={day}
             day={day}

@@ -8,7 +8,6 @@
 .briefStatus,
 .briefStatus span,
 .briefFooter,
-.briefAction,
 .briefExtra summary,
 .briefOvernight,
 .briefFinding,
@@ -137,30 +136,6 @@
   margin: 12px 0 -3px;
   flex-wrap: wrap;
 }
-.briefAction {
-  min-height: 42px;
-  padding: 8px 13px;
-  background: #8de4c511;
-  border: 1px solid #8de4c52b;
-  border-radius: 12px;
-  color: var(--green);
-  font-size: 13px;
-  font-weight: 540;
-  line-height: 1.35;
-  gap: 7px;
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-.briefAction:hover {
-  background: #8de4c51d;
-}
-.briefAction span {
-  color: var(--sub);
-  font-weight: 400;
-  font-size: 12px;
-  border-left: 1px solid #8de4c536;
-  padding-left: 8px;
-}
 .briefSources {
   display: block;
 }
@@ -216,9 +191,8 @@
   color: var(--sub);
   margin-bottom: 5px;
 }
-.briefMethod {
-  display: block;
-  margin-top: 4px;
+.briefSimilar > div:only-child {
+  grid-column: 1 / -1;
 }
 .briefTimeline {
   position: relative;
@@ -428,12 +402,6 @@ button.briefFinding:hover .lucide {
   }
 }
 @media (max-width: 520px) {
-  .briefFooter:has(.briefAction) {
-    justify-content: space-between;
-  }
-  .briefAction {
-    min-height: 44px;
-  }
   .briefSpark {
     width: 27%;
   }
@@ -482,15 +450,6 @@ button.briefFinding:hover .lucide {
   }
   .briefFooter {
     gap: 4px 10px;
-  }
-  .briefAction {
-    padding: 7px 9px;
-    font-size: 12px;
-    gap: 5px;
-  }
-  .briefAction span {
-    padding-left: 6px;
-    font-size: 11px;
   }
   .briefToggle {
     font-size: 12px;

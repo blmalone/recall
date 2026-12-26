@@ -62,18 +62,18 @@ export function Settings({
             </button>
             <a href="#journal" className="preferenceRow">
               <Smile />
-              <span>Mood history</span>
+              <span>Check-in history</span>
               <ChevronRight />
             </a>
             {(Object.keys(model.data.focus ?? {}).length > 0 ||
               Object.keys(model.data.workRatings ?? {}).length > 0) && (
               <button
                 type="button"
-                className="preferenceRow clearFocus"
-                onClick={() => open({ focus: null })}
+                className="preferenceRow"
+                onClick={() => open("focusHistory")}
               >
                 <Trash2 />
-                <span>Clear focus history</span>
+                <span>Manage past focus results</span>
                 <ChevronRight />
               </button>
             )}

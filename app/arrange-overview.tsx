@@ -6,8 +6,7 @@ import { Modal } from "./shared";
 
 const labels: Record<OverviewSection, string> = {
   brief: "Today’s brief",
-  mood: "Mood",
-  focus: "Daily focus",
+  mood: "Daily check-in",
   scores: "Oura scores",
   pulse: "Heart rate",
   training: "Training",

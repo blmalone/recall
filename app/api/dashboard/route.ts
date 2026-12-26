@@ -15,7 +15,7 @@ import { invite, sharedClient } from "../../../lib/membership";
 import * as db from "../../../lib/db";
 import { validDay, validZone } from "../../../lib/calendar";
 import { journalSchema } from "../../../lib/journal";
-import { focusSchema, focusTests } from "../../../lib/focus";
+import { focusTests } from "../../../lib/focus";
 import { overviewSections } from "../../../lib/overview-order";
 import { dailyBrief, setBriefPreference } from "../../../lib/brief";
 import { workoutFile, summarise } from "../../../lib/hevy";
@@ -121,29 +121,15 @@ const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("activity") }),
   z.object({ op: z.literal("changes") }),
   z.strictObject({
-    op: z.literal("focus"),
-    day,
-    check: focusSchema,
-    replace: z.uuid().optional(),
+    op: z.literal("removeFocus"),
+    target: z
+      .strictObject({
+        day,
+        test: z.enum([...focusTests, "work"]),
+        revision: z.uuid(),
+      })
+      .nullable(),
   }),
-  z
-    .strictObject({
-      op: z.literal("removeFocus"),
-      day: day.nullable(),
-      revisions: z
-        .partialRecord(z.enum(focusTests), z.uuid())
-        .refine((v) => Object.keys(v).length > 0)
-        .optional(),
-    })
-    .refine((v) => (v.day === null) === (v.revisions === undefined)),
-  z
-    .strictObject({
-      op: z.literal("workRating"),
-      day,
-      score: z.int().min(1).max(5).nullable(),
-      revision: z.uuid().optional(),
-    })
-    .refine((v) => v.score !== null || !!v.revision),
   z.strictObject({
     op: z.literal("archive"),
     ring: archiveSchema,
@@ -304,11 +290,8 @@ export async function POST(req: NextRequest) {
         return json(await db.enableDelivery(owner, a.provider, origin));
       case "activity":
         return json(await db.activity(owner));
-      case "focus":
-        await db.saveFocus(owner, a.day, a.check, a.replace);
-        break;
       case "removeFocus":
-        await db.removeFocus(owner, a.day, a.revisions);
+        await db.removeFocus(owner, a.target);
         break;
       case "journal":
         return json({
@@ -316,9 +299,6 @@ export async function POST(req: NextRequest) {
         });
       case "clearJournal":
         await db.clearJournal(owner, a.revisions);
-        break;
-      case "workRating":
-        await db.saveWorkRating(owner, a.day, a.score, a.revision);
         break;
       case "changes": {
         const checked = new Date().toISOString();

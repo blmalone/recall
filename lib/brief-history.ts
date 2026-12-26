@@ -3,10 +3,14 @@ import { z } from "zod";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
 import { morningReading, ringFacts, ringTracks } from "./brief-oura";
-import { compareGroups, similarMornings } from "./brief-pattern";
-import { median, readingFor, type FocusCheck, type WorkRating } from "./focus";
+import {
+  clarityBedtimes,
+  compareGroups,
+  similarMornings,
+} from "./brief-pattern";
+import { readingFor, type FocusCheck, type WorkRating } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
-import { buildModel, mean, type Metric } from "./metrics";
+import { buildModel, mean, median, type Metric } from "./metrics";
 import type { Habit, Ring, Settings, WorkoutDetail } from "./types";
 
 // No general-purpose query language, external tools or access to a database.
@@ -79,10 +83,15 @@ function tracksFor(source: HistoryInput) {
   } = source;
   const journal: Journal = {};
   for (const [day, row] of Object.entries(source.journal)) {
-    if (day <= today && (includeDetails || row.entry.mood != null))
+    if (
+      day <= today &&
+      (includeDetails || row.entry.mood != null || row.entry.clarity != null)
+    )
       journal[day] = {
         ...row,
-        entry: includeDetails ? row.entry : { mood: row.entry.mood },
+        entry: includeDetails
+          ? row.entry
+          : { mood: row.entry.mood, clarity: row.entry.clarity },
       };
   }
   const { available } = buildModel(
@@ -109,7 +118,13 @@ function tracksFor(source: HistoryInput) {
   const tracks: Track[] = [];
   for (const { group, id, name, unit, values } of available) {
     if (!["Hevy", "HabitKit", "Mood", "Focus"].includes(group)) continue;
-    if (group === "Mood" && id !== "mood" && !includeDetails) continue;
+    if (
+      group === "Mood" &&
+      id !== "mood" &&
+      id !== "clarity" &&
+      !includeDetails
+    )
+      continue;
     const dates = Object.keys(values)
       .filter((day) => day <= today)
       .sort();
@@ -335,6 +350,7 @@ export function checkHistory(
 function journalDetail(e: JournalEntry) {
   return {
     mood: e.mood,
+    clarity: e.clarity,
     pattern: e.pattern,
     impact: e.impact,
     symptoms: e.symptoms,
@@ -406,7 +422,12 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   const highlights = new Set<Fact>();
   const groups = new Set<string>();
   for (const { track, fact } of candidates) {
-    if (!groups.has(track.group)) highlights.add(fact);
+    if (
+      !groups.has(track.group) ||
+      track.id === "clarity" ||
+      track.id === "mood"
+    )
+      highlights.add(fact);
     groups.add(track.group);
   }
   for (const { fact } of candidates) highlights.add(fact);
@@ -414,12 +435,7 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   const weekly: Fact[] = [];
   const week = days(shift(today, -7), shift(today, -1));
   for (const { track } of index) {
-    if (
-      !["workouts", "reaction", "workFocus", "mood", "logged"].includes(
-        track.id,
-      )
-    )
-      continue;
+    if (!["workouts", "clarity", "mood", "logged"].includes(track.id)) continue;
     const current = mean(week.map((d) => track.values[d]));
     const prior = mean(week.map((d) => track.values[shift(d, -7)]));
     if (
@@ -443,13 +459,36 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   recent.push(...weekly);
   recent.push(...ringFacts(wearable, today));
   if (morning) recent.push(morning);
-  // A newer mood-only tap shouldn't hide the last detailed check-in.
+  const bedtime = wearable.find((track) => track.id === "bedtime");
+  if (
+    bedtime &&
+    week.some(
+      (day) =>
+        journal[day]?.entry.clarity != null && bedtime.values[day] != null,
+    )
+  ) {
+    const insight = clarityBedtimes(journal, bedtime.values, {
+      from: shift(today, -90),
+      to: shift(today, -1),
+    });
+    if (insight?.paired)
+      recent.push({
+        metric: "clarity",
+        overlay: "bedtime",
+        oura: true,
+        paired: true,
+        label: "Clarity and bedtime",
+        detail: `Past 90 completed days · ${insight.summary} ${insight.method}`,
+        through: shift(today, -1),
+      });
+  }
+  // A newer ratings-only tap shouldn't hide the last detailed check-in.
   // journalAges is empty when the account hasn't opted in to details.
   const latestDetails = journalAges.find(
     (age) =>
       age <= 7 &&
       Object.keys(journal[shift(today, -age)].entry).some(
-        (key) => key !== "mood",
+        (key) => key !== "mood" && key !== "clarity",
       ),
   );
   if (latestDetails != null) {

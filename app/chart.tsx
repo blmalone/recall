@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, useId } from "react";
+import { clarityLabels } from "../lib/journal";
 import { prettyDate } from "../lib/calendar";
 import {
   clockLabel,
   format,
+  formatDay,
   mint,
   lilac,
   missingMeasurement,
@@ -14,14 +16,23 @@ import {
 export function secondColor(a: Metric, b: Metric) {
   return a.color === b.color ? (a.color === mint ? lilac : mint) : b.color;
 }
-function axis(m: Metric, dates: string[], height: number) {
-  if (m.group === "Mood") {
-    const first = m.id === "mood" ? 1 : 0,
-      top = m.id === "mood" ? 5 : m.id === "phq2" ? 6 : 4;
+function axis(m: Metric, dates: string[], height: number, grouped: boolean) {
+  if (m.group === "Mood" || m.unit === "/5") {
+    const first = m.unit === "/5" || m.id === "clarity" ? 1 : 0;
+    const top = Number(m.unit.slice(1));
     const y = (v: number) => 14 + (height * (top - v)) / (top - first);
     const ticks =
-      m.id === "phq2" ? [0, 2, 4, 6] : [0, 1, 2, 3, 4].map((v) => v + first);
-    return { y, labels: ticks.map((v) => ({ y: y(v), label: String(v) })) };
+      m.id === "phq2"
+        ? [0, 2, 4, 6]
+        : Array.from({ length: top - first + 1 }, (_, i) => i + first);
+    return {
+      y,
+      labels: ticks.map((v) => ({
+        y: y(v),
+        label:
+          m.id === "clarity" && !grouped ? clarityLabels[v - 1] : String(v),
+      })),
+    };
   }
   if (
     m.id === "workoutDays" ||
@@ -128,7 +139,7 @@ export function Chart({
   }, [noData]);
   const focus = cursor != null && dates[cursor] ? cursor : undefined;
   const height = small ? 164 : width < 560 ? 233 : 296;
-  const axes = series.map((m) => axis(m, dates, height));
+  const axes = series.map((m) => axis(m, dates, height, !!periods));
   const inset = (i: number) =>
     Math.max(
       26,
@@ -195,14 +206,13 @@ export function Chart({
       );
     return parts.join(spoken ? ", " : " · ");
   };
+  function pointLabel(m: Metric, day: string) {
+    return periods ? format(m, m.values[day]) : formatDay(m, day);
+  }
   const at = (index: number) =>
     series
       .map((m, i) =>
-        [
-          m.name,
-          format(m, m.values[dates[index]]),
-          coverage(dates[index], i, true),
-        ]
+        [m.name, pointLabel(m, dates[index]), coverage(dates[index], i, true)]
           .filter(Boolean)
           .join(" "),
       )
@@ -317,17 +327,21 @@ export function Chart({
             if (!current.length) segments.push(current);
             current.push(index);
           }
-          const paths = segments.map((indices) =>
-            indices
-              .map(
-                (n) => `${x(n).toFixed(2)},${y(m.values[dates[n]]).toFixed(2)}`,
-              )
-              .join(" L"),
-          );
+          const discrete = m.id === "clarity" && !periods;
+          const paths = discrete
+            ? []
+            : segments.map((indices) =>
+                indices
+                  .map(
+                    (n) =>
+                      `${x(n).toFixed(2)},${y(m.values[dates[n]]).toFixed(2)}`,
+                  )
+                  .join(" L"),
+              );
           const dots = segments.flatMap((seg) =>
             m.bars
               ? seg.filter((n) => m.values[dates[n]] === 0)
-              : seg.length === 1 || dates.length <= 35
+              : discrete || seg.length === 1 || dates.length <= 35
                 ? seg
                 : [],
           );
@@ -361,33 +375,35 @@ export function Chart({
                   opacity={secondary ? 0.56 : 0.86}
                 />
               ) : (
-                <>
-                  {!secondary && (
+                !discrete && (
+                  <>
+                    {!secondary && (
+                      <path
+                        d={paths
+                          .map(
+                            (p, j) =>
+                              "M" +
+                              p +
+                              " V" +
+                              (height + 14) +
+                              " H" +
+                              x(segments[j][0]) +
+                              " Z",
+                          )
+                          .join(" ")}
+                        fill={`url(#${id}${i})`}
+                      />
+                    )}
                     <path
-                      d={paths
-                        .map(
-                          (p, j) =>
-                            "M" +
-                            p +
-                            " V" +
-                            (height + 14) +
-                            " H" +
-                            x(segments[j][0]) +
-                            " Z",
-                        )
-                        .join(" ")}
-                      fill={`url(#${id}${i})`}
+                      d={paths.map((p) => `M${p}`).join(" ")}
+                      stroke={c}
+                      strokeWidth={dates.length > 160 ? 1.45 : 2.15}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                      fill="none"
                     />
-                  )}
-                  <path
-                    d={paths.map((p) => `M${p}`).join(" ")}
-                    stroke={c}
-                    strokeWidth={dates.length > 160 ? 1.45 : 2.15}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                </>
+                  </>
+                )
               )}
               {dots.map((n) => (
                 <circle
@@ -399,13 +415,15 @@ export function Chart({
                       ? m.values[dates[n]] === 0
                         ? 1.8
                         : 0
-                      : dates.length <= 14
-                        ? 3.2
-                        : 2.4
+                      : discrete
+                        ? Math.min(5, Math.max(1.8, spacing * 0.38))
+                        : dates.length <= 14
+                          ? 3.2
+                          : 2.4
                   }
                   fill={c}
                   stroke="var(--panel)"
-                  strokeWidth={m.bars ? 0 : 1.2}
+                  strokeWidth={m.bars || (discrete && spacing < 5) ? 0 : 1.2}
                 />
               ))}
             </g>
@@ -479,7 +497,7 @@ export function Chart({
                   <small>{coverage(tooltip, i)}</small>
                 )}
               </span>
-              <b>{format(m, m.values[tooltip])}</b>
+              <b>{pointLabel(m, tooltip)}</b>
             </div>
           ))}
         </div>

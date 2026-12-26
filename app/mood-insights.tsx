@@ -101,7 +101,7 @@ export function MoodInsights({
           ))}
         </div>
       </div>
-      <details className="focusMore">
+      <details className="moreDetails">
         <summary>How mood is compared</summary>
         <p>
           {nights

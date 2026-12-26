@@ -1,7 +1,6 @@
 // The daily brief leads. Each person's existing order is preserved below it.
 export const overviewSections = [
   "brief",
-  "focus",
   "scores",
   "pulse",
   "training",
@@ -17,11 +16,11 @@ export function overviewOrder(
   member = false,
   saved?: readonly string[],
 ): OverviewSection[] {
-  const defaults = overviewSections.map((key) => {
-    if (member && key === "focus") return "mood";
-    if (member && key === "mood") return "focus";
-    return key;
-  });
+  const defaults: OverviewSection[] = [...overviewSections];
+  if (member) {
+    defaults.splice(defaults.indexOf("mood"), 1);
+    defaults.splice(1, 0, "mood");
+  }
   if (!saved) return defaults;
   // An older layout predates the brief. Add it once, then respect every move.
   const known = saved.filter((key): key is OverviewSection =>
