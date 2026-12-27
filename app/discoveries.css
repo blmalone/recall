@@ -1,0 +1,453 @@
+.insightTitle {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.insightMode {
+  display: flex;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.insightMode a {
+  padding: 9px 16px;
+  font-weight: 505;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.insightMode a[aria-current] {
+  color: var(--text);
+  background: #2b3036;
+  box-shadow: inset 0 0 0 1px #ffffff08;
+}
+.discoveries {
+  display: grid;
+  grid-template-columns: minmax(0, 1.74fr) minmax(290px, 1fr);
+  align-items: start;
+  gap: clamp(30px, 5vw, 66px);
+}
+.discovery {
+  padding: 30px 32px 18px;
+  border-color: color-mix(in srgb, var(--accent) 12%, var(--line));
+  background: linear-gradient(
+    123deg,
+    color-mix(in srgb, var(--accent) 6%, var(--panel)),
+    var(--panel) 72%
+  );
+}
+.discovery:only-child {
+  grid-column: 1/-1;
+  max-width: 700px;
+  width: 100%;
+  margin-inline: auto;
+}
+.discovery > .row:first-child {
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.discoveryLabel,
+.discoveryIcon,
+.discoveryProof summary,
+.exampleNav > div:last-child {
+  display: flex;
+  align-items: center;
+}
+.discoveryLabel {
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 530;
+  font-size: 14px;
+  letter-spacing: -0.012em;
+}
+.discovery h2 {
+  margin: 25px 0 10px;
+  font-size: clamp(24px, 2.4vw, 30px);
+  letter-spacing: -0.047em;
+  max-width: 27ch;
+  line-height: 1.18;
+  text-wrap: balance;
+  outline: none;
+}
+.discovery > p {
+  color: var(--sub);
+  font-size: 15px;
+  max-width: 54ch;
+}
+.discovery footer {
+  min-height: 54px;
+  padding-top: 10px;
+  border-top: 1px solid #ffffff17;
+}
+.discovery footer small {
+  font-size: 12px;
+  text-align: right;
+}
+.discovery footer .link {
+  min-height: 44px;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.discoveries aside {
+  padding-top: 7px;
+  min-width: 0;
+}
+.discoveries aside h2 {
+  margin-bottom: 8px;
+}
+.discoveries aside a,
+.briefDiscovery {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 19px 0;
+  border-bottom: 1px solid var(--line);
+}
+.discoveries aside strong,
+.briefDiscovery strong {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 490;
+  letter-spacing: -0.019em;
+}
+.discoveries aside a > svg,
+.briefDiscovery > svg {
+  color: var(--muted);
+  width: 17px;
+  margin-right: 3px;
+  transition:
+    transform 0.18s,
+    color 0.18s;
+}
+.discoveryIcon {
+  width: 36px;
+  height: 36px;
+  justify-content: center;
+  color: var(--accent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.briefDiscovery {
+  --accent: var(--green);
+  border-top: 1px solid #ffffff17;
+  border-bottom: 0;
+  padding: 16px 0 4px;
+  margin-top: 10px;
+}
+.briefDiscovery small,
+.briefDiscovery > svg {
+  color: var(--green);
+}
+.briefDiscovery > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.discovery > p {
+  margin-bottom: 24px;
+}
+.pairChart {
+  margin: 24px 0;
+}
+.pairMeans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+  margin-bottom: 20px;
+}
+.pairMeans strong {
+  display: block;
+  font-size: clamp(19px, 2vw, 24px);
+  font-weight: 535;
+  letter-spacing: -0.04em;
+}
+.pairMeans > div:first-child strong {
+  color: var(--accent);
+}
+.pairLegend,
+.pairGraph {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pairGraph {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  text-align: right;
+  align-items: center;
+  margin: 4px 0;
+}
+.pairBars {
+  display: flex;
+  height: 88px;
+  position: relative;
+  align-items: stretch;
+  cursor: pointer;
+  background: linear-gradient(
+    transparent calc(50% - 0.5px),
+    #ffffff30 calc(50% - 0.5px),
+    #ffffff30 calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.pairBars > span {
+  position: relative;
+  flex: 1;
+  border-radius: 4px;
+}
+.pairBars > span > span {
+  width: min(65%, 13px);
+  min-height: 2px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.77;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.pairRecords {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pairRecords :is(td, th) {
+  text-align: right;
+  vertical-align: top;
+  position: static;
+  background: transparent;
+  white-space: normal;
+  border: 0;
+  line-height: 1.4;
+  color: var(--text);
+}
+.pairRecords th:first-child {
+  text-align: left;
+  font-weight: 480;
+}
+.pairRecords thead th {
+  color: var(--muted);
+  font-weight: 450;
+}
+.pairRecords tbody tr {
+  border-top: 1px solid var(--edge);
+}
+.pairRecords tbody tr:first-child td:last-child {
+  color: var(--accent);
+}
+.pairRecords small {
+  display: block;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.discoveryProof h4 {
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  line-height: 1.45;
+  font-weight: 525;
+}
+dialog:has(.discoveryProof) {
+  width: min(510px, calc(100% - 28px));
+  overscroll-behavior: contain;
+}
+.modal:has(.discoveryProof) > .row .icon {
+  width: 44px;
+  height: 44px;
+  margin-block: -10px;
+}
+.discoveryProof h3 {
+  font-size: 22px;
+  letter-spacing: -0.036em;
+  margin: 20px 0 14px;
+}
+.periodResult {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0;
+}
+.periodResult small {
+  display: block;
+}
+.periodResult strong {
+  color: var(--accent);
+  text-align: right;
+}
+.discoveryProof p {
+  font-size: 13.5px;
+  color: var(--sub);
+  margin-top: 7px;
+}
+.discoveryProof details p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+.discoveryProof summary {
+  color: var(--green);
+  min-height: 44px;
+  font-weight: 505;
+  width: fit-content;
+  gap: 6px;
+  font-size: 13px;
+}
+.discoveryProof summary::-webkit-details-marker {
+  display: none;
+}
+.exampleNav {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+  color: var(--sub);
+  font-size: 13px;
+}
+
+.exampleNav .pickerDisplay {
+  font-size: 13px;
+  padding-inline: 0 22px;
+}
+.exampleNav .picker select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  font-size: 16px;
+}
+.exampleNav .picker {
+  min-height: 44px;
+}
+.exampleNav .picker > svg {
+  right: 0;
+}
+.exampleNav .icon {
+  width: 44px;
+  height: 44px;
+}
+.pairRecords :is(th, td) {
+  font-size: 13px;
+  padding: 9px 0;
+}
+.pairRecords tbody th {
+  color: var(--sub);
+}
+@media (hover: hover) {
+  .pairBars > span:hover {
+    background: #ffffff0c;
+  }
+  .pairBars > span:hover > span {
+    opacity: 1;
+  }
+  .insightMode a:hover {
+    color: var(--text);
+  }
+  .discoveries aside a:hover > svg,
+  .briefDiscovery:hover > svg {
+    color: var(--green);
+  }
+  .discoveries aside a:hover strong,
+  .briefDiscovery:hover strong {
+    color: var(--green);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .discoveries aside a:hover > svg,
+  .briefDiscovery:hover > svg {
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .discovery {
+    animation: enter 0.24s ease-out both;
+  }
+}
+@media (max-width: 1000px) {
+  .discovery {
+    padding: 24px 23px 15px;
+  }
+  .discoveries aside a {
+    gap: 10px;
+  }
+}
+@media (max-width: 780px) {
+  .discoveries {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    max-width: 590px;
+    margin: auto;
+  }
+  .discoveries aside {
+    padding: 0 2px;
+  }
+  .discoveries aside a {
+    padding: 15px 0;
+    gap: 12px;
+  }
+
+  .insightMode a {
+    padding: 10px 13px;
+  }
+}
+@media (max-width: 540px) {
+  .discovery {
+    padding: 20px 19px 12px;
+  }
+  .discovery h2 {
+    font-size: 22px;
+    margin: 20px 0 9px;
+  }
+  .discovery > p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .discovery > .row:first-child small,
+  .discovery footer small {
+    font-size: 11.5px;
+  }
+  .discoveryLabel {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .discoveries aside strong,
+  .briefDiscovery strong {
+    font-size: 13.5px;
+  }
+  .briefDiscovery {
+    gap: 10px;
+  }
+  .discoveryProof h3 {
+    font-size: 20px;
+  }
+  .pairRecords :is(th, td) {
+    font-size: 12px;
+  }
+  .pairRecords small {
+    font-size: 11px;
+  }
+  .pairBars {
+    height: 72px;
+  }
+  .pairMeans small {
+    font-size: 12px;
+  }
+  .insightMode a {
+    padding: 10px 11px;
+  }
+}
+@media (max-width: 370px) {
+  .discovery {
+    padding: 17px 15px 10px;
+  }
+  .discovery h2 {
+    font-size: 21px;
+  }
+  .insightMode a {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .pairRecords :is(th, td) {
+    font-size: 11.5px;
+  }
+  .periodResult {
+    font-size: 13px;
+  }
+  .pairRecords th:first-child {
+    max-width: 72px;
+  }
+}

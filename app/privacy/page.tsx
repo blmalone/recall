@@ -50,8 +50,8 @@ export default function Privacy() {
       </p>
       <p>
         Insights compares up to a year of readings in your browser. It can fetch
-        earlier sleep and activity data for that tab. Exploring a pattern does
-        not send anything to OpenAI.
+        earlier sleep and readiness data for that tab. Exploring Discoveries
+        does not send anything to OpenAI.
       </p>
       <p>
         You can also import a personal Oura export. The browser reads the ZIP or

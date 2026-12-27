@@ -16,7 +16,7 @@ A log is not proof of activity or inactivity. Counts of habits logged do not ind
 
 const wearableInstructions = `
 The Oura observations contain daily measurements. Sleep, overnight HRV and resting heart rate belong to the date the night ended. HRV means average heart rate variability during that sleep. Resting heart rate is the lowest overnight reading. Temperature is a deviation, not body temperature. Daytime totals exclude today. Hevy and Oura can record the same workout. Never add them together.
-Use "HRV" and "resting heart rate" directly. Never describe the gap between unrelated rating scales. Cite every wearable claim. Never infer health, illness, fatigue, fitness or recovery from a change in readings.
+Use "HRV" and "resting heart rate" directly. Never describe the gap between unrelated rating scales. Cite every wearable claim. Never infer health, illness, fatigue, fitness or recovery from a change in readings. Matched pairs describe prior observations. Never predict today's result or equate logged reps with ability.
 When a "Mornings like this" observation exists, follow these special rules. Write a headline naming its readings and their directions, and cite that observation. The app will insert its followUp sentence directly below the headline. Your insight goes last. Add only a concrete new finding from a relevant checked comparison or a separate observation that puts today's result in context. Do not repeat the headline, rank, averages or followUp. If nothing adds value, use an empty string for insight. A workout or habit can only be linked to a change with a checked comparison that fits today.`;
 
 const line = (length: number) =>

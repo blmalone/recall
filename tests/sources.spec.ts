@@ -342,7 +342,7 @@ test("Oura rotates its token once and never stores readings, even across a retry
   }
 });
 
-test("pattern history reads only missing sleep and activity for the current connection", async () => {
+test("Discoveries reads only missing sleep and readiness for the current connection", async () => {
   await populate();
   const rev = await db.revision(owner, "oura");
   if (!rev) throw new Error("Expected the synthetic ring connection");
@@ -358,10 +358,12 @@ test("pattern history reads only missing sleep and activity for the current conn
     const endpoint = path.pathname.split("/").at(-1) ?? "";
     requests.push(endpoint);
     expect(req.headers.get("authorization")).toBe("Bearer fake-token");
-    expect(path.searchParams.get("start_date")).toBe(shift(today, -394));
+    expect(path.searchParams.get("start_date")).toBe(shift(today, -395));
     expect(path.searchParams.get("end_date")).toBe(before);
-    expect(path.searchParams.get("fields")).not.toMatch(
-      /score|calories|stress/,
+    expect(path.searchParams.get("fields")).toBe(
+      endpoint === "sleep"
+        ? "day,type,bedtime_start,total_sleep_duration,average_hrv,lowest_heart_rate"
+        : "day,score",
     );
     if (disconnect && endpoint === "sleep") await db.remove(owner, "oura");
     return Response.json({
@@ -380,36 +382,35 @@ test("pattern history reads only missing sleep and activity for the current conn
             ]
           : [
               { day, steps: 8000, non_wear_time: 1800, score: 89 },
-              { day: before, steps: 9999 },
+              { day: before, score: 42 },
             ],
     });
   };
   try {
     await expect(
-      db.patternHistory("other-owner", rev, before),
+      db.discoveryHistory("other-owner", rev, before),
     ).rejects.toThrow();
-    await expect(db.patternHistory(owner, "stale", before)).rejects.toThrow();
+    await expect(db.discoveryHistory(owner, "stale", before)).rejects.toThrow();
     await expect(
-      db.patternHistory(owner, rev, shift(today, -395)),
+      db.discoveryHistory(owner, rev, shift(today, -396)),
     ).rejects.toThrow();
     expect(requests).toEqual([]);
-    const result = await db.patternHistory(owner, rev, before);
-    expect(requests.sort()).toEqual(["daily_activity", "sleep"]);
+    const result = await db.discoveryHistory(owner, rev, before);
+    expect(requests.sort()).toEqual(["daily_readiness", "sleep"]);
     expect(result).toEqual({
       [day]: {
         sleep: 450,
         bedtime: -60,
         hrv: 52,
         rhr: 54,
-        steps: 8000,
-        nonWear: 30,
+        readiness: 89,
       },
     });
     const dashboard = await db.dashboard(owner, "test@example.org");
     expect(dashboard.ring).toEqual({});
     expect(dashboard.sources.oura?.synced).toBeNull();
     disconnect = true;
-    await expect(db.patternHistory(owner, rev, before)).rejects.toThrow(
+    await expect(db.discoveryHistory(owner, rev, before)).rejects.toThrow(
       /Oura changed/,
     );
   } finally {

@@ -2,202 +2,210 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { shift } from "../lib/calendar";
 import {
-  personalPatterns,
-  patternFact,
-  type PersonalPattern,
-} from "../lib/insights";
+  discoveries,
+  discoveryFact,
+  type Discovery,
+  type DiscoveryId,
+} from "../lib/discoveries";
 import { prepareHistory } from "../lib/brief-history";
-import { patternSample } from "./fixtures";
+import { discoverySample } from "./fixtures";
 
 const today = "2026-11-03";
 const day = (age: number) => shift(today, -age);
-function find<K extends PersonalPattern["id"]>(rows: PersonalPattern[], id: K) {
-  const result = rows.find(
-    (r): r is Extract<PersonalPattern, { id: K }> => r.id === id,
-  );
+function find(items: Discovery[], id: DiscoveryId) {
+  const result = items.find((item) => item.id === id);
   assert.ok(result, id);
   return result;
 }
-test("bedtimes cross midnight, match the same weekday once and never borrow from the other period", () => {
-  const { ring } = patternSample(today);
-  ring[day(42)].wakeTime = undefined;
-  const { patterns, matches } = personalPatterns(ring, today);
-  const p = find(patterns, "bedtime");
-  const used = new Set<string>();
-  for (const { early, late, date } of p.rows) {
-    assert.equal(late.bed - early.bed, 65);
-    assert.equal(shift(date, -7), [early.date, late.date].sort()[0]);
-    assert.equal(early.date >= day(89), late.date >= day(89));
-    for (const d of [early.date, late.date]) {
-      assert.ok(d >= day(364) && d <= today && d !== day(42));
-      assert.ok(!used.has(d));
-      used.add(d);
+
+test("each question reserves its dates, including lead-in nights, within one period", () => {
+  const { ring, sessions } = discoverySample(today);
+  const results = discoveries(ring, today, sessions);
+  assert.equal(results.length, 3);
+  for (const item of results) {
+    assert.equal(item.status, "repeated", item.id);
+    const used = new Set<string>();
+    for (const [index, { changed, usual }] of item.pairs.entries()) {
+      const recent = index >= item.earlier.n;
+      assert.ok(Math.abs(changed.index - usual.index) <= 42);
+      for (const obs of [changed, usual]) {
+        const span = item.id === "carryover" ? 4 : 1;
+        for (let i = 0; i < span; i++) {
+          const date = shift(obs.date, -i);
+          assert.ok(date >= day(365) && date < today);
+          assert.equal(date >= day(90), recent);
+          assert.ok(!used.has(date));
+          used.add(date);
+        }
+      }
+      if (item.id !== "readiness") {
+        assert.ok(changed.sleep && usual.sleep);
+        assert.ok(Math.abs(changed.sleep - usual.sleep) <= 15);
+        const weekend = (d: string) => [0, 6].includes(new Date(d).getUTCDay());
+        assert.equal(weekend(changed.date), weekend(usual.date));
+      }
     }
   }
-  assert.equal(p.earlierCount + p.recentCount, p.rows.length);
-  assert.equal(p.total.less, p.rows.length);
-  assert.equal(p.total.wake, 5);
-  assert.equal(patternFact(matches)?.pattern?.id, "bedtime");
-  const inverse = structuredClone(ring);
-  for (const d of Object.keys(inverse)) {
-    if (inverse[d].bedtime === 20) {
-      inverse[d].sleep = 500;
-      inverse[d].wakeTime = 560;
+  const strength = find(results, "readiness");
+  assert.equal(strength.pairs.length, 26);
+  assert.equal(strength.overall?.count, 22);
+  assert.equal(strength.overall?.usual, 8);
+  assert.equal(strength.overall?.delta, -36 / 26);
+  assert.equal(discoveryFact(results)?.discovery?.id, "readiness");
+  assert.match(discoveryFact(results)?.detail ?? "", /1.4 fewer reps/);
+});
+
+test("readiness compares one same-load lift per day and skips ambiguous sessions", () => {
+  const { ring, sessions } = discoverySample(today);
+  const low = sessions[day(14)][0];
+  assert.ok(low.lifts);
+  const top = low.lifts[0];
+  const upper = { ...top, name: "Upper row", reps: 30 };
+  for (const [date, list] of Object.entries(sessions)) {
+    assert.ok(list[0].lifts);
+    const lift = list[0].lifts[0];
+    if (ring[date].readiness === 72) {
+      lift.name = " Bench    PRESS ";
+      list[0].lifts.push(upper);
+    } else list[0].lifts.push({ ...upper, reps: 2 });
+  }
+  const results = find(discoveries(ring, today, sessions), "readiness");
+  assert.equal(results.pairs.length, 26);
+  assert.equal(results.overall?.delta, -36 / 26);
+  assert.equal(results.pairs[0].lift?.kg, 50);
+  for (const patch of [
+    { kg: 51 },
+    { kg: 0 },
+    { assisted: true },
+    { reps: 0 },
+    { name: "Bench Press (Machine)" },
+  ]) {
+    const revised = structuredClone(sessions);
+    for (const [date, [workout]] of Object.entries(revised)) {
+      assert.ok(workout.lifts);
+      const [lift] = workout.lifts;
+      workout.lifts = [
+        ring[date].readiness === 72 ? { ...lift, ...patch } : lift,
+      ];
     }
+    assert.equal(
+      find(discoveries(ring, today, revised), "readiness").pairs.length,
+      0,
+    );
   }
-  const opposite = personalPatterns(inverse, today);
-  assert.ok(find(opposite.patterns, "bedtime").total.change > 0);
-  assert.match(patternFact(opposite.matches)?.detail ?? "", /slept more/);
+  sessions[day(14)].push(low);
+  const result = find(discoveries(ring, today, sessions), "readiness");
+  assert.ok(result.pairs.every((p) => p.changed.date !== day(14)));
 });
-test("short nights use one prior median for both nights. HRV uses each night's own prior month", () => {
-  const { ring } = patternSample(today);
-  delete ring[day(19)];
-  ring[day(37)].hrv = Number.NaN;
-  ring[day(-1)] = { sleep: 800, hrv: 50 };
-  const { patterns } = personalPatterns(ring, today);
-  const sleep = find(patterns, "sleep");
-  assert.equal(sleep.total.loss, 78);
-  assert.equal(sleep.total.next, 16);
-  assert.equal(sleep.total.caughtUp, 0);
-  assert.ok(
-    sleep.rows.every(
-      (r) => r.usual === 450 && r.date !== today && r.date !== day(20),
-    ),
-  );
-  const hrv = find(patterns, "hrv");
-  assert.ok(
-    hrv.rows.every(
-      (r) =>
-        ![day(19), day(20), day(37), day(38), day(90), today].includes(r.date),
-    ),
-  );
-  assert.equal(hrv.rows.length, 364 - 1 - 4);
-  assert.ok(
-    hrv.rows.every(
-      (r) =>
-        r.night.change === r.night.value - 80 &&
-        r.next.change === r.next.value - 80,
-    ),
-  );
-  assert.ok(hrv.total.low.percent > hrv.total.other.percent);
-  for (let i = 20; i <= 40; i++) delete ring[day(i)];
-  const gaps = personalPatterns(ring, today);
-  assert.ok(!find(gaps.patterns, "sleep").rows.some((r) => r.date === day(16)));
-  assert.ok(!find(gaps.patterns, "hrv").rows.some((r) => r.date === day(16)));
-});
-test("a sleep period ending before midnight does not gain a day", () => {
-  const { ring } = patternSample(today);
-  for (const r of Object.values(ring)) {
-    r.bedtime = r.bedtime === 20 ? -360 : -425;
-    r.wakeTime = 1380;
-    r.sleep = 290;
+
+test("bedtime uses local midnight, matches on length, and does not select by HRV", () => {
+  const { ring } = discoverySample(today);
+  const timing = () => find(discoveries(ring, today), "timing");
+  const original = timing();
+  for (const { changed, usual } of original.pairs) {
+    assert.equal(changed.reading, 25);
+    assert.equal(usual.reading, -55);
+    assert.equal(changed.baseline, -55);
+    ring[changed.date].hrv = 95;
   }
-  const bed = find(personalPatterns(ring, today).patterns, "bedtime");
-  assert.equal(bed.total.early.wake, -60);
-  assert.equal(bed.total.late.wake - bed.total.late.bed, 300);
-});
-test("steps require two overnight pulses and known wear, and skip today and one-sided data", () => {
-  const { ring } = patternSample(today);
-  ring[day(7)].nonWear = 121;
-  ring[day(9)].nonWear = undefined;
-  ring[day(12)].steps = undefined;
-  ring[day(15)].rhr = undefined;
-  ring[day(23)].steps = 0;
-  ring[day(23)].nonWear = 120;
-  const steps = find(personalPatterns(ring, today).patterns, "steps");
-  assert.equal(steps.total.high.before, 48);
-  assert.equal(steps.total.high.after, 52);
-  assert.equal(steps.total.other.before, 52);
-  const seen = new Set(steps.rows.map((r) => r.date));
-  for (const i of [0, 7, 9, 12, 15, 16, 90]) assert.ok(!seen.has(day(i)));
-  assert.ok(seen.has(day(23)));
-  for (const r of Object.values(ring)) r.steps = 11000;
-  assert.ok(
-    !personalPatterns(ring, today).patterns.some((p) => p.id === "steps"),
+  const changed = timing();
+  assert.deepEqual(
+    changed.pairs.map((p) => p.usual.date),
+    original.pairs.map((p) => p.usual.date),
   );
+  assert.ok(changed.overall && changed.overall.delta > 0);
+  for (const row of Object.values(ring))
+    if (row.bedtime === 25) row.sleep = 300;
+  assert.equal(timing().pairs.length, 0);
 });
-test("only explicitly rated dates can support a clarity pattern", () => {
-  const { ring, ratings } = patternSample(today);
-  const sparse = personalPatterns(ring, today, {
-    [today]: 1,
-    [day(3)]: 2,
-    [day(6)]: 3,
-  });
-  assert.equal(sparse.rated, 3);
-  assert.equal(sparse.late, 1);
-  assert.ok(!sparse.patterns.some((p) => p.id === "clarity"));
-  const full = personalPatterns(ring, today, ratings);
-  const p = find(full.patterns, "clarity");
-  assert.equal(p.total.late.percent, 100);
-  assert.equal(p.total.other.percent, 0);
-  assert.equal(p.rows.length, full.rated);
-  assert.ok(p.rows.every((r) => r.rating === ratings[r.date]));
+
+test("the last night cannot replace a missing prior night or a personal reference", () => {
+  const { ring } = discoverySample(today);
+  const previous = () => find(discoveries(ring, today), "carryover");
+  const matched = previous().pairs[0].changed;
+  assert.ok(matched.baseline - matched.reading >= 30);
+  assert.ok(matched.sleep && Math.abs(matched.sleep - matched.baseline) <= 30);
+  delete ring[shift(matched.date, -2)];
+  assert.ok(!previous().pairs.some((p) => p.changed.date === matched.date));
+  delete ring[day(1)];
+  assert.equal(previous().relevant, false);
+  for (const date of Object.keys(ring)) if (date < day(19)) delete ring[date];
+  assert.deepEqual(discoveries(ring, today), []);
+  assert.deepEqual(discoveries({}, today), []);
 });
-test("sparse data, a change in direction and one exceptional night cannot make a bedtime headline in the brief", () => {
-  const { ring } = patternSample(today);
-  assert.deepEqual(personalPatterns({}, today).patterns, []);
-  const shortHistory = Object.fromEntries(Object.entries(ring).slice(0, 11));
-  assert.deepEqual(personalPatterns(shortHistory, today).patterns, []);
-  const recent = personalPatterns(
-    Object.fromEntries(Object.entries(ring).slice(0, 90)),
+
+test("today, future dates and recent-only history cannot confirm a result", () => {
+  const { ring, sessions } = discoverySample(today);
+  const before = discoveries(ring, today, sessions);
+  ring[day(-1)] = { bedtime: 300, readiness: 1, rhr: 1, hrv: 1, sleep: 1 };
+  ring[today] = { bedtime: -55, readiness: 84, rhr: 40, hrv: 100, sleep: 300 };
+  const after = discoveries(ring, today, sessions);
+  assert.equal(discoveryFact(after), undefined);
+  for (const item of before)
+    assert.deepEqual(item.pairs, find(after, item.id).pairs);
+  const recent = discoveries(
+    Object.fromEntries(Object.entries(ring).filter(([d]) => d >= day(90))),
     today,
+    sessions,
   );
-  assert.ok(recent.matches.length > 0);
-  assert.equal(patternFact(recent.matches), undefined);
-  for (const [d, r] of Object.entries(ring)) {
-    if (d < day(89) && r.bedtime === 20) {
-      r.sleep = 510;
-      r.wakeTime = 580;
-    }
+  assert.ok(recent.length > 0);
+  for (const result of recent) {
+    assert.equal(result.earlier.n, 0);
+    assert.equal(result.status, "learning");
   }
-  const bed = find(personalPatterns(ring, today).matches, "bedtime");
-  assert.equal(patternFact([bed]), undefined);
-  for (const row of Object.values(ring)) row.sleep = 420;
-  ring[today].sleep = 340;
-  const outlier = find(personalPatterns(ring, today).matches, "bedtime");
-  assert.equal(outlier.total.sensitive, true);
-  assert.equal(patternFact([outlier]), undefined);
+  assert.equal(discoveryFact(recent), undefined);
 });
-test("only an approved ring contributes a compact comparison to a brief", () => {
-  const { ring } = patternSample(today);
-  const source = {
+
+test("reversals, tiny gaps and a single influential pair stay out of the brief", () => {
+  const { ring } = discoverySample(today);
+  ring[today].bedtime = 25;
+  const timing = () => find(discoveries(ring, today), "timing");
+  assert.equal(discoveryFact([timing()])?.discovery?.id, "timing");
+  for (const [date, row] of Object.entries(ring))
+    row.hrv = row.bedtime === 25 ? (date >= day(90) ? 90 : 55) : 70;
+  assert.equal(timing().status, "mixed");
+  assert.equal(discoveryFact([timing()]), undefined);
+  for (const row of Object.values(ring)) row.hrv = row.bedtime === 25 ? 69 : 70;
+  assert.equal(timing().status, "small");
+  assert.equal(discoveryFact([timing()]), undefined);
+  for (const row of Object.values(ring)) row.hrv = row.bedtime === 25 ? 60 : 70;
+  const recent = timing().pairs.filter((p) => p.changed.date >= day(90));
+  for (const pair of recent) ring[pair.changed.date].hrv = 70;
+  ring[recent[0].changed.date].hrv = 20;
+  assert.equal(timing().status, "mixed");
+  assert.equal(discoveryFact([timing()]), undefined);
+  // Every difference has the same sign, but the gap is tiny without one night.
+  for (const pair of recent.slice(1)) ring[pair.changed.date].hrv = 69;
+  assert.equal(timing().status, "mixed");
+  // A large average with just a bare majority is not enough either.
+  for (const [i, pair] of recent.entries())
+    ring[pair.changed.date].hrv = i < 7 ? 45 : 72;
+  assert.equal(timing().status, "mixed");
+  for (const { changed } of timing().pairs) ring[changed.date].hrv = 75;
+  assert.equal(timing().status, "repeated");
+  assert.match(discoveryFact([timing()])?.detail ?? "", /5 ms higher/);
+});
+
+test("the approved daily brief and browser use the same dates and lifts, sending one aggregate", () => {
+  const { ring, workouts, sessions } = discoverySample(today);
+  const input = {
     today,
     settings: { zone: "America/New_York", weight: "kg" as const },
-    workouts: [],
+    workouts: workouts.map(({ lifts: _, ...workout }) => workout),
     habits: [],
     focus: {},
     workRatings: {},
     journal: {},
-    includeDetails: true,
+    includeDetails: false,
     connected: false,
     synced: null,
   };
-  assert.equal(prepareHistory(source).facts.length, 0);
-  const history = prepareHistory(source, ring);
+  assert.ok(!prepareHistory(input).facts.some((f) => f.discovery));
+  const history = prepareHistory(input, ring);
   const results = history.investigate({ checks: [], daysAgo: [] });
-  const selected = results.facts.filter((f) => f.pattern);
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0].pattern?.id, "bedtime");
-  assert.equal(selected[0].oura, true);
-  assert.doesNotMatch(JSON.stringify(selected), /rows|wakeTime|2026-/);
-  assert.doesNotMatch(JSON.stringify(results.context), /rows|wakeTime|2026-/);
-});
-
-test("a lone extreme day cannot turn a weak sleep, pulse or HRV result into a brief", () => {
-  const { ring } = patternSample(today);
-  for (const [date, row] of Object.entries(ring)) {
-    if (row.sleep === 466) row.sleep = 450;
-    row.rhr = 52;
-    if (date >= day(89)) row.hrv = 80;
-  }
-  ring[day(3)].sleep = 560;
-  ring[day(1)].rhr = 37;
-  // Eight separate low nights and just one pair of consecutive lows.
-  for (const i of [0, 1, 10, 20, 30, 40, 50, 60, 70, 80]) ring[day(i)].hrv = 55;
-  const patterns = personalPatterns(ring, today).patterns;
-  for (const id of ["sleep", "steps", "hrv"] as const) {
-    const item = find(patterns, id);
-    assert.equal(item.recent?.sensitive, true, id);
-    assert.equal(patternFact([item]), undefined, id);
-  }
+  const facts = results.facts.filter((f) => f.discovery);
+  assert.deepEqual(facts, [discoveryFact(discoveries(ring, today, sessions))]);
+  assert.equal(facts[0].oura, true);
+  assert.doesNotMatch(JSON.stringify(facts), /rows|lifts|Bench|2026-/);
+  assert.ok(results.facts.length <= 44);
 });

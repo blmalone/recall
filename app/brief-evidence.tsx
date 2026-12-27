@@ -382,7 +382,10 @@ export function BriefEvidence({
   local?: ReturnType<typeof overnight>;
 }) {
   const facts = report?.evidence ?? [];
-  const extra = report?.comparisons ?? [];
+  // A report saved before Discoveries can still contain retired suggestions.
+  // Preserve the evidence for any sentence the person is actually reading.
+  const extra =
+    report?.comparisons?.filter((fact) => !("pattern" in fact)) ?? [];
   const show = (fact: Fact, i: number) => (
     <Finding
       key={fact.metric + fact.label + i}

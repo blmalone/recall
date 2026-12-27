@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
 import { morningReading, ringFacts, ringTracks } from "./brief-oura";
-import { patternFact, personalPatterns } from "./insights";
+import { discoveries, discoveryFact } from "./discoveries";
 import {
   clarityBedtimes,
   compareGroups,
@@ -517,7 +517,9 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   recent.push(...ringFacts(wearable, today));
   if (morning) recent.push(morning);
   if (ring && wearable.length) {
-    const finding = patternFact(personalPatterns(ring, today).matches);
+    const finding = discoveryFact(
+      discoveries(ring, today, Object.fromEntries(sessions)),
+    );
     if (finding) recent.push(finding);
   }
   const bedtime = wearable.find((track) => track.id === "bedtime");

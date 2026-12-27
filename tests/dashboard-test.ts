@@ -76,7 +76,7 @@ export async function mockRing(page: Page) {
     const req = route.request();
     if (req.method() !== "POST") return route.continue();
     const args = req.postDataJSON();
-    if (args.op === "patternHistory")
+    if (args.op === "discoveryHistory")
       return route.fulfill({
         json: Object.fromEntries(
           Object.entries(sample().ring).filter(([d]) => d < args.before),

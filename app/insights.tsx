@@ -3,10 +3,10 @@ import { ArrowUpRight, HeartPulse, Moon, Info } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import { format, compare, trainingPatterns } from "../lib/metrics";
 import { bedtimeLookback, clarityBedtimes } from "../lib/brief-pattern";
-import { personalPatterns } from "../lib/insights";
+import { discoveries } from "../lib/discoveries";
 import { mergeRing } from "../lib/ring";
-import type { usePatternHistory } from "./live";
-import { Patterns } from "./patterns";
+import type { useDiscoveryHistory } from "./live";
+import { Discoveries } from "./discoveries";
 import { MoodInsights } from "./mood-insights";
 import {
   EarlierReadings,
@@ -60,19 +60,19 @@ export function Insights({
   ...controls
 }: Controls & {
   selection?: string;
-  history: ReturnType<typeof usePatternHistory>;
+  history: ReturnType<typeof useDiscoveryHistory>;
 }) {
-  const { data, metrics, today, exposures } = controls.model;
+  const { data, metrics, today, exposures, sessions } = controls.model;
   const results = useMemo(
     () =>
-      personalPatterns(
+      discoveries(
         history.ring ? mergeRing(data.ring, history.ring) : data.ring,
         today,
-        metrics.clarity.values,
+        sessions,
       ),
-    [history.ring, data.ring, today, metrics.clarity.values],
+    [history.ring, data.ring, today, sessions],
   );
-  const available = results.patterns.length > 0;
+  const available = results.length > 0;
   const comparing = selection === "compare";
   const canCompare =
     exposures.length > 0 ||
@@ -81,13 +81,13 @@ export function Insights({
     !!bedtimeLookback(data.journal, shift(today, -90), shift(today, -1));
   const opening = controls.busy === "oura" && !data.sources.oura?.from;
   const loading = opening || history.loading;
-  const showPatterns = !comparing && (available || loading);
+  const showDiscoveries = !comparing && (available || loading);
   const waitingForSelection =
-    !!selection && !results.patterns.some((p) => p.id === selection);
-  const showModes = comparing || (canCompare && showPatterns);
+    !!selection && !results.some((p) => p.id === selection);
+  const showModes = comparing || (canCompare && showDiscoveries);
   return (
     <>
-      {(showModes || showPatterns) && (
+      {(showModes || showDiscoveries) && (
         <div className="pageTitle insightTitle">
           <h1>Insights</h1>
           {showModes && (
@@ -96,7 +96,7 @@ export function Insights({
                 href="#insights"
                 aria-current={!comparing ? "page" : undefined}
               >
-                Patterns
+                Discoveries
               </a>
               <a
                 href="#insights/compare"
@@ -126,10 +126,14 @@ export function Insights({
           )}
         </div>
       )}
-      {showPatterns ? (
+      {showDiscoveries ? (
         available &&
         !(waitingForSelection && loading) && (
-          <Patterns results={results} selection={selection} />
+          <Discoveries
+            results={results}
+            selection={selection}
+            weight={data.settings.weight}
+          />
         )
       ) : (
         <Comparisons {...controls} withTitle={!showModes} />

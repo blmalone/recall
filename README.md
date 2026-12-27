@@ -5,7 +5,7 @@ A private dashboard for mood, mental clarity, recovery and training. Sign in wit
 - **Overview** compares a selected day with the preceding 30 days. See recovery and recent training, tap an exercise for progress, or log how you feel.
 - **Check-in history** shows how you felt on days you logged, with optional details, editable entries and a CSV download.
 - **Trends** plots one or two metrics on separate labelled scales. Pick a date range, then touch, hover or use the arrow keys to see each reading and how many days contributed. The table always shows daily values.
-- **Insights** highlights one personal pattern at a time. Open **See why** to inspect supporting dates, or **Compare** to explore mood, habits, training and recovery yourself.
+- **Insights** checks three questions in **Discoveries**. Tap a bar to inspect the two dates behind it, or use **Compare** to explore mood, habits, training and recovery yourself.
 - **Settings** shows the latest date for each data source. Open a source for refresh, import and removal. Manage the daily brief, profile, sign-in and privacy here.
 
 This is a personal log. A difference between groups can reflect timing, missing entries or other factors. It cannot establish that changing a habit caused a result.
@@ -126,23 +126,27 @@ Training charts start with weekly totals for ranges over seven days. Other chart
 
 Each series is calculated independently. For example, overlaying running distance and HRV shows the total distance and the average HRV for each period. Hevy workouts, sets, reps, volume and duration also add up. **Workout days** shows the percentage of observed dates with a log. Weeks start on Monday. Striped bars show a week or month cut short by the selected dates.
 
-## Personal patterns
+## Discoveries
 
-Open **Insights** or follow **From Insights** on Overview. **See why** splits the past year into the most recent 90 days and earlier months. Tap the pair or day count to jump to a date. Arrow keys also work. When there are too few readings for a pattern, Insights opens the regular comparison tools.
+**Insights → Discoveries** compares past days with similar conditions. It works without check-ins or AI. Each bar shows the difference between two matched observations, from the oldest completed pair to the newest. **See why** shows the results for earlier months and the last 90 completed days. Tap the pair count to jump to specific dates, or use the arrow keys.
 
-The browser checks up to 365 wake dates, plus 30 days for personal reference values. Opening Patterns can request just the earlier sleep and activity fields missing from the current sync. They stay in the tab. Browsing patterns does not call OpenAI.
-
-| Pattern | How dates are paired |
+| Question | What Baseline matches |
 | --- | --- |
-| Sleep timing | Nights one week apart with bedtimes 45–75 minutes apart. Working forward in time, each night can enter only one pair. The bars show time in bed and the totals show time asleep. |
-| Catch-up sleep | A night at least an hour shorter than the prior 30-day median and the night after it. Both use the same reference. Making up the difference refers only to minutes slept. |
-| Steps and resting pulse | Compare the lowest overnight heart rate before and after days with 10,000 or more steps versus fewer steps. Both readings and at least 22 hours of recorded wear are required. |
-| Heart rate variability | How often a reading at least 15 ms below the previous 30-day median is followed by another low reading, compared with other nights. Each night uses its own reference. |
-| Mental clarity | Compare the share of foggy check-ins after a late bedtime with the share after other nights. Late means more than an hour past the prior 30-day median. Unrated days stay unknown. |
+| Does low readiness show up in your lifts? | Compare reps on days at least 8 Oura points below usual with days within 4 points of usual. Require a 5-point gap and one Hevy session per day. Use the first exercise on the lower day where both workouts have the same exercise and heaviest working weight. Take the best rep count at that weight. Skip warm-ups, assisted lifts and sets without a positive load. Planned reps and effort can differ. |
+| Does HRV vary with bedtime on equally long nights? | Compare overnight HRV when bedtime was at least an hour later than usual with nights within 30 minutes of usual. Bedtimes must differ by at least 45 minutes. |
+| Does your pulse reflect more than last night’s sleep? | Compare the lowest overnight heart rate after a night within 30 minutes of usual length. For one night, sleep over the preceding three nights averaged at least 30 minutes less than usual. For the other, it was within 15 minutes of usual. Require at least 20 minutes between these averages. All four nights must be present and the stretches cannot overlap. |
 
-Sleep duration and HRV references require 20 readings and bedtime requires 14. Comparisons skip missing dates and pairs crossing the 90-day boundary. Each group needs seven examples to display a pattern and three for a period breakdown. Consecutive pairs can share a night. The counts describe observations and do not establish statistical significance.
+Both sleep questions match nights within 15 minutes of each other in sleep duration. Weekday mornings match weekdays and weekends match weekends. Oura dates use the day sleep ended. Workouts use the account’s time zone. Usual is the median of at least 20 readings in the preceding 30 days, excluding the three lead-in nights for the last question.
 
-Overview chooses by relevance to today. A directional finding requires agreement between both periods and must survive leaving one observation out. Mixed results remain available in Insights. If you include Oura in your brief, the server can include one such comparison in the existing brief request. Clarity uses its separate comparison described under check-ins.
+Baseline uses 365 completed days plus 30 days for reference. It works forward through each period separately. Each observation gets the nearest eligible earlier match within 42 days, before comparing outcomes. A date can only appear once per question. Missing observations stay missing. Today can make a question relevant but never contributes to the answer.
+
+- **Still learning** means fewer than eight pairs overall or fewer than three in either period.
+- **Similar averages** means both periods fall below the display threshold of 0.5 reps, 3 ms or 1 bpm, respectively.
+- To highlight a difference, at least two-thirds of pairs in each period must agree on the direction. Both periods must still clear the threshold in that direction after leaving out any single pair. Otherwise the result stays **Mixed**.
+
+These are display rules for exploring your records. Days can be related to each other and unmeasured factors can influence both readings. The results do not establish statistical significance, health status or cause.
+
+The browser requests only missing earlier sleep and readiness fields for this view. They stay in the tab. Exploring Discoveries makes no AI calls. An existing, authorized Oura brief can include one relevant repeated result as a summary. The matched records themselves stay out of that summary. The separate weekly AI questions for the brief do not change these three checks.
 
 ## How comparisons work
 

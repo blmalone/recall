@@ -14,7 +14,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { dayAt, shift } from "../lib/calendar";
-import { insightStart } from "../lib/insights";
+import { insightStart } from "../lib/discoveries";
 import { replaceReadings } from "../lib/ring";
 import {
   Problem,
@@ -233,7 +233,7 @@ export function usePulseHistory(
 
 // Hold a single window in this tab. Browsing individual findings reuses
 // it, while changing accounts, dates or ring connections invalidates it.
-export function usePatternHistory(
+export function useDiscoveryHistory(
   data: Dashboard | undefined,
   today: string,
   active: boolean,
@@ -245,7 +245,7 @@ export function usePatternHistory(
   const revision = source?.revision;
   const key =
     source?.connected && !source.full && before && before > insightStart(today)
-      ? `${revision}/${data?.settings.zone}/${today}/${before}`
+      ? `${data?.email}/${revision}/${data?.settings.zone}/${today}/${before}`
       : undefined;
   const current = key && result?.key === key ? result : undefined;
   // A gap in the recent sync doesn't rule out older usable months.
@@ -258,7 +258,7 @@ export function usePatternHistory(
     if (!need) return;
     const controller = new AbortController();
     void api<Ring>(
-      { op: "patternHistory", revision, before },
+      { op: "discoveryHistory", revision, before },
       controller.signal,
     )
       .then((ring) => {

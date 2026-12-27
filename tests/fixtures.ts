@@ -152,24 +152,33 @@ export function sample(): Dashboard {
   return data;
 }
 
-// A full rolling year plus the preceding reference month. Bedtime crosses
-// midnight. Two out of every six HRV readings are low, on adjacent dates.
-export function patternSample(today: string) {
+// Matched lifts on alternating weeks and three shorter nights before one
+// of them. Reversals are intentional, so the chart has counterexamples.
+export function discoverySample(today: string) {
   const ring: Dashboard["ring"] = {};
-  const ratings: Record<string, number> = {};
-  for (let age = 0; age < 395; age++) {
-    const d = shift(today, -age);
-    const late = age % 4 === 0;
-    ring[d] = {
-      bedtime: late ? 20 : -45,
-      wakeTime: late ? 440 : 435,
-      sleep: late ? 372 : age % 4 === 3 ? 466 : 450,
-      steps: age % 3 === 1 ? 11000 : 7000,
-      nonWear: 45,
-      rhr: age % 3 === 1 ? 48 : 52,
-      hrv: age % 6 < 2 ? 55 : 80,
+  const workouts: WorkoutDetail[] = [];
+  const sessions: Record<string, WorkoutDetail[]> = {};
+  for (let age = 0; age < 396; age++) {
+    const date = shift(today, -age);
+    const phase = age % 14;
+    const cycle = Math.floor(age / 14);
+    const low = phase === 0;
+    const late = phase === 5 || phase === 11;
+    const short = phase >= 1 && phase <= 3;
+    const change = [-2, -1, -3, -2, -1, 1, -2][cycle % 7];
+    ring[date] = {
+      readiness: low ? 72 : 84,
+      bedtime: late ? 25 : -55,
+      sleep: (short ? 390 : 450) + (age % 9) - 4,
+      hrv: 72 + (late ? change * 6 : 0) + (age % 4),
+      rhr: (low || phase === 13 ? 55 : 51) + (age % 2),
     };
-    if (age % 5 !== 0) ratings[d] = late ? 1 : 2;
+    if (phase % 7 || age === 0) continue;
+    const workout = exampleWorkout(date);
+    workout.detail[0].sets[1].reps = low ? 8 + change : 8;
+    workout.lifts = workingSets(workout.detail);
+    workouts.push(workout);
+    sessions[date] = [workout];
   }
-  return { ring, ratings };
+  return { ring, workouts, sessions };
 }

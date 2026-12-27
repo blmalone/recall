@@ -18,8 +18,13 @@ import type { overnight } from "../lib/overnight";
 import { describeMorning } from "../lib/brief-pattern";
 import { api, type Controls, message } from "./client";
 import { Modal } from "./shared";
-import { insightStart, patternFact, personalPatterns } from "../lib/insights";
-import { topics } from "./pattern-copy";
+import {
+  insightStart,
+  questions,
+  discoveries,
+  discoveryFact,
+} from "../lib/discoveries";
+import { topics } from "./discovery-copy";
 
 type Status = NonNullable<Dashboard["dailyBrief"]>;
 export function BriefSettings({
@@ -295,35 +300,26 @@ export function DailyBrief(
   const evidenceId = useId();
   const hasDetails = !!(report?.evidence.length || ring?.evidence.length);
   const pattern = report?.evidence.find((f) => f.morning);
-  const cited = report?.evidence.find((f) => f.pattern)?.pattern;
-  const checked = cited ?? report?.comparisons?.find((f) => f.pattern)?.pattern;
+  const cited = report?.evidence.find((f) => f.discovery)?.discovery;
+  const checked =
+    cited ?? report?.comparisons?.find((f) => f.discovery)?.discovery;
   const source = data.sources.oura;
   const partial =
     source?.connected &&
     !source.full &&
     (!source.from || source.from > insightStart(model.today));
-  // A partial local sync can support a link, but never quote its counts
-  // as annual results. Opening the link loads any earlier readings.
+  // A short sync cannot confirm a year-long finding. Opening Insights
+  // can fill in the missing months without delaying today's dashboard.
   const preview = useMemo(() => {
     if (checked) return checked;
-    if (!data.ring[model.today]) return;
-    const { matches } = personalPatterns(
-      data.ring,
-      model.today,
-      model.metrics.clarity.values,
-    );
-    const candidate = matches[0];
-    if (!candidate) return;
-    return (
-      (partial ? undefined : patternFact(matches)?.pattern) ?? {
-        id: candidate.id,
-        summary: topics[candidate.id].question,
-      }
-    );
-  }, [checked, partial, model.today, data.ring, model.metrics.clarity.values]);
+    if (partial || !data.ring[model.today]) return;
+    return discoveryFact(discoveries(data.ring, model.today, model.sessions))
+      ?.discovery;
+  }, [checked, partial, model.today, data.ring, model.sessions]);
   const linked = preview?.id;
   const TopicIcon = linked && topics[linked].icon;
-  const linkText = cited && linked ? topics[linked].question : preview?.summary;
+  const linkText =
+    cited && linked ? questions[linked].question : preview?.summary;
   const takeaway = pattern?.morning?.takeaway;
   const localMorning = ring?.pattern?.morning;
   const waiting = active && status.available && !error && (!view || loading);
@@ -461,15 +457,15 @@ export function DailyBrief(
       )}
       {linked && TopicIcon && (report || ring) && (
         <a
-          className="briefPattern"
+          className="briefDiscovery"
           href={`#insights/${linked}`}
-          aria-label={`Explore ${topics[linked].label}. From Insights. ${linkText}`}
+          aria-label={`Explore ${questions[linked].label}. Discoveries. ${linkText}`}
         >
-          <span className="patternIcon">
+          <span className="discoveryIcon">
             <TopicIcon />
           </span>
           <div>
-            <small>From Insights</small>
+            <small>Discoveries</small>
             <strong>{linkText}</strong>
           </div>
           <ArrowRight />

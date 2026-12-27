@@ -111,7 +111,7 @@ const action = z.discriminatedUnion("op", [
     to: day.optional(),
   }),
   z.strictObject({
-    op: z.literal("patternHistory"),
+    op: z.literal("discoveryHistory"),
     revision: z.uuid(),
     before: day,
   }),
@@ -272,8 +272,8 @@ export async function POST(req: NextRequest) {
         );
       case "pulse":
         return json(await db.syncPulse(owner, a.revision, a.from, a.to));
-      case "patternHistory":
-        return json(await db.patternHistory(owner, a.revision, a.before));
+      case "discoveryHistory":
+        return json(await db.discoveryHistory(owner, a.revision, a.before));
       case "hevyFile": {
         if (a.revision && !a.replace)
           throw new Problem(

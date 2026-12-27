@@ -49,7 +49,7 @@ import {
   type FolderLink,
 } from "./folder";
 import { habitChanges } from "../lib/habitkit";
-import { LiveChecks, usePatternHistory, usePulseHistory } from "./live";
+import { LiveChecks, useDiscoveryHistory, usePulseHistory } from "./live";
 
 const Setup = dynamic(() => import("./setup").then((module) => module.Setup));
 
@@ -502,7 +502,7 @@ export default function Home() {
     void sync("habitkit", false, undefined, true);
   }, [folder, busy, panel, data, sync, now, today]);
   usePulseHistory(oura, zone, setOura, read);
-  const patternHistory = usePatternHistory(
+  const discoveryHistory = useDiscoveryHistory(
     data,
     today,
     page === "insights" && insight !== "compare",
@@ -680,7 +680,7 @@ export default function Home() {
           <Insights
             {...controls}
             selection={insight}
-            history={patternHistory}
+            history={discoveryHistory}
           />
         ) : (
           <Settings

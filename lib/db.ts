@@ -5,7 +5,7 @@ import {
 } from "./notifications";
 import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
-import { insightStart } from "./insights";
+import { insightStart } from "./discoveries";
 import type { FocusCheck, FocusInput, FocusTarget } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
 import type { BriefReport } from "./brief";
@@ -645,9 +645,9 @@ export async function briefRing(owner: string, today: string) {
   return result.ring;
 }
 
-// Extend only the pattern view. Partial collections must never replace
+// Extend only the Discoveries view. Partial collections must never replace
 // complete dashboard readings or advance the connection's sync time.
-export async function patternHistory(
+export async function discoveryHistory(
   owner: string,
   rev: string,
   before: string,
@@ -664,7 +664,7 @@ export async function patternHistory(
     start,
     shift(before, -1),
     source.scopes,
-    "patterns",
+    "discoveries",
   );
   if ((await revision(owner, "oura")) !== rev)
     throw new Problem("Oura changed. Please refresh.", 409);

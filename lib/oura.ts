@@ -224,24 +224,23 @@ async function* pages<T extends { next_token?: string | null }>(
   }
 }
 const apiRoot = "https://api.ouraring.com/v2/usercollection/";
-const patternFields: Partial<Record<Endpoint, string[]>> = {
+const discoveryFields: Partial<Record<Endpoint, string[]>> = {
   sleep: [
     "day",
     "type",
     "bedtime_start",
-    "bedtime_end",
     "total_sleep_duration",
     "average_hrv",
     "lowest_heart_rate",
   ],
-  daily_activity: ["day", "steps", "non_wear_time"],
+  daily_readiness: ["day", "score"],
 };
 export async function history(
   token: string,
   start: string,
   today: string,
   scopes = standard.split(" "),
-  mode: "full" | "daily" | "patterns" = "full",
+  mode: "full" | "daily" | "discoveries" = "full",
 ) {
   const dailyOnly = mode !== "full";
   const values: Ring = {};
@@ -258,7 +257,8 @@ export async function history(
     const url = new URL(apiRoot + endpoint);
     url.searchParams.set("start_date", start);
     url.searchParams.set("end_date", shift(today, 1));
-    const requested = mode === "patterns" ? patternFields[endpoint] : undefined;
+    const requested =
+      mode === "discoveries" ? discoveryFields[endpoint] : undefined;
     const fields = requested ?? endpointFields(endpoint);
     if (endpoint === "workout" && !dailyOnly)
       fields.push("activity", "intensity", "source");
@@ -294,7 +294,7 @@ export async function history(
     const pending = endpoints.filter(
       (e) =>
         scopes.includes(scopeFor[e]) &&
-        (mode !== "patterns" || patternFields[e]),
+        (mode !== "discoveries" || discoveryFields[e]),
     );
     // Bound concurrent calls while allowing slow collections to load independently.
     async function worker() {
