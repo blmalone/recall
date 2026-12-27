@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -17,6 +18,8 @@ import type { overnight } from "../lib/overnight";
 import { describeMorning } from "../lib/brief-pattern";
 import { api, type Controls, message } from "./client";
 import { Modal } from "./shared";
+import { insightStart, patternFact, personalPatterns } from "../lib/insights";
+import { topics } from "./pattern-copy";
 
 type Status = NonNullable<Dashboard["dailyBrief"]>;
 export function BriefSettings({
@@ -292,6 +295,35 @@ export function DailyBrief(
   const evidenceId = useId();
   const hasDetails = !!(report?.evidence.length || ring?.evidence.length);
   const pattern = report?.evidence.find((f) => f.morning);
+  const cited = report?.evidence.find((f) => f.pattern)?.pattern;
+  const checked = cited ?? report?.comparisons?.find((f) => f.pattern)?.pattern;
+  const source = data.sources.oura;
+  const partial =
+    source?.connected &&
+    !source.full &&
+    (!source.from || source.from > insightStart(model.today));
+  // A partial local sync can support a link, but never quote its counts
+  // as annual results. Opening the link loads any earlier readings.
+  const preview = useMemo(() => {
+    if (checked) return checked;
+    if (!data.ring[model.today]) return;
+    const { matches } = personalPatterns(
+      data.ring,
+      model.today,
+      model.metrics.clarity.values,
+    );
+    const candidate = matches[0];
+    if (!candidate) return;
+    return (
+      (partial ? undefined : patternFact(matches)?.pattern) ?? {
+        id: candidate.id,
+        summary: topics[candidate.id].question,
+      }
+    );
+  }, [checked, partial, model.today, data.ring, model.metrics.clarity.values]);
+  const linked = preview?.id;
+  const TopicIcon = linked && topics[linked].icon;
+  const linkText = cited && linked ? topics[linked].question : preview?.summary;
   const takeaway = pattern?.morning?.takeaway;
   const localMorning = ring?.pattern?.morning;
   const waiting = active && status.available && !error && (!view || loading);
@@ -426,6 +458,22 @@ export function DailyBrief(
             )}
           </div>
         </>
+      )}
+      {linked && TopicIcon && (report || ring) && (
+        <a
+          className="briefPattern"
+          href={`#insights/${linked}`}
+          aria-label={`Explore ${topics[linked].label}. From Insights. ${linkText}`}
+        >
+          <span className="patternIcon">
+            <TopicIcon />
+          </span>
+          <div>
+            <small>From Insights</small>
+            <strong>{linkText}</strong>
+          </div>
+          <ArrowRight />
+        </a>
       )}
     </section>
   );

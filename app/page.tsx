@@ -49,7 +49,7 @@ import {
   type FolderLink,
 } from "./folder";
 import { habitChanges } from "../lib/habitkit";
-import { LiveChecks, usePulseHistory } from "./live";
+import { LiveChecks, usePatternHistory, usePulseHistory } from "./live";
 
 const Setup = dynamic(() => import("./setup").then((module) => module.Setup));
 
@@ -102,6 +102,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [page, setPage] = useState<Page>("overview");
+  const [insight, setInsight] = useState<string>();
   const [journalDate, setJournalDate] = useState<string>();
   const [panel, setPanel] = useState<SetupPanel>();
   const [folder, setFolder] = useState<FolderLink>();
@@ -203,22 +204,28 @@ export default function Home() {
   }, [read]);
   useEffect(() => {
     function navigate() {
-      const [section, date] = location.hash.split("/");
+      const [section, detail] = location.hash.split("/");
       const current =
         location.hash === "#settings/passkey"
           ? "settings"
           : location.hash === "#invite"
             ? "invite"
-            : section === "#journal"
-              ? "journal"
-              : (pages.find(([id]) => location.hash === `#${id}`)?.[0] ??
-                "overview");
+            : section === "#insights"
+              ? "insights"
+              : section === "#journal"
+                ? "journal"
+                : (pages.find(([id]) => location.hash === `#${id}`)?.[0] ??
+                  "overview");
       setJournalDate(
-        current === "journal" && date && validDay(date) && date >= "2013-01-01"
-          ? date
+        current === "journal" &&
+          detail &&
+          validDay(detail) &&
+          detail >= "2013-01-01"
+          ? detail
           : undefined,
       );
       setPage(current);
+      setInsight(current === "insights" ? detail : undefined);
       setPanel(undefined);
       window.scrollTo(0, 0);
       if (current !== "trends") setSelected(undefined);
@@ -495,6 +502,12 @@ export default function Home() {
     void sync("habitkit", false, undefined, true);
   }, [folder, busy, panel, data, sync, now, today]);
   usePulseHistory(oura, zone, setOura, read);
+  const patternHistory = usePatternHistory(
+    data,
+    today,
+    page === "insights" && insight !== "compare",
+    read,
+  );
   if (unauthorized) return <Login passkey={passkey} invite={invite} />;
   if (!model || !data)
     return (
@@ -664,7 +677,11 @@ export default function Home() {
         ) : page === "trends" ? (
           <Trends {...controls} initial={selected} />
         ) : page === "insights" ? (
-          <Insights {...controls} />
+          <Insights
+            {...controls}
+            selection={insight}
+            history={patternHistory}
+          />
         ) : (
           <Settings
             {...controls}

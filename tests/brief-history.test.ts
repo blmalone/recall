@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { shift } from "../lib/calendar";
 import {
   prepareHistory,
+  reuseQuestions,
+  saveQuestions,
   type HistoryInput,
   type HistoryPlan,
 } from "../lib/brief-history";
@@ -83,6 +85,55 @@ function check(
     split: "logged",
   };
 }
+test("weekly questions follow metric identities, expire after seven days and never save readings or notes", () => {
+  const input = example();
+  input.habits.push({
+    id: "second",
+    name: "Walk",
+    values: { ...input.habits[0].values },
+  });
+  const initial = prepareHistory(input);
+  const question = check(initial);
+  const saved = saveQuestions(
+    initial,
+    { checks: [question], daysAgo: [79, 3, 2] },
+    day(6),
+  );
+  assert.doesNotMatch(
+    JSON.stringify(saved),
+    /never-send|Piano|Reaction|confidential|daysAgo|user@/i,
+  );
+  // Imports can change both the readings and the order of the habits.
+  input.habits[1].values[today] = 5;
+  input.habits.reverse();
+  const latest = prepareHistory(input);
+  const refreshed = check(latest);
+  assert.notEqual(question.factor, refreshed.factor);
+  const plan = reuseQuestions(latest, saved, today);
+  assert.deepEqual(plan?.checks, [refreshed]);
+  assert.deepEqual(plan?.daysAgo, [0, 1]);
+  assert.equal(reuseQuestions(latest, saved, shift(today, 1)), undefined);
+  assert.equal(reuseQuestions(latest, saved, day(7)), undefined);
+  assert.equal(
+    reuseQuestions(
+      prepareHistory({ ...input, includeDetails: true }),
+      saved,
+      today,
+    ),
+    undefined,
+  );
+  assert.equal(
+    reuseQuestions(
+      prepareHistory(input, { [today]: { hrv: 65 } }),
+      saved,
+      today,
+    ),
+    undefined,
+  );
+  input.habits[0].name = "Different";
+  assert.equal(reuseQuestions(prepareHistory(input), saved, today), undefined);
+});
+
 test("history pairs calendar dates beyond 90 days, excluding missing dates, skipped habits and other inputs", () => {
   const input = example();
   input.habits[0].skipped = [day(101)];

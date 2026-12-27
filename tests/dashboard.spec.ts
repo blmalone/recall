@@ -151,6 +151,7 @@ for (const width of [320, 390, 1280]) {
       await expect(page.getByLabel("From", { exact: true })).toBeVisible();
       await noOverflow(page);
       await page.getByRole("link", { name: "Insights" }).click();
+      await page.getByRole("link", { name: "Compare", exact: true }).click();
       await expect(page.locator(".compare")).toContainText("Next morning");
       await expect(page.getByLabel("Activity or habit")).toHaveValue(
         "workoutDays",
@@ -579,6 +580,7 @@ test("individual Oura activities on mobile and desktop link to trends and next-m
   await expect(slider).toHaveAttribute("max", "6");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Insights" }).click();
+  await page.getByRole("link", { name: "Compare", exact: true }).click();
   await page.getByLabel("Activity or habit").selectOption("activity:Running");
   await page.getByLabel("Health outcome").selectOption("hrv");
   await expect(page.locator(".compare")).toContainText("No running logged");

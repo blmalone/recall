@@ -74,14 +74,21 @@ export async function mockRing(page: Page) {
   const reads: boolean[] = [];
   await page.route("**/api/dashboard", async (route) => {
     const req = route.request();
-    if (req.method() !== "POST" || req.postDataJSON().op !== "oura")
-      return route.continue();
-    const full = req.postDataJSON().full;
+    if (req.method() !== "POST") return route.continue();
+    const args = req.postDataJSON();
+    if (args.op === "patternHistory")
+      return route.fulfill({
+        json: Object.fromEntries(
+          Object.entries(sample().ring).filter(([d]) => d < args.before),
+        ),
+      });
+    if (args.op !== "oura") return route.continue();
+    const full = args.full;
     reads.push(full);
     const { ring } = sample();
     const from = full
       ? "2013-01-01"
-      : shift(dayAt(new Date(), "America/New_York"), -90);
+      : (args.from ?? shift(dayAt(new Date(), "America/New_York"), -90));
     for (const d of Object.keys(ring)) if (d < from) delete ring[d];
     await route.fulfill({
       json: {

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { dayAt } from "./calendar";
 import type { Fact } from "./brief-facts";
 import { interpret, planHistory } from "./brief-model";
-import { prepareHistory, type History } from "./brief-history";
+import {
+  prepareHistory,
+  reuseQuestions,
+  saveQuestions,
+  type History,
+  type WeeklyPlan,
+} from "./brief-history";
 import {
   briefRing,
   forgetBriefRing,
@@ -35,13 +41,18 @@ export type BriefView = {
   report?: BriefReport;
   canRefresh?: boolean;
 };
-type Stored = { report: BriefReport; fingerprint: string };
+type Stored = {
+  report: BriefReport;
+  fingerprint: string;
+  questions?: WeeklyPlan;
+};
 type Claim = {
   id: string;
   day: string;
   scope: BriefScope;
   prepared?: History;
   prior?: BriefReport;
+  questions?: WeeklyPlan;
   unlimited: boolean;
   canRetry: boolean;
 };
@@ -158,10 +169,10 @@ async function reserve(
     const used = [row.last_try, row.previous_try].filter(
       (t) => t && dayAt(t, zone) === day,
     ).length;
-    const saved =
-      row.report_day === day && row.report
-        ? unseal<Stored>(owner, `brief/${day}`, row.report)
-        : undefined;
+    const previous = row.report
+      ? unseal<Stored>(owner, `brief/${row.report_day}`, row.report)
+      : undefined;
+    const saved = row.report_day === day ? previous : undefined;
     const report = saved?.report;
     // The route can run for 180 seconds, including the live ring fetch.
     if (row.request_id && +now - +row.last_try < 190_000)
@@ -205,6 +216,7 @@ async function reserve(
       scope: row.scope,
       prepared,
       prior: report,
+      questions: refresh ? undefined : previous?.questions,
       unlimited,
       canRetry: unlimited || used === 0,
     };
@@ -224,6 +236,7 @@ export async function dailyBrief(
     409,
   );
   let report: BriefReport;
+  let questions: WeeklyPlan | undefined;
   let prepared = reservation.prepared;
   try {
     if (!prepared) {
@@ -244,7 +257,11 @@ export async function dailyBrief(
         return input;
       });
     }
-    const plan = await planHistory(prepared.catalog);
+    const reused = reuseQuestions(prepared, reservation.questions, day);
+    const plan = reused ?? (await planHistory(prepared.catalog));
+    questions = reused
+      ? reservation.questions
+      : saveQuestions(prepared, plan, day);
     // Recheck the reservation between requests. Deletion, a change in
     // permission or a newer attempt must win over a slow plan.
     const active = await transaction(owner, async (sql) => {
@@ -295,7 +312,11 @@ export async function dailyBrief(
     };
   }
   const { fingerprint } = prepared;
-  const content = seal(owner, `brief/${day}`, { report, fingerprint });
+  const content = seal(owner, `brief/${day}`, {
+    report,
+    fingerprint,
+    questions,
+  });
   const saved = await transaction(
     owner,
     async (sql) => sql`update health.daily_briefs set request_id=null,

@@ -1,6 +1,8 @@
 import type { Morning } from "./brief-pattern";
+import type { PatternId } from "./insights";
 
 export type Fact = {
+  pattern?: { id: PatternId; summary: string };
   oura?: boolean;
   metric: string;
   label: string;

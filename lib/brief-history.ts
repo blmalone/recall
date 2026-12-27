@@ -3,6 +3,7 @@ import { z } from "zod";
 import { dayAt, days, shift } from "./calendar";
 import type { Fact } from "./brief-facts";
 import { morningReading, ringFacts, ringTracks } from "./brief-oura";
+import { patternFact, personalPatterns } from "./insights";
 import {
   clarityBedtimes,
   compareGroups,
@@ -30,6 +31,62 @@ export const planner = z.strictObject({
   daysAgo: z.array(z.int().min(0).max(40000)).max(3),
 });
 export type HistoryPlan = z.infer<typeof planner>;
+// A weekly plan contains comparison definitions only. A catalog's numbered
+// slots can change every day, so never persist a slot without its identity.
+export type WeeklyPlan = {
+  day: string;
+  metrics: string;
+  checks: (Omit<HistoryPlan["checks"][number], "factor" | "outcome"> & {
+    factor: string;
+    outcome: string;
+  })[];
+};
+
+export function saveQuestions(
+  history: History,
+  plan: HistoryPlan,
+  day: string,
+): WeeklyPlan {
+  const { keys, metrics } = history;
+  return {
+    day,
+    metrics,
+    checks: plan.checks.flatMap(({ factor, outcome, ...check }) =>
+      keys[factor] && keys[outcome]
+        ? [{ ...check, factor: keys[factor], outcome: keys[outcome] }]
+        : [],
+    ),
+  };
+}
+
+export function reuseQuestions(
+  history: History,
+  saved: WeeklyPlan | undefined,
+  day: string,
+): HistoryPlan | undefined {
+  if (
+    !saved ||
+    saved.day > day ||
+    saved.day <= shift(day, -7) ||
+    saved.metrics !== history.metrics
+  )
+    return;
+  const { keys, catalog } = history;
+  const positions = new Map(keys.map((key, i) => [key, i]));
+  if (positions.size !== keys.length) return;
+  const checks: HistoryPlan["checks"] = [];
+  for (const check of saved.checks) {
+    const factor = positions.get(check.factor);
+    const outcome = positions.get(check.outcome);
+    if (factor == null || outcome == null) return;
+    checks.push({ ...check, factor, outcome });
+  }
+  // A question stays relevant for a week. Its example days must be fresh.
+  const daysAgo = [...new Set([0, 1, catalog.latestSessionDaysAgo[0]])].filter(
+    (age) => age >= 0 && age <= 7,
+  );
+  return { checks, daysAgo };
+}
 export type HistoryInput = {
   today: string;
   settings: Settings;
@@ -459,6 +516,10 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
   recent.push(...weekly);
   recent.push(...ringFacts(wearable, today));
   if (morning) recent.push(morning);
+  if (ring && wearable.length) {
+    const finding = patternFact(personalPatterns(ring, today).matches);
+    if (finding) recent.push(finding);
+  }
   const bedtime = wearable.find((track) => track.id === "bedtime");
   if (
     bedtime &&
@@ -646,6 +707,15 @@ export function prepareHistory(source: HistoryInput, ring?: Ring) {
       },
     };
   }
-  return { catalog, fingerprint, facts: recent, investigate };
+  // This private mapping never enters the model catalog or browser response.
+  const keys = index.map(({ track: t }) =>
+    createHash("sha256")
+      .update(JSON.stringify([t.group, t.id, t.name, t.unit, t.method]))
+      .digest("base64url"),
+  );
+  const metrics = createHash("sha256")
+    .update(JSON.stringify([settings.zone, includeDetails, [...keys].sort()]))
+    .digest("base64url");
+  return { catalog, fingerprint, facts: recent, investigate, keys, metrics };
 }
 export type History = ReturnType<typeof prepareHistory>;

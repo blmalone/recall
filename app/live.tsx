@@ -14,11 +14,13 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { dayAt, shift } from "../lib/calendar";
+import { insightStart } from "../lib/insights";
 import { replaceReadings } from "../lib/ring";
 import {
   Problem,
   type Dashboard,
   type OuraView,
+  type Ring,
   type SourceStatus,
 } from "../lib/types";
 import { api, ago, message, type Controls } from "./client";
@@ -227,6 +229,55 @@ export function usePulseHistory(
       });
     return () => controller.abort();
   }, [revision, first, to, historic, read, setOura, zone]);
+}
+
+// Hold a single window in this tab. Browsing individual findings reuses
+// it, while changing accounts, dates or ring connections invalidates it.
+export function usePatternHistory(
+  data: Dashboard | undefined,
+  today: string,
+  active: boolean,
+  read: Controls["reload"],
+) {
+  const [result, setResult] = useState<{ key: string; ring?: Ring }>();
+  const source = data?.sources.oura;
+  const before = source?.from;
+  const revision = source?.revision;
+  const key =
+    source?.connected && !source.full && before && before > insightStart(today)
+      ? `${revision}/${data?.settings.zone}/${today}/${before}`
+      : undefined;
+  const current = key && result?.key === key ? result : undefined;
+  // A gap in the recent sync doesn't rule out older usable months.
+  const need = !!(active && key && !current);
+  useEffect(() => {
+    if (!key) {
+      setResult(undefined);
+      return;
+    }
+    if (!need) return;
+    const controller = new AbortController();
+    void api<Ring>(
+      { op: "patternHistory", revision, before },
+      controller.signal,
+    )
+      .then((ring) => {
+        if (!controller.signal.aborted) setResult({ key, ring });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setResult({ key });
+        if (error instanceof Problem && [401, 409].includes(error.status))
+          void read();
+      });
+    return () => controller.abort();
+  }, [key, need, revision, before, read]);
+  return {
+    ring: current?.ring,
+    loading: need,
+    failed: !!current && !current.ring,
+    retry: () => setResult(undefined),
+  };
 }
 
 export function Delivery({

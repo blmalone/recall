@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   type ReactNode,
+  type KeyboardEventHandler,
 } from "react";
 import {
   ArrowUpRight,
@@ -141,11 +142,13 @@ export function Modal({
   close,
   children,
   backdropClose = true,
+  onKeyDown,
 }: {
-  title: string;
+  title: ReactNode;
   close: () => void;
   children: ReactNode;
   backdropClose?: boolean;
+  onKeyDown?: KeyboardEventHandler<HTMLDialogElement>;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     id = useId();
@@ -159,6 +162,7 @@ export function Modal({
     <dialog
       ref={ref}
       aria-labelledby={id}
+      onKeyDown={onKeyDown}
       onCancel={(e) => {
         e.preventDefault();
         close();

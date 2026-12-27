@@ -3,6 +3,10 @@ import { ArrowUpRight, HeartPulse, Moon, Info } from "lucide-react";
 import { days, prettyDate, shift } from "../lib/calendar";
 import { format, compare, trainingPatterns } from "../lib/metrics";
 import { bedtimeLookback, clarityBedtimes } from "../lib/brief-pattern";
+import { personalPatterns } from "../lib/insights";
+import { mergeRing } from "../lib/ring";
+import type { usePatternHistory } from "./live";
+import { Patterns } from "./patterns";
 import { MoodInsights } from "./mood-insights";
 import {
   EarlierReadings,
@@ -50,7 +54,97 @@ const daytime = [
   "mediumMinutes",
 ];
 
-export function Insights({ model, busy, sync, trend }: Controls) {
+export function Insights({
+  selection,
+  history,
+  ...controls
+}: Controls & {
+  selection?: string;
+  history: ReturnType<typeof usePatternHistory>;
+}) {
+  const { data, metrics, today, exposures } = controls.model;
+  const results = useMemo(
+    () =>
+      personalPatterns(
+        history.ring ? mergeRing(data.ring, history.ring) : data.ring,
+        today,
+        metrics.clarity.values,
+      ),
+    [history.ring, data.ring, today, metrics.clarity.values],
+  );
+  const available = results.patterns.length > 0;
+  const comparing = selection === "compare";
+  const canCompare =
+    exposures.length > 0 ||
+    (Object.keys(metrics.mood.values).length > 0 &&
+      Object.keys(metrics.sleep.values).length > 0) ||
+    !!bedtimeLookback(data.journal, shift(today, -90), shift(today, -1));
+  const opening = controls.busy === "oura" && !data.sources.oura?.from;
+  const loading = opening || history.loading;
+  const showPatterns = !comparing && (available || loading);
+  const waitingForSelection =
+    !!selection && !results.patterns.some((p) => p.id === selection);
+  const showModes = comparing || (canCompare && showPatterns);
+  return (
+    <>
+      {(showModes || showPatterns) && (
+        <div className="pageTitle insightTitle">
+          <h1>Insights</h1>
+          {showModes && (
+            <div className="insightMode">
+              <a
+                href="#insights"
+                aria-current={!comparing ? "page" : undefined}
+              >
+                Patterns
+              </a>
+              <a
+                href="#insights/compare"
+                aria-current={comparing ? "page" : undefined}
+              >
+                Compare
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+      {!comparing && (loading || history.failed) && (
+        <div className="missingDay" role="status">
+          {loading ? (
+            opening ? (
+              "Loading Oura readings…"
+            ) : (
+              "Loading earlier readings…"
+            )
+          ) : (
+            <>
+              Earlier readings unavailable.
+              <button type="button" className="link" onClick={history.retry}>
+                Retry
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {showPatterns ? (
+        available &&
+        !(waitingForSelection && loading) && (
+          <Patterns results={results} selection={selection} />
+        )
+      ) : (
+        <Comparisons {...controls} withTitle={!showModes} />
+      )}
+    </>
+  );
+}
+
+function Comparisons({
+  model,
+  busy,
+  sync,
+  trend,
+  withTitle,
+}: Controls & { withTitle: boolean }) {
   const { today, metrics, exposures } = model;
   const comparisonPanel = useRef<HTMLElement>(null);
   const first = model.first;
@@ -88,7 +182,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
   const header = (
     <>
       <div className="pageTitle">
-        <h1>Insights</h1>
+        {withTitle ? <h1>Insights</h1> : <h2>Compare days</h2>}
         <RangeSelect
           range={range}
           change={(next) => {
@@ -147,9 +241,13 @@ export function Insights({ model, busy, sync, trend }: Controls) {
   if (!exposure || !outcome)
     return (
       <>
-        <h1>Insights</h1>
+        {withTitle && <h1>Insights</h1>}
         <Empty
-          title="Compare activity and recovery"
+          title={
+            !exposure && outcome && model.data.sources.oura
+              ? "No clear patterns yet"
+              : "Compare activity and recovery"
+          }
           description={
             !outcome && model.data.sources.oura
               ? "No Oura readings yet. Sync your ring, then refresh."
@@ -158,7 +256,7 @@ export function Insights({ model, busy, sync, trend }: Controls) {
                   ? "Connect Oura to compare sleep and HRV with your existing " +
                     (exposure.group === "HabitKit" ? "habit log." : "workouts.")
                   : "Connect Oura and add Hevy or HabitKit to compare days."
-                : "Add Hevy or HabitKit to compare with Oura."
+                : "Patterns appear as more nights are recorded. Add Hevy or HabitKit to compare days."
           }
         />
       </>

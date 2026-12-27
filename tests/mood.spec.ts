@@ -381,6 +381,7 @@ test("clarity history and bedtime comparisons preserve missing days and the sele
   await expect(page.locator(".moodHistory")).toContainText("Daily values");
   await noOverflow(page);
   await page.goto("/#insights");
+  await page.getByRole("link", { name: "Compare", exact: true }).click();
   const panel = page.getByRole("region", { name: "Clarity and bedtime" });
   await expect(panel).toContainText(
     "22 of 22 foggy check-ins and 0 of 67 other check-ins",
@@ -431,6 +432,7 @@ test("rare check-ins use the preceding month for bedtime without counting it as 
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: data });
     const payload = req.postDataJSON();
+    if (payload.op === "patternHistory") return route.fulfill({ json: {} });
     if (payload.op !== "oura") return route.abort();
     const from = payload.from ?? day(90);
     loads.push(from);

@@ -151,3 +151,25 @@ export function sample(): Dashboard {
   }
   return data;
 }
+
+// A full rolling year plus the preceding reference month. Bedtime crosses
+// midnight. Two out of every six HRV readings are low, on adjacent dates.
+export function patternSample(today: string) {
+  const ring: Dashboard["ring"] = {};
+  const ratings: Record<string, number> = {};
+  for (let age = 0; age < 395; age++) {
+    const d = shift(today, -age);
+    const late = age % 4 === 0;
+    ring[d] = {
+      bedtime: late ? 20 : -45,
+      wakeTime: late ? 440 : 435,
+      sleep: late ? 372 : age % 4 === 3 ? 466 : 450,
+      steps: age % 3 === 1 ? 11000 : 7000,
+      nonWear: 45,
+      rhr: age % 3 === 1 ? 48 : 52,
+      hrv: age % 6 < 2 ? 55 : 80,
+    };
+    if (age % 5 !== 0) ratings[d] = late ? 1 : 2;
+  }
+  return { ring, ratings };
+}

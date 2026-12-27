@@ -8,7 +8,7 @@ import { overviewOrder } from "../lib/overview-order";
 import { dayAt, shift } from "../lib/calendar";
 import { members } from "../lib/household";
 import * as db from "../lib/db";
-import { seal } from "../lib/vault";
+import { seal, unseal } from "../lib/vault";
 import { exampleWorkout } from "./fixtures";
 
 // These tests call the real handlers with a virtual device and synthetic
@@ -1110,6 +1110,106 @@ test("full-history briefs isolate accounts, keep ring readings local, and re-che
     globalThis.fetch = oldFetch;
     if (originalKey == null) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = originalKey;
+    await clean();
+  }
+});
+
+test("a new day rechecks the encrypted plan once, a new week or explicit refresh replans", async () => {
+  await clean();
+  const { dailyBrief, setBriefPreference } = await import("../lib/brief");
+  const stages: string[] = [];
+  const oldFetch = globalThis.fetch,
+    key = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "synthetic";
+  globalThis.fetch = async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    const stage = body.text.format.name;
+    stages.push(stage);
+    expect(body.reasoning.effort).toBe("high");
+    expect(body.store).toBe(false);
+    expect(body.input).not.toMatch(
+      /questions|fingerprint|metricsKey|private-id/,
+    );
+    const result =
+      stage === "history_plan"
+        ? { checks: [], daysAgo: [0] }
+        : {
+            headline: "A daily check-in",
+            insight: "You rated your mood.",
+            evidence: [0],
+          };
+    return Response.json({
+      status: "completed",
+      model: body.model,
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify(result) }],
+        },
+      ],
+    });
+  };
+  // Age a real encrypted test report, keeping the date in its authenticated
+  // context in sync with the date column. No clock changes in other workers.
+  async function age(days: number) {
+    await db.transaction(primary, async (sql) => {
+      const [row] = await sql`select report from health.daily_briefs`;
+      const prior = shift(today, -days);
+      const stored = unseal<{ questions: { day: string } }>(
+        primary,
+        `brief/${today}`,
+        row.report,
+      );
+      expect(stored.questions.day).toBe(today);
+      stored.questions.day = prior;
+      const data = seal(primary, `brief/${prior}`, stored);
+      await sql`update health.daily_briefs set report=${data},report_day=${prior},previous_try=null,last_try=null`;
+    });
+  }
+  try {
+    await db.saveJournal(primary, today, { mood: 4 });
+    await setBriefPreference(primary, { enabled: true, scope: "history" });
+    const read = () => dailyBrief(primary, false, true);
+    expect((await read()).state).toBe("ready");
+    expect(stages).toEqual(["history_plan", "daily_brief"]);
+    await age(1);
+    expect(
+      (await db.dashboard(primary, primaryEmail, true)).dailyBrief?.saved,
+    ).toBeUndefined();
+    const both = await Promise.all([read(), read()]);
+    expect(both.some((r) => r.state === "ready")).toBe(true);
+    expect(stages).toEqual(["history_plan", "daily_brief", "daily_brief"]);
+    expect(
+      JSON.stringify(
+        (await db.dashboard(primary, primaryEmail, true)).dailyBrief,
+      ),
+    ).not.toContain("questions");
+    const [row] = await db.transaction(
+      primary,
+      async (sql) => sql`select report from health.daily_briefs`,
+    );
+    expect(
+      unseal<{ questions: { day: string } }>(
+        primary,
+        `brief/${today}`,
+        row.report,
+      ).questions.day,
+    ).toBe(shift(today, -1));
+    expect((await dailyBrief(primary, true, true)).state).toBe("ready");
+    await age(7);
+    expect((await read()).state).toBe("ready");
+    expect(stages.slice(3)).toEqual([
+      "history_plan",
+      "daily_brief",
+      "history_plan",
+      "daily_brief",
+    ]);
+    expect((await read()).state).toBe("ready");
+    expect(stages).toHaveLength(7);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (key == null) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = key;
     await clean();
   }
 });

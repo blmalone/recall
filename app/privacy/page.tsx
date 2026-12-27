@@ -7,7 +7,7 @@ export default function Privacy() {
     <main className="policy">
       <Link href="/">← Baseline</Link>
       <h1>Privacy policy</h1>
-      <small>December 24, 2026</small>
+      <small>December 26, 2026</small>
       <p>
         Baseline is a private, invitation-only dashboard. Each account has
         separate records and connections. The person who invited you can’t
@@ -47,6 +47,11 @@ export default function Privacy() {
         approval from Oura can configure storage of daily summaries. Settings
         explains which mode is active. Individual heart rate samples aren’t
         stored. The optional AI brief is described below.
+      </p>
+      <p>
+        Insights compares up to a year of readings in your browser. It can fetch
+        earlier sleep and activity data for that tab. Exploring a pattern does
+        not send anything to OpenAI.
       </p>
       <p>
         You can also import a personal Oura export. The browser reads the ZIP or
@@ -153,10 +158,13 @@ export default function Privacy() {
         >
           data policy
         </a>
-        . Baseline keeps one encrypted brief until it is replaced or cleared.
-        Turning it off in Settings clears your brief and stops new requests.
-        Requests already sent cannot be recalled. The last two request times
-        stay on file to prevent duplicate requests and enforce daily limits.
+        . Baseline keeps one encrypted brief until it is replaced or cleared. It
+        includes the comparisons to repeat for up to seven days. Results are
+        calculated again for each brief. A manual refresh also selects new
+        comparisons. Turning it off in Settings clears your brief and stops new
+        requests. Requests already sent cannot be recalled. The last two request
+        times stay on file to prevent duplicate requests and enforce daily
+        limits.
       </p>
       <h2>Storage and sharing</h2>
       <p>

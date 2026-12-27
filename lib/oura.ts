@@ -224,13 +224,26 @@ async function* pages<T extends { next_token?: string | null }>(
   }
 }
 const apiRoot = "https://api.ouraring.com/v2/usercollection/";
+const patternFields: Partial<Record<Endpoint, string[]>> = {
+  sleep: [
+    "day",
+    "type",
+    "bedtime_start",
+    "bedtime_end",
+    "total_sleep_duration",
+    "average_hrv",
+    "lowest_heart_rate",
+  ],
+  daily_activity: ["day", "steps", "non_wear_time"],
+};
 export async function history(
   token: string,
   start: string,
   today: string,
   scopes = standard.split(" "),
-  dailyOnly = false,
+  mode: "full" | "daily" | "patterns" = "full",
 ) {
+  const dailyOnly = mode !== "full";
   const values: Ring = {};
   let activities: RingActivity[] | undefined;
   const unavailable: string[] = [];
@@ -245,7 +258,8 @@ export async function history(
     const url = new URL(apiRoot + endpoint);
     url.searchParams.set("start_date", start);
     url.searchParams.set("end_date", shift(today, 1));
-    const fields = endpointFields(endpoint);
+    const requested = mode === "patterns" ? patternFields[endpoint] : undefined;
+    const fields = requested ?? endpointFields(endpoint);
     if (endpoint === "workout" && !dailyOnly)
       fields.push("activity", "intensity", "source");
     url.searchParams.set("fields", fields.join(","));
@@ -260,7 +274,12 @@ export async function history(
           if (ids.has(row.id)) continue;
           ids.add(row.id);
         }
-        collect(result, endpoint, row);
+        // Keep the same narrow set even if Oura returns additional fields.
+        if (requested) {
+          const reading: typeof row = { day: row.day };
+          for (const field of requested) reading[field] = row[field];
+          collect(result, endpoint, reading);
+        } else collect(result, endpoint, row);
         if (endpoint === "workout" && !dailyOnly)
           events.push(ringActivity(row));
       }
@@ -272,7 +291,11 @@ export async function history(
     loaded.push(collectionNames[endpoint]);
   }
   try {
-    const pending = endpoints.filter((e) => scopes.includes(scopeFor[e]));
+    const pending = endpoints.filter(
+      (e) =>
+        scopes.includes(scopeFor[e]) &&
+        (mode !== "patterns" || patternFields[e]),
+    );
     // Bound concurrent calls while allowing slow collections to load independently.
     async function worker() {
       while (pending.length) {

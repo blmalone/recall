@@ -531,7 +531,11 @@ function comparisonGroup(
 }
 // A useful warning for personal data with a few unusually high or low
 // readings. Recompute one group at a time, leaving one paired date out.
-function sensitiveToOneDay(values: number[], avg: number, other: number) {
+export function sensitiveToOneDay(
+  values: number[],
+  avg: number,
+  other: number,
+) {
   const total = avg * values.length;
   return values.some((value) => {
     const remaining = (total - value) / (values.length - 1);

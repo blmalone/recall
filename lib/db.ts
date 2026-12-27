@@ -5,6 +5,7 @@ import {
 } from "./notifications";
 import postgres from "postgres";
 import { dayAt, shift } from "./calendar";
+import { insightStart } from "./insights";
 import type { FocusCheck, FocusInput, FocusTarget } from "./focus";
 import type { Journal, JournalEntry } from "./journal";
 import type { BriefReport } from "./brief";
@@ -639,9 +640,35 @@ export async function briefRing(owner: string, today: string) {
     "2013-01-01",
     today,
     source.scopes,
-    true,
+    "daily",
   );
   return result.ring;
+}
+
+// Extend only the pattern view. Partial collections must never replace
+// complete dashboard readings or advance the connection's sync time.
+export async function patternHistory(
+  owner: string,
+  rev: string,
+  before: string,
+) {
+  const source = await ouraAccess(owner);
+  if (source.rev !== rev)
+    throw new Problem("Oura changed. Please refresh.", 409);
+  const today = dayAt(new Date(), source.zone);
+  const start = insightStart(today);
+  if (before > today || before <= start)
+    throw new Problem("Choose a date within the past year.");
+  const { ring } = await history(
+    source.access,
+    start,
+    shift(before, -1),
+    source.scopes,
+    "patterns",
+  );
+  if ((await revision(owner, "oura")) !== rev)
+    throw new Problem("Oura changed. Please refresh.", 409);
+  return ring;
 }
 
 export async function syncOura(
