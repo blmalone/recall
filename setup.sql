@@ -32,3 +32,4 @@ end $$;
 \ir migrations/017_brief_oura.sql
 \ir migrations/018_brief_retry.sql
 \ir migrations/019_brief_refresh.sql
+\ir migrations/020_habitkit_sync.sql

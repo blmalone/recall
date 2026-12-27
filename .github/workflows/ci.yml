@@ -34,6 +34,8 @@ jobs:
       - run: npm run lint
       - run: npm run check
       - run: npm test
+      - name: Verify the generic iPhone shortcut
+        run: python3 tools/test_habitkit_shortcut.py
       - name: Set up a fresh Baseline database
         run: psql -X postgresql://postgres@127.0.0.1/recall_test -f setup.sql
       - name: Prepare browser for Playwright

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Link2Off,
   RefreshCw,
+  Smartphone,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import type { Signal } from "../lib/signals";
 import type { Provider, SourceStatus } from "../lib/types";
 import { ago, names, providers, type Controls } from "./client";
 import type { BackupCheck, FolderLink } from "./folder";
+import { HabitKitSync } from "./habitkit-sync";
 import { SourceMark } from "./shared";
 import { Delivery } from "./live";
 
@@ -23,9 +25,6 @@ const descriptions = {
   hevy: "Workouts, sets & weights",
   habitkit: "Habits & daily totals",
 };
-function intro(source: Provider) {
-  return source === "habitkit" ? "Import JSON" : "Connect";
-}
 export type SourceProps = Pick<
   Controls,
   "model" | "trend" | "sync" | "busy" | "reload" | "open"
@@ -211,12 +210,17 @@ function sourceSummary(provider: Provider, model: SourceProps["model"]) {
 
 function SourceRow({
   provider,
+  openPhone,
   ...props
-}: SourceProps & { provider: Provider }) {
+}: SourceProps & { provider: Provider; openPhone: () => void }) {
   const { model, open, busy, backupCheck, unlink, sync, folder, reload } =
     props;
   const status = model.data.sources[provider];
   const linked = provider === "habitkit" && !!folder;
+  const phone = provider === "habitkit" ? model.data.habitkitSync : undefined;
+  const showPhone =
+    provider === "habitkit" &&
+    (phone !== undefined || model.data.habitkitShortcut);
   const archive = provider === "oura" && (
     <div className="updatesLine archiveAction">
       <button
@@ -240,17 +244,35 @@ function SourceRow({
           <SourceMark source={provider} />
           <span className="sourceTitle">
             {names[provider]}
-            <small>{descriptions[provider]}</small>
+            <small>
+              {phone ? "Waiting for first backup" : descriptions[provider]}
+            </small>
           </span>
           <button
             type="button"
             className="button subtle"
             disabled={!!busy}
-            onClick={() => open(provider)}
+            onClick={showPhone ? openPhone : () => open(provider)}
           >
-            {intro(provider)}
+            {showPhone
+              ? "iPhone sync"
+              : provider === "habitkit"
+                ? "Import JSON"
+                : "Connect"}
           </button>
         </div>
+        {showPhone && (
+          <div className="updatesLine archiveAction">
+            <button
+              type="button"
+              className="link"
+              disabled={!!busy}
+              onClick={() => open("habitkit")}
+            >
+              Import JSON <Upload />
+            </button>
+          </div>
+        )}
         {archive}
       </div>
     );
@@ -269,13 +291,15 @@ function SourceRow({
           missingStress(status)
         ? "Some readings unavailable"
         : undefined;
-  const connection = linked
-    ? folder.onOpen
-      ? "Auto-import on"
-      : "Folder linked"
-    : provider === "habitkit" || !status.connected
-      ? "Imported"
-      : "Connected";
+  const connection = phone?.backup
+    ? "iPhone sync"
+    : linked
+      ? folder.onOpen
+        ? "Auto-import on"
+        : "Folder linked"
+      : provider === "habitkit" || !status.connected
+        ? "Imported"
+        : "Connected";
   return (
     <details className="sourceSettings">
       <summary className="source">
@@ -344,6 +368,20 @@ function SourceRow({
         {model.data.delivery && status.connected && provider !== "habitkit" && (
           <Delivery provider={provider} status={status} reload={reload} />
         )}
+        {showPhone && (
+          <div className="updatesLine">
+            <button
+              type="button"
+              className="link"
+              disabled={!!busy}
+              onClick={openPhone}
+            >
+              {phone ? "Manage iPhone sync" : "Set up iPhone sync"}{" "}
+              <Smartphone />
+            </button>
+            {phone && !phone.backup && <small>Waiting for first backup</small>}
+          </div>
+        )}
         {linked && (
           <button
             className="link secondary"
@@ -359,14 +397,35 @@ function SourceRow({
   );
 }
 export function SourceSettings(props: SourceProps) {
+  const [phoneOpen, setPhoneOpen] = useState(
+    () => location.hash === "#settings/habitkit",
+  );
   return (
     <div>
       <h2>Data sources</h2>
       <section className="panel sources">
         {providers.map((provider) => (
-          <SourceRow key={provider} provider={provider} {...props} />
+          <SourceRow
+            key={provider}
+            provider={provider}
+            openPhone={() => setPhoneOpen(true)}
+            {...props}
+          />
         ))}
       </section>
+      {phoneOpen &&
+        (props.model.data.habitkitShortcut ||
+          props.model.data.habitkitSync) && (
+          <HabitKitSync
+            data={props.model.data}
+            reload={props.reload}
+            close={() => {
+              setPhoneOpen(false);
+              if (location.hash === "#settings/habitkit")
+                history.replaceState(null, "", "/#settings");
+            }}
+          />
+        )}
     </div>
   );
 }

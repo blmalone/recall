@@ -64,9 +64,12 @@ export async function close() {
 }
 const fallback: Settings = { zone: "America/New_York", weight: "kg" };
 export async function preferences(sql: Tx): Promise<Settings> {
-  const [p] =
-    await sql`select zone,weight,height_cm,weight_kg,overview_order from health.preferences`;
-  return p
+  return (await accountPreferences(sql)).settings;
+}
+async function accountPreferences(sql: Tx) {
+  const [p] = await sql`select zone,weight,height_cm,weight_kg,overview_order,
+    habitkit_sync_id is not null as linked,habitkit_backup from health.preferences`;
+  const settings: Settings = p
     ? {
         zone: p.zone,
         weight: p.weight,
@@ -75,6 +78,12 @@ export async function preferences(sql: Tx): Promise<Settings> {
         weightKg: p.weight_kg ?? undefined,
       }
     : fallback;
+  return {
+    settings,
+    habitkitSync: p?.linked
+      ? { backup: p.habitkit_backup?.toISOString() as string | undefined }
+      : undefined,
+  };
 }
 // Read both permissions from this account when displaying the brief and
 // again when reserving a paid request. Neither grants access to other data.
@@ -101,7 +110,7 @@ export async function dashboard(
   signedInOwner = false,
 ) {
   return transaction(owner, async (sql) => {
-    const settings = await preferences(sql);
+    const { settings, habitkitSync } = await accountPreferences(sql);
     const [brief] =
       await sql`select enabled,scope,oura_enabled,report_day::text,report from health.daily_briefs`;
     const available = !!process.env.OPENAI_API_KEY?.trim() && keyReady();
@@ -145,6 +154,7 @@ export async function dashboard(
           : undefined,
       email,
       settings,
+      habitkitSync,
       sources: {},
       secureSetup: keyReady(),
       delivery: deliveryOwners().includes(owner),
@@ -465,32 +475,59 @@ export async function saveHabits(
   expectedRevision?: string,
 ) {
   return transaction(owner, async (sql) => {
-    const [row] =
-      await sql`select revision,snapshot from health.sources where provider='habitkit' for update`;
-    // A stale tab must never restore a removed source.
-    if (expectedRevision !== row?.revision)
-      throw new Problem(
-        "Your habit history changed. Reload before importing.",
-        409,
-      );
-    if (row) {
-      const { lost, removed } = habitChanges(row.snapshot, habits);
-      if (replace && (lost || removed)) await clearBrief(sql);
-      if ((lost || removed) && !replace)
+    // Lock in the same order as phone sync and removal, even if the user
+    // confirms an older snapshot while a phone upload is in flight.
+    if (replace) await sql`select 1 from health.preferences for update`;
+    await writeHabits(sql, habits, { replace, expectedRevision });
+  });
+}
+export async function unlinkHabitKit(sql: Tx) {
+  await sql`update health.preferences set habitkit_sync_id=null,habitkit_backup=null
+    where habitkit_sync_id is not null`;
+}
+export async function writeHabits(
+  sql: Tx,
+  habits: Habit[],
+  mode: "phone" | { replace: boolean; expectedRevision?: string },
+) {
+  const [row] =
+    await sql`select revision,snapshot from health.sources where provider='habitkit' for update`;
+  if (mode !== "phone" && mode.expectedRevision !== row?.revision)
+    throw new Problem(
+      "Your habit history changed. Reload before importing.",
+      409,
+    );
+  if (row) {
+    const delta = habitChanges(row.snapshot, habits);
+    if (delta.lost || delta.removed) {
+      if (mode === "phone" || !mode.replace)
         throw new Problem(
           "This file removes habits or lowers daily totals. Review it in Settings before replacing history.",
           409,
         );
+      await unlinkHabitKit(sql);
+      await clearBrief(sql);
     }
-    await snapshot(
-      sql,
-      "habitkit",
-      row?.revision ?? null,
-      habits,
-      null,
-      new Date(),
-    );
-  });
+    if (mode === "phone") {
+      // A backup may change only a goal, a skipped day or the habit name.
+      // Compare the filtered JSON, ignoring object key order and private fields.
+      const changed = await sql`update health.sources
+        set snapshot=incoming.data,synced_at=now(),revision=gen_random_uuid()
+        from (select ${JSON.stringify(habits)}::text::jsonb as data) as incoming
+        where provider='habitkit' and snapshot is distinct from incoming.data
+        returning provider`;
+      return changed.length > 0;
+    }
+  }
+  await snapshot(
+    sql,
+    "habitkit",
+    row?.revision ?? null,
+    habits,
+    null,
+    new Date(),
+  );
+  return true;
 }
 export async function saveArchive(
   owner: string,
@@ -803,6 +840,7 @@ export async function details(owner: string, id: string) {
 }
 export function remove(owner: string, name: Provider) {
   return transaction(owner, async (sql) => {
+    if (name === "habitkit") await unlinkHabitKit(sql);
     await sql`delete from health.sources where provider=${name}`;
     if (name === "oura") await forgetBriefRing(sql);
     else await clearBrief(sql);

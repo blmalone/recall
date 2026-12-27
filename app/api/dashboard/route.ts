@@ -20,6 +20,7 @@ import { overviewSections } from "../../../lib/overview-order";
 import { dailyBrief, setBriefPreference } from "../../../lib/brief";
 import { workoutFile, summarise } from "../../../lib/hevy";
 import { habitSchema } from "../../../lib/habitkit";
+import { habitKitShortcut, setHabitKitSync } from "../../../lib/habitkit-sync";
 import { archiveSchema } from "../../../lib/storage";
 import { authorize } from "../../../lib/oura";
 import { briefScopes, Problem } from "../../../lib/types";
@@ -141,6 +142,7 @@ const action = z.discriminatedUnion("op", [
     revision: z.uuid().optional(),
   }),
   z.strictObject({ op: z.literal("clearArchive"), revision: z.uuid() }),
+  z.strictObject({ op: z.literal("habitkitSync"), enabled: z.boolean() }),
   z.object({
     op: z.literal("habitkit"),
     habits: habitSchema,
@@ -193,6 +195,8 @@ export async function GET(req: NextRequest) {
       briefOwner(user),
     );
     const passkey = passkeyOrigin() === user.origin && dashboard.secureSetup;
+    if (dashboard.secureSetup && dashboard.delivery && habitKitShortcut())
+      dashboard.habitkitShortcut = true;
     if (accounts.length || passkey) {
       dashboard.viewTag = viewTag(user.owner);
       dashboard.passkey = passkey;
@@ -311,6 +315,8 @@ export async function POST(req: NextRequest) {
         const checked = new Date().toISOString();
         return json({ changed: await db.updateHevy(owner), checked });
       }
+      case "habitkitSync":
+        return json(await setHabitKitSync(owner, a.enabled));
       case "habitkit":
         await db.saveHabits(owner, a.habits, a.replace, a.revision);
         break;

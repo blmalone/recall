@@ -92,7 +92,16 @@ Storage of API readings is off by default. See [section 4(a)(xx) of the Oura API
 
 ### HabitKit on iPhone
 
-You can choose the latest [daily backup](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery) in **iCloud Drive → HabitKit**. For changes since that backup, choose **Settings → Backup & Restore → Export a copy** in HabitKit and save the JSON in Files. On the dashboard, select **HabitKit → Choose JSON file**, check the preview and import. Repeat with a newer export whenever you want. The importer reads the file locally and only sends habit identifiers and names, dates, daily amounts, targets and tracking flags. Reminders, notes, descriptions and the original file stay on your device.
+**iPhone sync** can keep each account current without opening Baseline or selecting a file every day. [HabitKit makes one iCloud backup per day when opened](https://habitkit.app/help/data-backup-and-sync/automatic-backups-and-recovery). Changes made after that can take until the next backup to appear.
+
+1. On your iPhone, enable iCloud backup in **HabitKit → Settings → Backup & Restore**. If the folder is empty, choose **Back up now**.
+2. Open `/#settings/habitkit` on your own Baseline site. Check the account, create a sync code, copy it and download **Sync HabitKit**.
+3. Open the downloaded file in Shortcuts. Choose **iCloud Drive → HabitKit**, paste your code and add the shortcut. Run it once, allow access and check that Baseline confirms the backup.
+4. In Apple Shortcuts, choose an [App trigger](https://support.apple.com/guide/shortcuts/setting-triggers-apde31e9638b/9.0/ios/26) for **HabitKit → Is Closed**. Select **Run Immediately** and **Sync HabitKit**. Each person sets this up on their own phone. Baseline doesn't need to stay open.
+
+The shortcut checks the newest backup timestamp first. It uploads a newer file (up to 4 MB) directly to your own Baseline server. The server filters the file in memory and stores habit IDs, names, units, dates, targets, daily amounts and tracking flags. Notes, descriptions, reminders and the file itself are discarded. The code can only submit backups for the account that issued it. Keep the configured shortcut private. **Manage iPhone sync** lets you replace a code or disconnect without deleting history. Deleting the source or confirming an import that reduces history revokes the code. Remove any unused trigger from Shortcuts.
+
+**Manual import** works with or without the shortcut. Choose a JSON file in **iCloud Drive → HabitKit**, or create a fresh copy with **Settings → Backup & Restore → Export a copy** in HabitKit. In Baseline, select **Import JSON** or **Update import**, review the preview and confirm. This method filters the file locally, so notes, descriptions, reminders and the original file stay on your device.
 
 On a Mac with iCloud Drive, desktop Chrome also supports **Link backup folder**. Choose just the HabitKit folder in iCloud Drive. This reads the latest daily backup matching `habitkit_backup_*_<timestamp>.json`. After linking, **Refresh** checks the folder again. Optionally select **Sync on open and every minute while visible on this device**. The automatic check runs on load and roughly every minute while the page is visible and Chrome still grants read access. Settings shows the creation time of the backup separately from the last check. Unchanged files are skipped on automatic checks. If access expires, click Refresh to give permission again. Opening HabitKit on the phone and allowing iCloud to finish syncing may be necessary. Backups can lag same-day changes. For a same-day update, choose **Settings → Backup & Restore → Back up now** in HabitKit, wait for iCloud to sync, then click Refresh. You can also upload an export manually.
 
@@ -178,7 +187,7 @@ The restricted login is shared across databases in the same PostgreSQL cluster. 
 
 ### Upgrading an existing database
 
-The database login, connection settings and sign-in cookies retain their original names for existing installations. Apply only missing numbered migrations in order, through 019. Skip `setup.sql` on an existing Baseline database.
+The database login, connection settings and sign-in cookies retain their original names for existing installations. Apply only missing numbered migrations in order, through 020. Skip `setup.sql` on an existing Baseline database.
 
 - **Upgrading from Recall** starts at 003. The dashboard never reads the old learning tables.
 - **009** separates previously combined focus tests. Pause test submissions while applying it as an administrator with access to all rows. Missing results stay empty.
@@ -186,6 +195,7 @@ The database login, connection settings and sign-in cookies retain their origina
 - **012–013** are a pair. Skip both if neither has run. If you applied 012, remove any direct Strava imports in that version before applying 013. It stops if those imports still exist.
 - **014** saves each person’s Overview order.
 - **015–019** are needed even with AI off. The last two migrations grant Oura eligibility and manual refresh separately per member. Both default to off.
+- **020** adds the optional iPhone link and latest backup time to account preferences. Apply this migration even if you only import files manually.
 
 Older numeric briefs are paused. An account can enable the current full-history brief or clear the old one in Settings. Existing full-history permissions stay unchanged.
 
@@ -195,6 +205,7 @@ Older numeric briefs are paused. An account can enable the current full-history 
 npm run lint
 npm run check
 npm test
+python3 tools/test_habitkit_shortcut.py
 npm run build
 ```
 
@@ -227,12 +238,28 @@ GitHub Actions runs all checks for pushes to main and pull requests. Tests use s
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Google OAuth credentials |
 | GOOGLE_SUB | Optional Google subject restriction |
 | HEALTH_WEBHOOK_OWNER | Optional stable Google subject ID for signed provider notifications. Defaults to GOOGLE_SUB. Requires a trusted HTTPS origin. |
+| HABITKIT_SHORTCUT | Optional base64 of the Apple-signed shortcut for this site's HTTPS origin. Requires HEALTH_WEBHOOK_OWNER or GOOGLE_SUB. |
 | SESSION_SECRET | Random signing secret of at least 32 bytes |
 | OURA_API_STORAGE_APPROVED | Leave false unless Oura has given prior written permission for API storage. Independent of personal file imports. |
 | OPENAI_API_KEY | Optional server key with Responses API write access to GPT‑6.3 Astra. Leave blank to disable AI. |
 | HEALTH_ENCRYPTION_KEY | Independent 32-byte key as 64 hex characters from `openssl rand -hex 32` |
 
 Keep the encryption key stable and backed up securely. Losing it makes journals, saved passkeys and provider credentials unreadable. The public source code contains no production data or login credentials.
+
+### Optional iPhone sync for self-hosters
+
+Build once per public origin. Use your own Mac, Python 3.9+ and a current version of Shortcuts. Change the example URL to your site's HTTPS origin. [Apple validates the generic file during signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac). It contains only the public endpoint and the workflow. Never distribute a copy that has a folder or account code filled in.
+
+```sh
+mkdir -p .local
+python3 tools/habitkit-shortcut.py https://your-domain.example > .local/unsigned.shortcut
+shortcuts sign --mode anyone --input .local/unsigned.shortcut --output ".local/Sync HabitKit.shortcut"
+base64 -i ".local/Sync HabitKit.shortcut" | tr -d '\r\n' | vercel env add HABITKIT_SHORTCUT --environment production
+```
+
+Redeploy and open **Settings → HabitKit**. If the button is missing, check the signed file, the server encryption key and the webhook owner ID. Other hosts can set the same variable using the base64 output. No account code goes into the deployment.
+
+The shortcut uses `GET /api/habitkit/sync` with `Authorization: Bearer <code>` and `X-Baseline-Backup` (the 13-digit timestamp in the filename). Only an `upload` response permits a raw file POST with the same headers. The server rechecks the account link, enrollment and timestamp when saving. It ignores older backups and duplicates. If an upload would remove records or reduce a daily total, use the manual preview to check the change. Files larger than 4 MB need a browser import.
 
 ### Owner passkey
 

@@ -549,6 +549,16 @@ test("Google can only link to an enrolled member with their own passkey", async 
     await refused({ sub: "another-google-id" });
     const next = await callback();
     expect(next.headers.get("location")).toBe(`${origin}/`);
+    const startSync = await GET(request("/auth/login?next=sync"), {
+      params: Promise.resolve({ step: "login" }),
+    });
+    const syncState = startSync.cookies.get("__Host-recall-state")?.value;
+    expect(syncState).toMatch(/^sync\./);
+    const synced = await callback({}, syncState);
+    expect(synced.headers.get("location")).toBe(`${origin}/#settings/habitkit`);
+    expect(
+      (await callback({}, "outside.example")).headers.get("location"),
+    ).toBe(`${origin}/`);
     const google = cookie(next, auth.cookie);
     const view = await (await read(google)).json();
     expect(view).toMatchObject({
@@ -1782,3 +1792,197 @@ async function checkMemberBrief(unlimited: boolean) {
     await clean();
   }
 }
+
+test("HabitKit phone uploads are account-bound, repeat-safe and revocable", async () => {
+  await clean();
+  const auth = await import("../lib/auth");
+  const api = await import("../app/api/dashboard/route");
+  const sync = await import("../app/api/habitkit/sync/route");
+  const download = await import("../app/api/habitkit/shortcut/route");
+  const { backup } = await import("./fixtures");
+  const { parseExport } = await import("../lib/habitkit");
+  const member = accounts[0];
+  const key = seal(member.owner, "passkey", {
+    id: "phone",
+    publicKey: "synthetic",
+    counter: 0,
+  });
+  const [row] = await db.transaction(
+    member.owner,
+    (sql) =>
+      sql`insert into health.member_access(passkey) values (${key}) returning session_id`,
+  );
+  const cookie = async (email: string, owner: string, memberSession?: string) =>
+    auth.cookie +
+    "=" +
+    (await Effect.runPromise(
+      auth.sign(
+        email,
+        owner,
+        origin,
+        memberSession ? { memberSession } : undefined,
+      ),
+    ));
+  const invited = await cookie(member.email, member.owner, row.session_id);
+  const admin = await cookie(primaryEmail, primary);
+  const read = async (session = invited) =>
+    (await api.GET(request("/api/dashboard", undefined, session))).json();
+  const link = (owner: string, session: string, enabled = true) =>
+    api.POST(
+      request(
+        "/api/dashboard",
+        { op: "habitkitSync", enabled },
+        session,
+        auth.viewTag(owner),
+      ),
+    );
+  async function issue(owner = member.owner, session = invited) {
+    const res = await link(owner, session);
+    expect(res.status).toBe(200);
+    const { code } = await res.json();
+    expect(code).toEqual(expect.any(String));
+    return code as string;
+  }
+
+  const stamp = Date.now() - 60_000;
+  async function send(
+    code: string,
+    time = stamp,
+    body?: string,
+    type = "application/json",
+  ) {
+    const method = body === undefined ? "GET" : "POST";
+    const req = new NextRequest(`${origin}/api/habitkit/sync`, {
+      method,
+      headers: {
+        host: new URL(origin).host,
+        ...(code ? { authorization: `Bearer ${code}` } : { cookie: invited }),
+        "x-baseline-backup": String(time),
+        "content-type": type,
+      },
+      body,
+    });
+    return sync[method](req);
+  }
+  async function reply(res: Promise<Response>, text: string) {
+    const response = await res;
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(text);
+  }
+
+  try {
+    const address = "/api/habitkit/shortcut";
+    expect((await download.GET(request(address))).status).toBe(401);
+    delete process.env.HABITKIT_SHORTCUT;
+    expect((await link(member.owner, invited)).status).toBe(503);
+    expect(
+      (await download.GET(request(address, undefined, invited))).status,
+    ).toBe(404);
+    const generic = Buffer.from("AEA1 synthetic shortcut");
+    process.env.HABITKIT_SHORTCUT = generic.toString("base64");
+    const shortcut = await download.GET(request(address, undefined, invited));
+    expect(shortcut.headers.get("content-disposition")).toContain(
+      "Sync HabitKit.shortcut",
+    );
+    expect(shortcut.headers.get("cache-control")).toContain("no-store");
+    expect(Buffer.from(await shortcut.arrayBuffer())).toEqual(generic);
+    expect((await link(primary, invited)).status).toBe(409);
+    expect((await link(member.owner, admin)).status).toBe(409);
+    const first = await issue();
+    const code = await issue();
+    expect(code).not.toBe(first);
+    const before = await read();
+    expect(before.habitkitShortcut).toBe(true);
+    expect(before.habitkitSync).toBeDefined();
+    expect(before.habitkitSync.backup).toBeUndefined();
+    expect(JSON.stringify(before)).not.toContain(code);
+    expect((await read(admin)).habitkitSync).toBeUndefined();
+
+    const file = backup();
+    const raw = JSON.stringify({
+      ...file,
+      owner: primary,
+      reminders: ["private reminder"],
+    });
+    for (const denied of ["", "invalid", first]) {
+      expect((await send(denied)).status).toBe(401);
+      expect((await send(denied, stamp, raw)).status).toBe(401);
+    }
+    expect((await send(code, stamp + 600_000)).status).toBe(400);
+    expect((await send(code, stamp, "{")).status).toBe(400);
+    expect((await send(code, stamp, raw, "text/html")).status).toBe(415);
+    expect((await send(code, stamp, " ".repeat(4_000_001))).status).toBe(413);
+    await reply(send(code), "upload");
+    await reply(send(code, stamp, raw, "application/octet-stream"), "saved");
+    const saved = await read();
+    expect(saved.habitkitSync.backup).toBe(new Date(stamp).toISOString());
+    expect(saved.habits).toEqual(parseExport(raw));
+    expect(JSON.stringify(saved)).not.toMatch(/discard this|private reminder/);
+    expect((await read(admin)).habits).toEqual([]);
+
+    const revision = saved.sources.habitkit.revision;
+    file.completions[0].amountOfCompletions = 17;
+    const more = JSON.stringify(file);
+    for (const time of [stamp, stamp - 1]) {
+      await reply(send(code, time), "skip");
+      await reply(send(code, time, more), "skip");
+    }
+    expect(await db.revision(member.owner, "habitkit")).toBe(revision);
+    await reply(send(code, stamp + 1), "upload");
+    await reply(send(code, stamp + 1, more, "text/plain"), "saved");
+    const current = await read();
+    expect(current.habits).toEqual(parseExport(more));
+    expect((await send(code, stamp + 2, raw)).status).toBe(409);
+    expect((await read()).habits).toEqual(current.habits);
+    await reply(send(code, stamp + 2), "upload");
+
+    const ownerCode = await issue(primary, admin);
+    const duplicate = await Promise.all([
+      send(ownerCode, stamp, raw),
+      send(ownerCode, stamp, raw),
+    ]);
+    expect((await Promise.all(duplicate.map((r) => r.text()))).sort()).toEqual([
+      "saved",
+      "skip",
+    ]);
+    const ownerRevision = await db.revision(primary, "habitkit");
+    await reply(send(ownerCode, stamp + 1, raw), "skip");
+    expect(await db.revision(primary, "habitkit")).toBe(ownerRevision);
+    await reply(send(ownerCode, stamp + 1), "skip");
+    expect((await read(admin)).habits).toEqual(parseExport(raw));
+    const updated = backup();
+    updated.intervals[0].requiredNumberOfCompletionsPerDay = 20;
+    await reply(send(ownerCode, stamp + 2, JSON.stringify(updated)), "saved");
+    expect((await read(admin)).habits[0].targets[0].amount).toBe(20);
+    expect((await read()).habits).toEqual(current.habits);
+    await db.remove(primary, "habitkit");
+    expect((await send(ownerCode, stamp + 2, more)).status).toBe(401);
+    expect((await read(admin)).habitkitSync).toBeUndefined();
+    expect(await db.revision(primary, "habitkit")).toBeNull();
+
+    await db.saveHabits(
+      member.owner,
+      parseExport(raw),
+      true,
+      current.sources.habitkit.revision,
+    );
+    expect((await send(code, stamp + 3, more)).status).toBe(401);
+    const next = await issue();
+    expect((await link(member.owner, invited, false)).status).toBe(200);
+    expect((await send(next, stamp + 4, more)).status).toBe(401);
+    expect((await read()).habits).toEqual(parseExport(raw));
+    const last = await issue();
+    const prior = process.env.MEMBER_EMAILS;
+    delete process.env.MEMBER_EMAILS;
+    expect((await send(last)).status).toBe(401);
+    process.env.MEMBER_EMAILS = prior;
+    await db.transaction(member.owner, async (sql) => {
+      await sql`delete from health.member_access`;
+      await sql`insert into health.member_access(passkey) values (${key})`;
+    });
+    expect((await send(last, stamp + 5, more)).status).toBe(401);
+  } finally {
+    delete process.env.HABITKIT_SHORTCUT;
+    await clean();
+  }
+});

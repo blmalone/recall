@@ -122,6 +122,9 @@ function RemoveSource({
           data.sources[provider]?.connected &&
           "and saved credentials "}
         from Baseline? Your original data stays intact.
+        {provider === "habitkit" &&
+          data.habitkitSync &&
+          " This also disconnects iPhone sync."}
       </p>
     </SetupForm>
   );
@@ -764,7 +767,7 @@ function HabitKitSetup({ data, submit, busy, close }: SetupProps) {
                 "remove or lower " +
                   delta.lost +
                   (delta.lost === 1 ? " entry" : " entries")}
-              .
+              .{data.habitkitSync && " This also disconnects iPhone sync."}
             </label>
           )}
         </div>

@@ -206,7 +206,8 @@ export default function Home() {
     function navigate() {
       const [section, detail] = location.hash.split("/");
       const current =
-        location.hash === "#settings/passkey"
+        location.hash === "#settings/passkey" ||
+        location.hash === "#settings/habitkit"
           ? "settings"
           : location.hash === "#invite"
             ? "invite"
@@ -371,6 +372,16 @@ export default function Home() {
             ),
           ];
       if (!actions.length) {
+        if (data.habitkitSync) {
+          pending.current = true;
+          setBusy("habitkit");
+          const ok = await read();
+          pending.current = false;
+          setBusy("");
+          if (ok)
+            setNotice({ text: "Checked for iPhone backups", issue: false });
+          return;
+        }
         location.hash = "settings";
         return;
       }
@@ -379,7 +390,7 @@ export default function Home() {
       const issues: string[] = [];
       let changed = false;
       let needsAccess = false;
-      let reload = false;
+      let reload = !source && !!data.habitkitSync;
       for (const p of actions) {
         setBusy(p);
         try {
@@ -554,7 +565,10 @@ export default function Home() {
     sync,
   };
   const syncable =
-    folder || data.sources.oura?.connected || data.sources.hevy?.connected;
+    folder ||
+    data.habitkitSync ||
+    data.sources.oura?.connected ||
+    data.sources.hevy?.connected;
   // A background workout check must not make an older Oura sync look fresh.
   const { oura: ring, hevy, habitkit } = data.sources;
   const last = ring?.synced ?? hevy?.synced ?? habitkit?.synced;

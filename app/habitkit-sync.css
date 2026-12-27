@@ -1,0 +1,43 @@
+.habitSyncAccount {
+  overflow-wrap: anywhere;
+}
+.habitSyncSteps {
+  counter-reset: step;
+  display: grid;
+  gap: 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.habitSyncSteps li {
+  counter-increment: step;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  position: relative;
+  padding-left: 36px;
+}
+.habitSyncSteps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 10px auto auto 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--weak);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 560;
+}
+.habitSyncSteps li:last-child::before {
+  top: 0;
+}
+.habitSyncSteps p {
+  color: var(--sub);
+  line-height: 1.5;
+}
+.habitSyncSteps input {
+  font-size: 16px;
+}

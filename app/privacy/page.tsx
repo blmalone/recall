@@ -71,11 +71,18 @@ export default function Privacy() {
         account. An open dashboard also checks for changes while visible.
       </p>
       <p>
-        HabitKit files are read on the device. Only habit names, identifiers,
-        dates, tracking flags, units, goals and amounts are imported. Notes and
-        reminders stay on the device. A linked backup folder is optional. The
-        browser saves a read-only reference for that device. If enabled, checks
-        run when the dashboard opens and while it remains visible.
+        Baseline saves HabitKit names, identifiers, dates, tracking flags,
+        units, goals and amounts. Manual imports and linked folders filter the
+        file on your device. The browser keeps a read-only reference to a linked
+        folder and can check it while the dashboard is open.
+      </p>
+      <p>
+        Optional iPhone sync uses an Apple Shortcut. It checks the backup time
+        and sends a newer file to Baseline for filtering. The server discards
+        the file, notes and reminders before saving the selected fields. It
+        records the backup time to skip repeats. The shortcut holds an
+        upload-only code. Keep it private. Disconnect iPhone sync in Settings to
+        revoke the code and keep your history.
       </p>
       <p>
         Hevy supplies workout titles and identifiers, session times, exercises,

@@ -39,10 +39,10 @@ export async function GET(
     `${origin}/auth/callback`,
   );
   if (step === "login") {
-    // Only allow this fixed in-app destination. Bind it to the existing
-    // one-time OAuth state, never an arbitrary redirect URL.
+    // Bind only known in-app destinations to the one-time sign-in state.
+    const next = req.nextUrl.searchParams.get("next");
     const state =
-      (req.nextUrl.searchParams.get("next") === "passkey" ? "passkey." : "") +
+      (next === "passkey" || next === "sync" ? `${next}.` : "") +
       crypto.randomUUID();
     const response = NextResponse.redirect(
       google.generateAuthUrl({
@@ -86,7 +86,11 @@ export async function GET(
         return denied("account");
       const setup = q.get("state")?.startsWith("passkey.");
       const response = NextResponse.redirect(
-        setup ? `${origin}/#settings/passkey` : origin,
+        setup
+          ? `${origin}/#settings/passkey`
+          : q.get("state")?.startsWith("sync.")
+            ? `${origin}/#settings/habitkit`
+            : origin,
         { headers: noStore },
       );
       response.cookies.set(stateName, "", expired);

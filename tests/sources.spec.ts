@@ -117,6 +117,70 @@ test("private import strips notes, previews, keeps repeats idempotent, guards re
   expect(await db.revision(owner, "habitkit")).toBeNull();
 });
 
+test("iPhone setup, first sync and disconnection fit a small screen", async ({
+  page,
+}) => {
+  const data = sample();
+  const status = data.sources.habitkit;
+  data.email = "a-long-synthetic-account-name@example.org";
+  data.habitkitShortcut = true;
+  data.sources = {};
+  data.habits = [];
+  const code = "example".repeat(22);
+  const actions: boolean[] = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page.route("**/api/dashboard", (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: data });
+    const args = request.postDataJSON();
+    if (args.op === "activity") return route.fulfill({ json: data.sources });
+    expect(args.op).toBe("habitkitSync");
+    actions.push(args.enabled);
+    data.habitkitSync = args.enabled ? {} : undefined;
+    return route.fulfill({ json: args.enabled ? { code } : { ok: true } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/#settings/habitkit");
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText(data.email);
+  expect(actions).toEqual([]);
+  await modal.getByRole("button", { name: "Create sync code" }).click();
+  await modal.getByRole("button", { name: "Copy code" }).click();
+  await expect(modal.getByLabel("Private sync code")).toHaveValue(code);
+  await expect(
+    modal.getByRole("link", { name: "Download shortcut" }),
+  ).toHaveAttribute("href", "/api/habitkit/shortcut");
+  expect(page.url()).not.toContain(code);
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  expect(actions).toEqual([true]);
+  data.sources.habitkit = status;
+  data.habits = parseExport(JSON.stringify(backup()));
+  data.habitkitSync = { backup: new Date().toISOString() };
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(modal).toContainText("2 habits synced");
+  await expect(page.getByLabel("Private sync code")).toHaveCount(0);
+  await modal.getByText("Done").click();
+  await expect(page).toHaveURL(/#settings$/);
+  const row = sourceSummary(page, "HabitKit");
+  await row.click();
+  await page.getByRole("button", { name: "Manage iPhone sync" }).click();
+  await modal.getByText("Replace code").click();
+  await modal.getByText("Cancel").click();
+  await modal.getByText("Disconnect iPhone sync").click();
+  await modal.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(modal).toBeHidden();
+  await expect(row).toContainText("2 habits");
+  await expect(row).toContainText("Imported");
+  expect(actions).toEqual([true, false]);
+  await noOverflow(page);
+});
+
 test("Oura follows the requested date range and lives only in the current page", async ({
   page,
 }) => {

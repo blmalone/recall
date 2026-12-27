@@ -121,6 +121,8 @@ export type Dashboard = {
   settings: Settings;
   secureSetup: boolean;
   delivery?: boolean;
+  habitkitShortcut?: boolean;
+  habitkitSync?: { backup?: string };
   storeApi?: boolean;
   sources: Partial<Record<Provider, SourceStatus>>;
   ring: Ring;

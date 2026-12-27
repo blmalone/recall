@@ -56,7 +56,14 @@ export function Login({
       ) : (
         <>
           <p>Health & performance</p>
-          <a href="/auth/login" className="button">
+          <a
+            href={
+              location.hash === "#settings/habitkit"
+                ? "/auth/login?next=sync"
+                : "/auth/login"
+            }
+            className="button"
+          >
             Continue with Google <ArrowRight />
           </a>
           {passkey && <Passkey />}
@@ -119,7 +126,8 @@ function Passkey({ invite, linking }: { invite?: string; linking?: boolean }) {
         ? await startRegistration({ optionsJSON })
         : await startAuthentication({ optionsJSON });
       await exchange({ op: "finish", response });
-      history.replaceState(null, "", "/");
+      if (location.hash !== "#settings/habitkit")
+        history.replaceState(null, "", "/");
       location.reload();
     } catch (e) {
       setError(

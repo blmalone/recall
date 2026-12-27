@@ -67,7 +67,8 @@ export function LiveChecks({
     )
       return;
     const { oura, hevy, habitkit } = data.sources;
-    if (!oura?.connected && !hevy?.connected && !folder) return;
+    if (!oura?.connected && !hevy?.connected && !folder && !data.habitkitSync)
+      return;
     running.current = true;
     const now = Date.now();
     const failures: string[] = [];

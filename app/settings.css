@@ -7,7 +7,7 @@
 .settingsGrid > div:first-child {
   grid-row: span 2;
 }
-.settingsGrid h2 {
+.settingsGrid > div > h2 {
   margin-bottom: 12px;
   font-size: 16px;
 }
@@ -217,7 +217,7 @@
   .settingsGrid > div:first-child {
     grid-row: auto;
   }
-  .settingsGrid h2 {
+  .settingsGrid > div > h2 {
     font-size: 15px;
     margin-bottom: 9px;
   }
